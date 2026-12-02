@@ -1,0 +1,179 @@
+-- Keybindings.
+-- List with descriptions: SUPER+K or `hyprctl binds`.
+-- https://wiki.hypr.land/configuring/core/binds/
+--
+-- Digits and symbols are bound by keycode (code:N) rather than keysym so the
+-- bindings work the same in both the us and ua layouts.
+
+local u = require("hypr.lib")
+local bind = u.bind
+local run = u.run
+
+local apps = require("hypr.settings").apps -- terminal, browser, files
+local terminal, browser, files = apps.terminal, apps.browser, apps.files
+
+---------------------------------------------------------------------------
+-- Applications
+---------------------------------------------------------------------------
+bind("SUPER + RETURN", "Terminal (current directory)", run("terminal-here " .. terminal))
+bind("SUPER + SHIFT + RETURN", "Terminal (home)", run(terminal))
+bind("SUPER + SHIFT + B", "Browser", run(browser))
+bind("SUPER + SHIFT + ALT + B", "Browser (private)", run(browser .. " --private-window"))
+bind("SUPER + SHIFT + F", "File manager", run(files))
+bind("SUPER + SHIFT + T", "Activity (btop)", run("tui-float btop"))
+
+-- Launcher on SUPER+SPACE (layout switch is on Caps Lock).
+-- Menus and panels live in Quickshell (~/.config/quickshell) and open over IPC.
+bind("SUPER + SPACE", "App launcher", "qs ipc call launcher toggle")
+
+---------------------------------------------------------------------------
+-- System menus and utilities
+---------------------------------------------------------------------------
+bind("SUPER + ESCAPE", "Power menu", "qs ipc call power toggle")
+bind("XF86PowerOff", "Power menu", "qs ipc call power toggle", { locked = true })
+bind("SUPER + K", "Keybindings", "qs ipc call keybindings toggle")
+bind("SUPER + CTRL + L", "Lock screen", "loginctl lock-session")
+bind("SUPER + CTRL + V", "Clipboard history", "qs ipc call clipboard toggle")
+bind("SUPER + SHIFT + SPACE", "Toggle bar", "qs ipc call bar toggle")
+bind("SUPER + CTRL + SPACE", "Wallpaper picker", "qs ipc call wallpaper toggle")
+bind("SUPER + CTRL + T", "Theme picker", "qs ipc call themes toggle")
+
+bind("SUPER + CTRL + A", "Audio panel", "qs ipc call audio toggle")
+bind("SUPER + CTRL + D", "Display panel (refresh rate, scale)", "qs ipc call display toggle")
+bind("SUPER + CTRL + S", "Settings", "qs ipc call settings toggle")
+bind("SUPER + CTRL + B", "Bluetooth panel", "qs ipc call bluetooth toggle")
+bind("SUPER + CTRL + N", "Network panel", "qs ipc call network toggle")
+
+-- Notifications (mako).
+bind("SUPER + comma", "Dismiss notification", "makoctl dismiss")
+bind("SUPER + SHIFT + comma", "Dismiss all notifications", "makoctl dismiss --all")
+bind("SUPER + ALT + comma", "Restore last notification", "makoctl restore")
+-- Through Quickshell so the bar's indicator follows. Plain makoctl when it isn't running.
+bind("SUPER + CTRL + comma", "Toggle do not disturb", "qs ipc call notifications toggleDnd || makoctl mode -t do-not-disturb")
+
+-- Screenshots and color picker.
+bind("PRINT", "Screenshot region", "screenshot region")
+bind("SHIFT + PRINT", "Screenshot screen", "screenshot output")
+bind("SUPER + PRINT", "Color picker", "pkill hyprpicker || hyprpicker -a")
+
+---------------------------------------------------------------------------
+-- Windows
+---------------------------------------------------------------------------
+bind("SUPER + W", "Close window", hl.dsp.window.close())
+bind("SUPER + Q", "Close window", hl.dsp.window.close())
+bind("SUPER + J", "Toggle split", hl.dsp.layout("togglesplit"))
+bind("SUPER + P", "Pseudo tile", hl.dsp.window.pseudo())
+bind("SUPER + T", "Toggle floating", hl.dsp.window.float({ action = "toggle" }))
+bind("SUPER + F", "Fullscreen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+bind("SUPER + ALT + F", "Maximize", hl.dsp.window.fullscreen({ mode = "maximized" }))
+bind("SUPER + O", "Pop window out (float & pin)", function()
+  hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+  hl.dispatch(hl.dsp.window.pin())
+end)
+
+for _, d in ipairs({ { "LEFT", "l", "left" }, { "RIGHT", "r", "right" }, { "UP", "u", "up" }, { "DOWN", "d", "down" } }) do
+  local key, dir, name = d[1], d[2], d[3]
+  bind("SUPER + " .. key, "Focus " .. name, hl.dsp.focus({ direction = dir }))
+  bind("SUPER + SHIFT + " .. key, "Swap window " .. name, hl.dsp.window.swap({ direction = dir }))
+  bind("SUPER + ALT + " .. key, "Move window into group " .. name, hl.dsp.window.move({ into_group = dir }))
+end
+
+-- Resize: SUPER + minus/equal (+SHIFT for height).
+bind("SUPER + code:20", "Grow width", hl.dsp.window.resize({ x = -100, y = 0, relative = true }), { repeating = true })
+bind("SUPER + code:21", "Shrink width", hl.dsp.window.resize({ x = 100, y = 0, relative = true }), { repeating = true })
+bind("SUPER + SHIFT + code:20", "Shrink height", hl.dsp.window.resize({ x = 0, y = -100, relative = true }), { repeating = true })
+bind("SUPER + SHIFT + code:21", "Grow height", hl.dsp.window.resize({ x = 0, y = 100, relative = true }), { repeating = true })
+
+-- Mouse: SUPER + LMB to move, SUPER + RMB to resize.
+bind("SUPER + mouse:272", "Move window", hl.dsp.window.drag(), { mouse = true })
+bind("SUPER + mouse:273", "Resize window", hl.dsp.window.resize(), { mouse = true })
+
+-- ALT+TAB between windows.
+bind("ALT + TAB", "Next window", function()
+  hl.dispatch(hl.dsp.window.cycle_next())
+  hl.dispatch(hl.dsp.window.bring_to_top())
+end)
+bind("ALT + SHIFT + TAB", "Previous window", function()
+  hl.dispatch(hl.dsp.window.cycle_next({ next = false }))
+  hl.dispatch(hl.dsp.window.bring_to_top())
+end)
+
+-- Groups (tabbed windows).
+bind("SUPER + G", "Toggle group", hl.dsp.group.toggle())
+bind("SUPER + ALT + G", "Move window out of group", hl.dsp.window.move({ out_of_group = true }))
+bind("SUPER + ALT + TAB", "Next window in group", hl.dsp.group.next())
+bind("SUPER + ALT + SHIFT + TAB", "Previous window in group", hl.dsp.group.prev())
+
+---------------------------------------------------------------------------
+-- Workspaces
+---------------------------------------------------------------------------
+for i = 1, 10 do
+  local key = "code:" .. (i + 9) -- 1..9, 0
+  bind("SUPER + " .. key, "Workspace " .. i, hl.dsp.focus({ workspace = i }))
+  bind("SUPER + SHIFT + " .. key, "Move window to workspace " .. i, hl.dsp.window.move({ workspace = i }))
+  bind("SUPER + SHIFT + ALT + " .. key, "Move window silently to workspace " .. i, hl.dsp.window.move({ workspace = i, follow = false }))
+end
+
+bind("SUPER + TAB", "Next workspace", hl.dsp.focus({ workspace = "m+1" }))
+bind("SUPER + SHIFT + TAB", "Previous workspace", hl.dsp.focus({ workspace = "m-1" }))
+bind("SUPER + CTRL + TAB", "Former workspace", hl.dsp.focus({ workspace = "previous" }))
+bind("SUPER + mouse_down", "Next workspace", hl.dsp.focus({ workspace = "e+1" }))
+bind("SUPER + mouse_up", "Previous workspace", hl.dsp.focus({ workspace = "e-1" }))
+
+bind("SUPER + S", "Toggle scratchpad", hl.dsp.workspace.toggle_special("scratchpad"))
+bind("SUPER + ALT + S", "Move window to scratchpad", hl.dsp.window.move({ workspace = "special:scratchpad", follow = false }))
+
+---------------------------------------------------------------------------
+-- Universal clipboard: SUPER+C/V/X/A work the same in
+-- terminals (Ctrl+Shift+C/V) and in regular apps (Ctrl+C/V).
+---------------------------------------------------------------------------
+local function is_terminal(window)
+  for _, tag in ipairs((window and window.tags) or {}) do
+    if tag:gsub("%*$", "") == "terminal" then
+      return true
+    end
+  end
+  return false
+end
+
+-- send_shortcut can leave the key stuck down, so send press and release
+-- separately.
+local function send(mods, key)
+  hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "down" }))
+  hl.timer(function()
+    hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "up" }))
+  end, { timeout = 50, type = "oneshot" })
+end
+
+local function clip(key, terminal_aware)
+  return function()
+    local mods = (terminal_aware and is_terminal(hl.get_active_window())) and "CTRL SHIFT" or "CTRL"
+    send(mods, key)
+  end
+end
+
+bind("SUPER + C", "Copy", clip("C", true))
+bind("SUPER + V", "Paste", clip("V", true))
+bind("SUPER + X", "Cut", clip("X", false))
+bind("SUPER + A", "Select all", clip("A", false))
+
+---------------------------------------------------------------------------
+-- Media keys (swayosd shows the level on screen)
+---------------------------------------------------------------------------
+local media = { locked = true, repeating = true }
+bind("XF86AudioRaiseVolume", "Volume up", "swayosd-client --output-volume raise", media)
+bind("XF86AudioLowerVolume", "Volume down", "swayosd-client --output-volume lower", media)
+bind("ALT + XF86AudioRaiseVolume", "Volume up 1%", "swayosd-client --output-volume +1", media)
+bind("ALT + XF86AudioLowerVolume", "Volume down 1%", "swayosd-client --output-volume -1", media)
+bind("XF86AudioMute", "Mute", "swayosd-client --output-volume mute-toggle", { locked = true })
+bind("XF86AudioMicMute", "Mute microphone", "swayosd-client --input-volume mute-toggle", { locked = true })
+bind("XF86MonBrightnessUp", "Brightness up", "swayosd-client --brightness raise", media)
+bind("XF86MonBrightnessDown", "Brightness down", "swayosd-client --brightness lower", media)
+bind("XF86KbdBrightnessUp", "Keyboard backlight up", "brightnessctl -d '*::kbd_backlight' set +1", media)
+bind("XF86KbdBrightnessDown", "Keyboard backlight down", "brightnessctl -d '*::kbd_backlight' set 1-", media)
+
+bind("XF86AudioPlay", "Play/pause", "playerctl play-pause", { locked = true })
+bind("XF86AudioPause", "Play/pause", "playerctl play-pause", { locked = true })
+bind("XF86AudioStop", "Stop playback", "playerctl stop", { locked = true })
+bind("XF86AudioNext", "Next track", "playerctl next", { locked = true })
+bind("XF86AudioPrev", "Previous track", "playerctl previous", { locked = true })

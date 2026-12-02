@@ -1,0 +1,31 @@
+# Graphical session environment (for any compositor under uwsm).
+# uwsm exports these to both systemd --user and the D-Bus activation environment.
+
+export PATH="$HOME/.local/bin:$PATH"
+export TERMINAL=ghostty
+export EDITOR=dk
+export VISUAL=dk
+
+# ssh-agent from systemd (ssh-agent.socket), so GUI apps see it too.
+export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
+
+export XCURSOR_SIZE=24
+export HYPRCURSOR_SIZE=24
+
+# Wayland for all toolkits (X11 as a fallback).
+export GDK_BACKEND="wayland,x11,*"
+export QT_QPA_PLATFORM="wayland;xcb"
+export SDL_VIDEODRIVER="wayland,x11"
+export MOZ_ENABLE_WAYLAND=1
+export ELECTRON_OZONE_PLATFORM_HINT=wayland
+
+# GTK4 renders with Vulkan by default, which wakes the NVIDIA dGPU on a hybrid
+# laptop (and can give blank windows on NVIDIA). OpenGL stays on the iGPU.
+export GSK_RENDERER=gl
+
+
+# Font stem darkening (fonts.stem_darkening in hypr/settings.lua), written by
+# hypr/theme.lua. Takes effect at the next login.
+fonts="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-theme/fonts.sh"
+[ -r "$fonts" ] && . "$fonts"
+unset fonts

@@ -1,0 +1,5 @@
+# Stable GPU names for AQ_DRM_DEVICES (config/uwsm/env-hyprland):
+# card0/card1 numbering depends on driver load order.
+# ASUS G614JU: Intel iGPU at 00:02.0, NVIDIA dGPU at 01:00.0.
+SUBSYSTEM=="drm", KERNEL=="card*", KERNELS=="0000:00:02.0", SYMLINK+="dri/igpu"
+SUBSYSTEM=="drm", KERNEL=="card*", KERNELS=="0000:01:00.0", DRIVERS=="nvidia", SYMLINK+="dri/dgpu"

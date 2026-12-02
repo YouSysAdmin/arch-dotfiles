@@ -1,0 +1,25 @@
+# mako: notifications. Control with makoctl (see SUPER+comma in
+# hypr/bindings.lua). Colors come from hypr/settings.lua through a generated file.
+include=~/.local/state/hypr-theme/mako.conf
+
+font=JetBrainsMono Nerd Font 11
+anchor=top-right
+outer-margin=20
+margin=0
+padding=10,15
+width=420
+border-size=2
+border-radius=0
+max-icon-size=32
+default-timeout=5000
+max-history=50
+
+[urgency=critical]
+default-timeout=0
+
+[mode=do-not-disturb]
+invisible=1
+
+# Still show critical notifications in do-not-disturb mode.
+[mode=do-not-disturb urgency=critical]
+invisible=0

@@ -1,0 +1,20 @@
+# Default apps for these dotfiles (system-wide, lowest priority). Your own
+# choices, and those apps write, go in ~/.config/mimeapps.list, which wins.
+
+[Default Applications]
+inode/directory=org.gnome.Nautilus.desktop
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+text/html=firefox.desktop
+application/xhtml+xml=firefox.desktop
+application/pdf=firefox.desktop
+image/jpeg=imv-dir.desktop
+image/png=imv-dir.desktop
+image/webp=imv-dir.desktop
+image/gif=imv-dir.desktop
+image/bmp=imv-dir.desktop
+image/tiff=imv-dir.desktop
+image/svg+xml=imv-dir.desktop
+image/avif=imv-dir.desktop
+image/heif=imv-dir.desktop
+image/x-portable-pixmap=imv-dir.desktop

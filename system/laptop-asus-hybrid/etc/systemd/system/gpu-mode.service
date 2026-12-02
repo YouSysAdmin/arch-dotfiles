@@ -1,0 +1,16 @@
+# Applies a GPU mode switch requested with `gpu-mode request` while the system
+# shuts down. Ordered before systemd-user-sessions.service, so on shutdown it
+# stops after every desktop session has ended and nothing holds the NVIDIA GPU.
+[Unit]
+Description=Apply a pending GPU mode switch at shutdown
+Before=systemd-user-sessions.service
+ConditionPathExists=/sys/class/firmware-attributes/asus-armoury/attributes/dgpu_disable
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/true
+ExecStop=/usr/local/bin/gpu-mode apply
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,266 @@
+// Searchable list over a dimmed screen. Shared by the launcher, clipboard and
+// keybindings menus.
+//   type to filter    Up/Down, Ctrl+J/K, Tab   move    Enter, click   choose    Esc   close
+//
+// Items: { text, detail, icon (glyph), image (url, preferred over icon), keywords }.
+// Matching is fuzzy. Ties keep the order of `items`, so callers decide what
+// comes first (e.g. most used apps).
+
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Hyprland
+import QtQuick
+import QtQuick.Layouts
+import ".."
+
+Scope {
+  id: picker
+
+  property bool open: false
+  property string placeholder: "Search…"
+  property string namespace: "picker"
+  property var items: []
+  property int maxRows: 10
+  property int rowHeight: 40
+  property int boxWidth: 640
+  signal activated(var item)
+  signal closeRequested()
+
+  property string query: ""
+  readonly property var results: filter(items, query)
+
+  onOpenChanged: if (open) query = ""
+
+  // Prefix of the name > word start > substring > subsequence. The name counts
+  // more than keywords and the detail line.
+  function score(item, q) {
+    const fields = [item.text || "", item.keywords || "", item.detail || ""];
+    let best = 0;
+    for (let f = 0; f < fields.length; f++) {
+      const s = fields[f].toLowerCase();
+      if (!s) continue;
+      const weight = f === 0 ? 3 : 1;
+      const at = s.indexOf(q);
+      if (at === 0) best = Math.max(best, 100 * weight);
+      else if (at > 0) best = Math.max(best, (" -_./".includes(s[at - 1]) ? 80 : 50) * weight);
+      else if (f === 0) {
+        // Letters in order anywhere in the name ("ff" -> Firefox). Not for
+        // keywords/detail, where it matches almost anything.
+        let i = 0;
+        for (let k = 0; k < s.length && i < q.length; k++) if (s[k] === q[i]) i++;
+        if (i === q.length) best = Math.max(best, 10 * weight);
+      }
+    }
+    return best;
+  }
+
+  function filter(list, q) {
+    q = q.trim().toLowerCase();
+    if (!q) return list;
+    const scored = [];
+    for (let i = 0; i < list.length; i++) {
+      const s = score(list[i], q);
+      if (s > 0) scored.push({ item: list[i], s: s, i: i });
+    }
+    scored.sort((a, b) => (b.s - a.s) || (a.i - b.i));
+    return scored.map(x => x.item);
+  }
+
+  Variants {
+    model: Quickshell.screens
+
+    PanelWindow {
+      required property var modelData
+
+      screen: modelData
+      visible: picker.open && Hyprland.focusedMonitor?.name === modelData.name
+      anchors { top: true; bottom: true; left: true; right: true }
+      exclusionMode: ExclusionMode.Ignore
+      color: Qt.alpha(Theme.bgDarker, 0.6)
+
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+      WlrLayershell.namespace: picker.namespace
+
+      onVisibleChanged: if (visible) {
+        input.text = "";
+        list.currentIndex = 0;
+        input.forceActiveFocus();
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        onClicked: picker.closeRequested()
+      }
+
+      Rectangle {
+        id: box
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Math.round(parent.height * 0.2)
+        width: picker.boxWidth
+        height: search.height + listArea.height + 1
+        color: Theme.bg
+        border.color: Theme.accent
+        border.width: 2
+
+        MouseArea { anchors.fill: parent } // clicks inside don't close
+
+        // Search field
+        Item {
+          id: search
+          anchors { top: parent.top; left: parent.left; right: parent.right }
+          height: 52
+
+          Text {
+            textFormat: Text.PlainText
+            id: searchIcon
+            anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+            text: "󰍉"
+            color: Theme.accent
+            font.family: Theme.font
+            font.pixelSize: 18
+          }
+
+          TextInput {
+            id: input
+            anchors { left: searchIcon.right; leftMargin: 12; right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+            color: Theme.fgBright
+            font.family: Theme.font
+            font.pixelSize: 16
+            clip: true
+            onTextChanged: {
+              picker.query = text;
+              list.currentIndex = 0;
+            }
+
+            Keys.onPressed: event => {
+              const ctrl = event.modifiers & Qt.ControlModifier;
+              if (event.key === Qt.Key_Escape) picker.closeRequested();
+              else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                if (picker.results.length > 0) picker.activated(picker.results[list.currentIndex]);
+              }
+              else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab || (ctrl && event.key === Qt.Key_J)) list.incrementCurrentIndex();
+              else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab || (ctrl && event.key === Qt.Key_K)) list.decrementCurrentIndex();
+              else if (event.key === Qt.Key_PageDown) list.currentIndex = Math.min(list.count - 1, list.currentIndex + picker.maxRows);
+              else if (event.key === Qt.Key_PageUp) list.currentIndex = Math.max(0, list.currentIndex - picker.maxRows);
+              else return;
+              event.accepted = true;
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              visible: input.text === ""
+              anchors.verticalCenter: parent.verticalCenter
+              text: picker.placeholder
+              color: Theme.fgDark
+              font: input.font
+            }
+          }
+        }
+
+        Rectangle {
+          id: divider
+          anchors { top: search.bottom; left: parent.left; right: parent.right; leftMargin: 2; rightMargin: 2 }
+          height: 1
+          color: Theme.muted
+        }
+
+        Item {
+          id: listArea
+          anchors { top: divider.bottom; left: parent.left; right: parent.right }
+          height: Math.max(1, Math.min(picker.results.length, picker.maxRows)) * picker.rowHeight + 12
+
+          Text {
+            textFormat: Text.PlainText
+            visible: picker.results.length === 0
+            anchors.centerIn: parent
+            text: "Nothing found"
+            color: Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: 13
+          }
+
+          ListView {
+            id: list
+            anchors { fill: parent; margins: 6 }
+            clip: true
+            model: picker.results
+            boundsBehavior: Flickable.StopAtBounds
+            highlightMoveDuration: 0
+
+            delegate: Rectangle {
+              id: row
+              required property var modelData
+              required property int index
+              readonly property bool current: ListView.isCurrentItem
+
+              width: list.width
+              height: picker.rowHeight
+              color: current ? Theme.selection : "transparent"
+
+              RowLayout {
+                anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                spacing: 12
+
+                Item {
+                  Layout.preferredWidth: 24
+                  Layout.preferredHeight: 24
+
+                  Image {
+                    id: image
+                    anchors.fill: parent
+                    visible: status === Image.Ready
+                    source: row.modelData.image || ""
+                    sourceSize: Qt.size(48, 48)
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectFit
+                  }
+
+                  Text {
+                    textFormat: Text.PlainText
+                    anchors.centerIn: parent
+                    visible: !image.visible
+                    text: row.modelData.icon || ""
+                    color: row.current ? Theme.accent : Theme.fg
+                    font.family: Theme.font
+                    font.pixelSize: 17
+                  }
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  Layout.fillWidth: true
+                  text: row.modelData.text || ""
+                  color: row.current ? Theme.fgBright : Theme.fg
+                  font.family: Theme.font
+                  font.pixelSize: 14
+                  elide: Text.ElideRight
+                  maximumLineCount: 1
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  visible: text !== ""
+                  Layout.maximumWidth: picker.boxWidth * 0.45
+                  text: row.modelData.detail || ""
+                  color: row.current ? Theme.accent : Theme.fgDark
+                  font.family: Theme.font
+                  font.pixelSize: 12
+                  elide: Text.ElideRight
+                }
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onEntered: list.currentIndex = row.index
+                onClicked: picker.activated(row.modelData)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

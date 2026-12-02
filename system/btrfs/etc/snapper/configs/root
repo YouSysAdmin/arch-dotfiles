@@ -1,0 +1,47 @@
+# snapper config for / (installed by the dotfiles from system/btrfs, edit it there
+# and re-run bin/install-system.sh). See snapper-configs(5).
+#
+# Snapshots live in the @snapshots subvolume, mounted at /.snapshots (layout from
+# bootstrap/arch-install.sh), so rolling / back (snapshot-rollback) keeps them.
+# They are taken by snap-pac around pacman transactions and by hand (snapshots
+# panel, `snapper create`). No hourly timeline.
+
+SUBVOLUME="/"
+FSTYPE="btrfs"
+
+# No qgroups: quotas slow Btrfs down, so cleanup goes by count, not size.
+QGROUP=""
+SPACE_LIMIT="0.5"
+FREE_LIMIT="0.2"
+
+UNIQUE_NUMBERS="yes"
+
+# wheel users can list, create and delete snapshots without sudo (snapperd).
+# Rolling back still needs root (snapshot-rollback through pkexec).
+ALLOW_USERS=""
+ALLOW_GROUPS="wheel"
+SYNC_ACL="no"
+
+BACKGROUND_COMPARISON="yes"
+
+# snap-pac snapshots (cleanup algorithm "number"): keep the newest pairs, and
+# separately the ones marked important (kernel updates, before a rollback).
+# snapper-cleanup.timer applies this daily.
+NUMBER_CLEANUP="yes"
+NUMBER_MIN_AGE="1800"
+NUMBER_LIMIT="20"
+NUMBER_LIMIT_IMPORTANT="10"
+
+TIMELINE_CREATE="no"
+TIMELINE_CLEANUP="yes"
+TIMELINE_MIN_AGE="1800"
+TIMELINE_LIMIT_HOURLY="5"
+TIMELINE_LIMIT_DAILY="7"
+TIMELINE_LIMIT_WEEKLY="0"
+TIMELINE_LIMIT_MONTHLY="0"
+TIMELINE_LIMIT_QUARTERLY="0"
+TIMELINE_LIMIT_YEARLY="0"
+
+# Drop pre/post pairs with no difference (e.g. a transaction that failed).
+EMPTY_PRE_POST_CLEANUP="yes"
+EMPTY_PRE_POST_MIN_AGE="1800"

@@ -1,0 +1,25 @@
+-- Kanagawa.
+return {
+  name = "Kanagawa",
+  mode = "dark",
+  terminal_theme = "Kanagawa Wave",
+  colors = {
+    accent = "#dcd7ba",
+    bg = "#1f1f28",
+    bg_dark = "#17171e",
+    bg_darker = "#111116",
+    bg_light = "#223249",
+    selection = "#363646",
+    muted = "#54546D",
+    fg = "#dcd7ba",
+    fg_dark = "#727169",
+    fg_bright = "#dcd7ba",
+    red = "#c34043",
+    orange = "#c17158",
+    yellow = "#c0a36e",
+    green = "#76946a",
+    cyan = "#6a9589",
+    blue = "#7e9cd8",
+    magenta = "#957fb8",
+  },
+}

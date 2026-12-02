@@ -1,0 +1,3 @@
+# Per-machine Hyprland overrides
+config/hypr/local.lua
+config/hypr/settings-local.lua

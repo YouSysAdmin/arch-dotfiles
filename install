@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Bootstrap entry point: syncs the dotbot submodule and runs install.conf.yaml.
+#
+#   ./install                 everything
+#   ./install --only link     just (re)create symlinks
+#   ./install --except shell  everything except the install-*.sh steps
+
+set -e
+
+CONFIG="install.conf.yaml"
+DOTBOT_DIR="dotbot"
+DOTBOT_BIN="bin/dotbot"
+BASEDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ ! -f /etc/arch-release ]]; then
+  echo "ERROR: these dotfiles are Arch Linux only" && exit 1
+fi
+
+for cmd in git python3; do
+  command -v "$cmd" >/dev/null || { echo "ERROR: $cmd is not installed"; exit 1; }
+done
+
+cd "${BASEDIR}"
+
+# install.conf.yaml links the default wallpapers into the Pictures directory
+# from ~/.config/user-dirs.dirs (dotbot expands environment variables).
+XDG_PICTURES_DIR="$("${BASEDIR}/misc/bin/user-dir" PICTURES)"
+export XDG_PICTURES_DIR
+git -C "${DOTBOT_DIR}" submodule sync --quiet --recursive
+git submodule update --init --recursive "${DOTBOT_DIR}"
+
+"${BASEDIR}/${DOTBOT_DIR}/${DOTBOT_BIN}" -d "${BASEDIR}" -c "${CONFIG}" "${@}"

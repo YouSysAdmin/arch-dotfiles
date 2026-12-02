@@ -1,0 +1,16 @@
+#!/bin/bash
+# Screenshot: region (PRINT) or output (SHIFT+PRINT).
+# Opens in satty for annotation. Enter copies, Ctrl+S saves to Screenshots in
+# the Pictures directory (user-dirs.dirs, see misc/bin/user-dir).
+
+mode=${1:-region}
+dir="$("$(dirname "$(realpath "$0")")/user-dir" PICTURES)/Screenshots"
+mkdir -p "$dir"
+
+case "$mode" in
+  region) geometry=$(slurp -d) || exit 0; grim -g "$geometry" - ;;
+  output) grim -o "$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')" - ;;
+  *) echo "usage: screenshot [region|output]" >&2; exit 1 ;;
+esac | satty --filename - \
+  --output-filename "$dir/screenshot-$(date +%Y%m%d-%H%M%S).png" \
+  --early-exit --actions-on-enter save-to-clipboard --copy-command wl-copy

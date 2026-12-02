@@ -1,0 +1,25 @@
+-- Everforest.
+return {
+  name = "Everforest",
+  mode = "dark",
+  terminal_theme = "Everforest Dark Med",
+  colors = {
+    accent = "#7fbbb3",
+    bg = "#2d353b",
+    bg_dark = "#21272c",
+    bg_darker = "#181d20",
+    bg_light = "#343f44",
+    selection = "#3d484d",
+    muted = "#475258",
+    fg = "#d3c6aa",
+    fg_dark = "#4f585e",
+    fg_bright = "#d3c6aa",
+    red = "#e67e80",
+    orange = "#e09d7f",
+    yellow = "#dbbc7f",
+    green = "#a7c080",
+    cyan = "#83c092",
+    blue = "#7fbbb3",
+    magenta = "#d699b6",
+  },
+}

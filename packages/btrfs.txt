@@ -1,0 +1,3 @@
+# Installed when / is on Btrfs (feature profile, see bin/lib.sh).
+snapper      # snapshots of / (config: system/btrfs/etc/snapper/configs/root)
+snap-pac     # a pre/post snapshot pair around every pacman transaction

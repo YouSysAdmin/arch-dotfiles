@@ -1,0 +1,90 @@
+# Base system and console
+base-devel
+git
+zsh
+zsh-completions
+zsh-autosuggestions
+zsh-syntax-highlighting
+fzf
+eza
+bat
+vim
+openssh
+man-db
+btop
+zram-generator  # swap on zram (system/base/etc/systemd/zram-generator.conf)
+pacman-contrib  # checkupdates for the bar's update indicator
+
+# Fonts
+noto-fonts
+noto-fonts-emoji
+noto-fonts-cjk
+ttf-dejavu
+ttf-liberation
+ttf-jetbrains-mono-nerd
+woff2-font-awesome
+
+# GTK theme: Adwaita-dark for GTK3 apps (GTK4/libadwaita follow color-scheme)
+gnome-themes-extra
+
+# Boot: graphical disk-password prompt and splash (bin/install-plymouth.sh)
+plymouth
+
+# Hyprland and session
+hyprland
+uwsm
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+hyprpolkitagent
+qt6-wayland
+gnome-keyring
+xdg-user-dirs
+
+# Desktop shell: bar, notifications, launcher, lock, wallpaper
+quickshell
+mako
+libnotify
+jq
+hyprlock
+hypridle
+hyprsunset
+hyprpicker
+swayosd
+swaybg
+qt6-imageformats    # webp (and more) in Quickshell, e.g. wallpaper previews
+webp-pixbuf-loader  # webp wallpapers in swaybg
+
+# Screenshots and clipboard
+grim
+slurp
+satty
+wl-clipboard
+cliphist
+
+# Audio, brightness, media
+pipewire
+pipewire-pulse
+wireplumber
+pamixer
+playerctl
+imv
+mpv
+mpv-mpris
+yt-dlp
+brightnessctl
+wiremix
+
+# Network, bluetooth, power
+networkmanager
+wireless-regdb      # Wi-Fi regulatory rules (allowed channels and power)
+bluez
+bluez-utils
+bluetui
+power-profiles-daemon
+python-gobject  # needed by powerprofilesctl
+upower
+
+# Applications
+ghostty
+nautilus
+firefox

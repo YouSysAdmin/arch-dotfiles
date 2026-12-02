@@ -1,0 +1,13 @@
+# Variables for Hyprland only (under uwsm).
+
+# Hybrid graphics: Hyprland renders and outputs only through the Intel iGPU, and
+# the NVIDIA dGPU is left to prime-run (and to power down where the firmware
+# supports RTD3). Only applies where a hardware profile's udev rule creates
+# /dev/dri/igpu and /dev/dri/dgpu (system/<profile>/.../70-gpu-symlinks.rules).
+#
+# If an external monitor on a port wired to the NVIDIA GPU stays black, add the
+# dGPU (it then stays awake while Hyprland runs):
+#   export AQ_DRM_DEVICES=/dev/dri/igpu:/dev/dri/dgpu
+#
+# Check it exists: Hyprland won't start with a missing path.
+[ -e /dev/dri/igpu ] && export AQ_DRM_DEVICES=/dev/dri/igpu

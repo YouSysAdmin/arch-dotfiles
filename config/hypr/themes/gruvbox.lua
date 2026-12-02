@@ -1,0 +1,25 @@
+-- Gruvbox.
+return {
+  name = "Gruvbox",
+  mode = "dark",
+  terminal_theme = "Gruvbox Dark",
+  colors = {
+    accent = "#7daea3",
+    bg = "#282828",
+    bg_dark = "#1e1e1e",
+    bg_darker = "#161616",
+    bg_light = "#3c3836",
+    selection = "#504945",
+    muted = "#665c54",
+    fg = "#d4be98",
+    fg_dark = "#7c6f64",
+    fg_bright = "#d4be98",
+    red = "#ea6962",
+    orange = "#e1875c",
+    yellow = "#d8a657",
+    green = "#a9b665",
+    cyan = "#89b482",
+    blue = "#7daea3",
+    magenta = "#d3869b",
+  },
+}

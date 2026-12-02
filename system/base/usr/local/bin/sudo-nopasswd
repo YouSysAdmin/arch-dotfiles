@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Passwordless sudo for the calling user, on or off (settings panel).
+#
+#   pkexec sudo-nopasswd on      asks for the password (polkit), then turns it on
+#   sudo -n sudo-nopasswd off    works without a password while it is on
+#
+# Edits only the user's own rule, /etc/sudoers.d/10-<user>, as written by
+# bootstrap/arch-install.sh ("<user> ALL=(ALL:ALL) ALL"), switching it between
+# ALL and NOPASSWD: ALL. A file with anything else in it is left alone. The new
+# file is checked with visudo before it replaces the old one.
+
+set -euo pipefail
+
+die() { echo "sudo-nopasswd: $*" >&2; exit 1; }
+
+[[ $EUID -eq 0 ]] || die "needs root (pkexec or sudo)"
+mode=${1:-}
+[[ $mode == on || $mode == off ]] || die "usage: sudo-nopasswd on|off"
+
+uid=${PKEXEC_UID:-${SUDO_UID:-}}
+[[ $uid =~ ^[0-9]+$ && $uid -ne 0 ]] || die "run it through pkexec or sudo as a regular user"
+user=$(id -nu "$uid")
+id -nG "$user" | tr ' ' '\n' | grep -qx wheel || die "$user is not in wheel"
+
+rule=/etc/sudoers.d/10-$user
+if [[ -e $rule ]]; then
+  # Only the one line this script (and the installer) writes.
+  grep -qvxE "$user ALL=\(ALL(:ALL)?\) (NOPASSWD: )?ALL" "$rule" \
+    && die "$rule has other rules; edit it with: sudo visudo -f $rule"
+fi
+
+if [[ $mode == on ]]; then
+  line="$user ALL=(ALL:ALL) NOPASSWD: ALL"
+else
+  line="$user ALL=(ALL:ALL) ALL"
+fi
+
+tmp=$(mktemp /etc/sudoers.d/.10-"$user".XXXXXX)  # visudo skips names with a dot
+trap 'rm -f "$tmp"' EXIT
+printf '%s\n' "$line" >"$tmp"
+chmod 440 "$tmp"
+visudo -cqf "$tmp" || die "the new rule failed visudo's check"
+mv "$tmp" "$rule"
+echo "passwordless sudo: $mode"

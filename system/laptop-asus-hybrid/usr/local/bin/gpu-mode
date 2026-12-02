@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# GPU mode for ASUS laptops with a dgpu_disable firmware attribute (asus-armoury).
+#
+#   gpu-mode status                          current mode and a pending switch, if any
+#   gpu-mode request integrated|hybrid|cancel  (root) switch at the next reboot/shutdown
+#   gpu-mode apply                           (root) used by gpu-mode.service at shutdown
+#
+# Integrated = NVIDIA dGPU off (dgpu_disable=1), Hybrid = on (0). The switch is
+# applied while shutting down, after the desktop session is gone, so the NVIDIA
+# driver can be unloaded before the GPU is cut off. It takes effect on the next
+# boot. The battery panel calls `request` through pkexec (polkit rule
+# 50-gpu-mode.rules lets wheel users run it without a password).
+
+set -euo pipefail
+
+ATTR=/sys/class/firmware-attributes/asus-armoury/attributes
+REQUEST=/var/lib/gpu-mode/request
+
+current() {
+  [[ $(cat "$ATTR/dgpu_disable/current_value") == 1 ]] && echo integrated || echo hybrid
+}
+
+need_root() {
+  [[ $EUID -eq 0 ]] || { echo "gpu-mode: $1 needs root" >&2; exit 1; }
+}
+
+[[ -r $ATTR/dgpu_disable/current_value ]] || { echo "gpu-mode: no dgpu_disable attribute on this machine" >&2; exit 2; }
+
+case "${1:-status}" in
+  status)
+    echo "current=$(current)"
+    echo "pending=$(cat "$REQUEST" 2>/dev/null || true)"
+    ;;
+
+  request)
+    need_root request
+    mode=${2:-}
+    case "$mode" in
+      integrated|hybrid)
+        if [[ $mode == integrated && $(cat "$ATTR/gpu_mux_mode/current_value" 2>/dev/null || echo 1) != 1 ]]; then
+          echo "gpu-mode: the GPU MUX routes the screen to the dGPU (gpu_mux_mode=0); not disabling it" >&2
+          exit 1
+        fi
+        mkdir -p "$(dirname "$REQUEST")"
+        if [[ $mode == "$(current)" ]]; then
+          rm -f "$REQUEST"
+        else
+          echo "$mode" >"$REQUEST"
+          chmod 644 "$REQUEST"
+        fi
+        ;;
+      cancel) rm -f "$REQUEST" ;;
+      *) echo "usage: gpu-mode request integrated|hybrid|cancel" >&2; exit 1 ;;
+    esac
+    ;;
+
+  apply)
+    need_root apply
+    [[ -f $REQUEST ]] || exit 0
+    mode=$(cat "$REQUEST")
+    if [[ $mode == integrated ]]; then
+      # Nothing may use the dGPU when it is cut off: unload the driver first and
+      # leave the request for next time if that fails.
+      for module in nvidia_drm nvidia_modeset nvidia_uvm nvidia; do
+        if grep -q "^$module " /proc/modules && ! modprobe -r "$module"; then
+          echo "gpu-mode: couldn't unload $module, keeping Hybrid for now" >&2
+          exit 0
+        fi
+      done
+      echo 1 >"$ATTR/dgpu_disable/current_value"
+    elif [[ $mode == hybrid ]]; then
+      echo 0 >"$ATTR/dgpu_disable/current_value"
+    fi
+    rm -f "$REQUEST"
+    echo "gpu-mode: switched to $mode"
+    ;;
+
+  *) echo "usage: gpu-mode [status|request MODE|apply]" >&2; exit 1 ;;
+esac

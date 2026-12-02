@@ -1,0 +1,30 @@
+#!/bin/bash
+# Print an XDG user directory (~/.config/user-dirs.dirs), like xdg-user-dir,
+# but with the usual English name under $HOME when it isn't set (xdg-user-dir
+# then prints $HOME itself, e.g. on a fresh install before
+# xdg-user-dirs-update has run).
+#
+#   user-dir PICTURES      -> /home/you/Pictures (or whatever user-dirs.dirs says)
+#
+# Names: DESKTOP DOWNLOAD TEMPLATES PUBLICSHARE DOCUMENTS MUSIC PICTURES VIDEOS
+
+set -euo pipefail
+
+name=${1:-}
+case $name in
+  DESKTOP) fallback=Desktop ;;
+  DOWNLOAD) fallback=Downloads ;;
+  TEMPLATES) fallback=Templates ;;
+  PUBLICSHARE) fallback=Public ;;
+  DOCUMENTS) fallback=Documents ;;
+  MUSIC) fallback=Music ;;
+  PICTURES) fallback=Pictures ;;
+  VIDEOS) fallback=Videos ;;
+  *) echo "usage: user-dir DESKTOP|DOWNLOAD|TEMPLATES|PUBLICSHARE|DOCUMENTS|MUSIC|PICTURES|VIDEOS" >&2; exit 1 ;;
+esac
+
+dir=$(xdg-user-dir "$name" 2>/dev/null || true)
+if [[ -z $dir || $dir == "$HOME" || $dir == "$HOME/" ]]; then
+  dir="$HOME/$fallback"
+fi
+printf '%s\n' "${dir%/}"

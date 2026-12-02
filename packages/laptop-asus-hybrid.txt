@@ -1,0 +1,8 @@
+# ASUS ROG Strix G614JU: Intel Raptor Lake iGPU + NVIDIA RTX 4050 (Ada)
+intel-ucode
+intel-media-driver
+vulkan-intel
+nvidia-open
+nvidia-utils
+nvidia-prime
+asusctl

@@ -1,0 +1,40 @@
+# Ghostty.
+# All options: ghostty +show-config --default --docs
+
+# Colors: terminal_theme in hypr/settings.lua, through a generated file.
+config-file = ?~/.local/state/hypr-theme/ghostty.conf
+font-family = "JetBrainsMono Nerd Font"
+font-size = 11
+
+window-padding-x = 4
+window-padding-y = 4
+# Split the leftover space (the window rarely fits a whole number of rows)
+# evenly on all sides (`true` caps the top and pushes the rest to the bottom).
+# Padding applies to new windows only: reload the config (ctrl+shift+,), then
+# open a new window.
+window-padding-balance = equal
+window-decoration = none
+confirm-close-surface = false
+resize-overlay = never
+gtk-toolbar-style = flat
+
+cursor-style = block
+cursor-style-blink = false
+shell-integration-features = no-cursor,ssh-env
+mouse-scroll-multiplier = 0.95
+
+keybind = shift+insert=paste_from_clipboard
+keybind = control+insert=copy_to_clipboard
+keybind = shift+enter=csi:13;2u
+
+# Free Ctrl+Enter (ghostty binds it to fullscreen by default) for apps that use
+# it, e.g. Claude Code and many TUIs. Fullscreen is SUPER+F in Hyprland anyway.
+keybind = ctrl+enter=unbind
+
+# One process per window: SUPER+RETURN (terminal-here) finds the focused
+# window's shell by its PID and starts the new terminal in that directory.
+# Single instance would open every window in the first process instead.
+gtk-single-instance = false
+# Start where launched: without arguments ghostty assumes a desktop launcher
+# and would go to home instead.
+working-directory = inherit

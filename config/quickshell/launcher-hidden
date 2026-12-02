@@ -1,0 +1,11 @@
+# Apps hidden from the launcher (SUPER+SPACE) by default. Your own list goes in
+# ~/.config/quickshell/launcher-hidden.local (not in the repo), same format.
+# One per line: a desktop entry ID
+# (the .desktop file name without .desktop) or an app name, `*` matches
+# anything, case doesn't matter. Changes apply right away.
+#
+# List the IDs: ls /usr/share/applications ~/.local/share/applications
+
+qv4l2      # Qt V4L2 test utility
+qvidcap    # Qt V4L2 video capture utility
+uuctl      # uwsm unit manager helper

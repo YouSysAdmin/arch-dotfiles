@@ -1,0 +1,25 @@
+-- Tokyo Night.
+return {
+  name = "Tokyo Night",
+  mode = "dark",
+  terminal_theme = "TokyoNight Night",
+  colors = {
+    accent = "#7aa2f7",
+    bg = "#1a1b26",
+    bg_dark = "#13141c",
+    bg_darker = "#0e0e14",
+    bg_light = "#24283b",
+    selection = "#292e42",
+    muted = "#414868",
+    fg = "#a9b1d6",
+    fg_dark = "#565f89",
+    fg_bright = "#c0caf5",
+    red = "#f7768e",
+    orange = "#ff9e64",
+    yellow = "#e0af68",
+    green = "#9ece6a",
+    cyan = "#7dcfff",
+    blue = "#7aa2f7",
+    magenta = "#bb9af7",
+  },
+}

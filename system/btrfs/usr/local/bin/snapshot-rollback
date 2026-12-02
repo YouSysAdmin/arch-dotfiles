@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Roll / back to a snapper snapshot. It takes effect at the next boot.
+#
+#   snapshot-rollback <number>     (root, the snapshots panel runs it through pkexec)
+#
+# For the Btrfs layout from bootstrap/arch-install.sh: / is the top-level
+# subvolume @ (booted with rootflags=subvol=@), and the snapshots are in the
+# separate subvolume @snapshots, mounted at /.snapshots. `snapper rollback`
+# doesn't fit it (it switches the default subvolume, which subvol=@ ignores), so:
+#
+#   1. snapper takes a snapshot of / as it is now ("before rollback to #N",
+#      important), so the rollback itself can be undone the same way.
+#   2. A writable copy of snapshot N is made next to @.
+#   3. If the copy has another kernel than the one on the ESP (/boot isn't in
+#      the snapshots), its kernel goes to /boot and the initramfs is rebuilt
+#      with the copy's own mkinitcpio and config. On a failure here the ESP is
+#      restored and nothing else changes.
+#   4. @ is renamed to @.old (an earlier @.old is deleted first) and the copy
+#      becomes @.
+#
+# /home, /var/log and the pacman cache are subvolumes of their own and stay as
+# they are. Subvolumes nested inside @ (systemd's /var/lib/machines, ...) stay
+# in @.old.
+
+set -euo pipefail
+
+die() { echo "snapshot-rollback: $*" >&2; exit 1; }
+say() { echo "==> $*"; }
+
+[[ $EUID -eq 0 ]] || die "needs root"
+[[ ${1:-} =~ ^[1-9][0-9]{0,8}$ ]] || die "usage: snapshot-rollback <snapshot number>"
+num=$1
+
+[[ $(findmnt -no FSTYPE /) == btrfs ]] || die "/ is not on Btrfs"
+dev=$(findmnt -nvo SOURCE /)
+root_path=$(findmnt -no FSROOT /)   # /@
+name=${root_path#/}
+[[ -n $name && $name != */* ]] || die "/ is not a top-level subvolume ($root_path)"
+# The kernel shows a renamed mount under its new name: after a rollback the
+# running root is @.old until the reboot.
+[[ $name != *.old ]] || die "a rollback is already waiting for a reboot"
+
+# Booted by name (subvol=@): after the swap the same name finds the new root.
+grep -qE "(^| )rootflags=([^ ]*,)?subvol=/?$name(,| |$)" /proc/cmdline \
+  || die "the kernel command line doesn't mount / with subvol=$name"
+
+findmnt -n /.snapshots >/dev/null || die "/.snapshots is not a mount of its own: the snapshots would leave with the old root"
+[[ $(findmnt -nvo SOURCE /.snapshots) == "$dev" ]] || die "/.snapshots is on another device"
+snaps_path=$(findmnt -no FSROOT /.snapshots)  # /@snapshots
+snaps_path=${snaps_path#/}
+
+[[ -d /.snapshots/$num/snapshot ]] || die "no snapshot #$num"
+btrfs subvolume show "/.snapshots/$num/snapshot" >/dev/null 2>&1 || die "/.snapshots/$num/snapshot is not a subvolume"
+
+top=$(mktemp -d /run/snapshot-rollback.XXXXXX)
+backup=""
+cleanup() {
+  [[ -n $backup ]] && rm -rf "$backup"
+  umount "$top" 2>/dev/null && rmdir "$top"
+}
+trap cleanup EXIT
+mount -o subvolid=5 "$dev" "$top"
+
+new="$top/$name.rollback"
+old="$top/$name.old"
+
+# After a rollback, @ is the new root while the running one is @.old until
+# the reboot: compare subvolume ids, not names.
+running=$(btrfs inspect-internal rootid /)
+[[ $(btrfs inspect-internal rootid "$top/$name") == "$running" ]] \
+  || die "a rollback is already waiting for a reboot"
+if [[ -e $old ]] && [[ $(btrfs inspect-internal rootid "$old") == "$running" ]]; then
+  die "${old##*/} is the running root"
+fi
+[[ ! -e $new ]] || btrfs subvolume delete -R "$new" >/dev/null
+
+say "Snapshot of the current state"
+before=$(snapper -c root create -t single -c number -p \
+  -d "before rollback to #$num" --userdata important=yes)
+say "    #$before"
+
+say "Copy of snapshot #$num"
+btrfs subvolume snapshot "$top/$snaps_path/$num/snapshot" "$new" >/dev/null
+
+# Kernels: one /usr/lib/modules/<version>/ per kernel package, its pkgbase
+# naming the image on the ESP (/boot/vmlinuz-<pkgbase>).
+changed=()
+for dir in "$new"/usr/lib/modules/*/; do
+  [[ -f $dir/pkgbase && -f $dir/vmlinuz ]] || continue
+  base=$(<"$dir/pkgbase")
+  cmp -s "$dir/vmlinuz" "/boot/vmlinuz-$base" || changed+=("$base:$dir")
+done
+
+if ((${#changed[@]})); then
+  backup=$(mktemp -d /var/tmp/snapshot-rollback-boot.XXXXXX)
+  for entry in "${changed[@]}"; do
+    base=${entry%%:*}
+    cp -a /boot/vmlinuz-"$base" /boot/initramfs-"$base"*.img "$backup"/ 2>/dev/null || true
+  done
+
+  restore_boot() {
+    echo "snapshot-rollback: initramfs failed; restoring /boot, nothing else changed" >&2
+    cp -a "$backup"/. /boot/
+    btrfs subvolume delete -R "$new" >/dev/null || true
+    exit 1
+  }
+
+  for entry in "${changed[@]}"; do
+    base=${entry%%:*} dir=${entry#*:}
+    say "Kernel $base from the snapshot: $(basename "$dir")"
+    install -m 644 "$dir/vmlinuz" "/boot/vmlinuz-$base"
+  done
+
+  say "Initramfs (mkinitcpio -P in the snapshot)"
+  # A private mount namespace: the bind mounts go away with it.
+  unshare -m --propagation private bash -c '
+    set -e
+    for d in proc sys dev boot; do mount --rbind "/$d" "$1/$d"; done
+    chroot "$1" mkinitcpio -P
+  ' _ "$new" || restore_boot
+fi
+
+nested=$(btrfs subvolume list -o "$top/$name" | awk '{ print $NF }')
+
+if [[ -e $old ]]; then
+  say "Deleting the previous ${old##*/}"
+  btrfs subvolume delete -R "$old" >/dev/null
+fi
+mv "$top/$name" "$old"
+mv "$new" "$top/$name"
+sync
+
+say "Done: snapshot #$num is the root from the next boot on."
+echo "    The current root stays as ${old##*/} until the next rollback; to undo, roll back to #$before."
+if [[ -n $nested ]]; then
+  echo "    Subvolumes inside the current root stay in ${old##*/}:"
+  sed 's/^/      /' <<<"$nested"
+fi
