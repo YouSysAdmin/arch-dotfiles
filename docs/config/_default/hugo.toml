@@ -27,8 +27,8 @@ cta_icon = "github"
 
 landing = true
 tagline = "Arch Linux,"
-tagline_sub = "set up from one repository."
-lead = "Encrypted install, Hyprland, a Quickshell bar with panels for everything, themes that color the whole desktop."
+tagline_sub = "dotfiles."
+lead = "Single user encrypted install, Hyprland, a Quickshell bar with panels for everything, themes that color the whole desktop."
 get_started_url = "getting-started/"
 features_title = "What you get"
 trust_badges = ["# LUKS2 + Btrfs snapshots", "# Hyprland", "# Quickshell", "# no AUR needed", "# MIT"]
