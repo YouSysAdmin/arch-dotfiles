@@ -1,0 +1,25 @@
+-- Nord.
+return {
+  name = "Nord",
+  mode = "dark",
+  terminal_theme = "Nord",
+  colors = {
+    accent = "#81a1c1",
+    bg = "#2e3440",
+    bg_dark = "#222730",
+    bg_darker = "#191c23",
+    bg_light = "#3b4252",
+    selection = "#434c5e",
+    muted = "#4c566a",
+    fg = "#d8dee9",
+    fg_dark = "#667080",
+    fg_bright = "#d8dee9",
+    red = "#bf616a",
+    orange = "#d5967a",
+    yellow = "#ebcb8b",
+    green = "#a3be8c",
+    cyan = "#88c0d0",
+    blue = "#81a1c1",
+    magenta = "#b48ead",
+  },
+}

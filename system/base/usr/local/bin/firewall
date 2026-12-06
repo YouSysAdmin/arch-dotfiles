@@ -1,0 +1,315 @@
+#!/usr/bin/python3 -I
+"""Firewall for incoming connections: nftables, one table of its own.
+
+  firewall apply      (root) the settings (JSON on stdin, settings.lua
+                      `firewall`) checked, saved to /etc/dotfiles/firewall.json
+                      and loaded. Quickshell runs it through pkexec when they
+                      change (polkit rule 50-firewall.rules: no password for wheel)
+  firewall restore    (root) load the saved settings: at boot
+                      (firewall.service) and when a network comes up or goes
+                      down (NetworkManager dispatcher 90-firewall)
+  firewall status     JSON: the saved settings and whether the table is loaded
+  firewall blocked    the last blocked connections, from the kernel log
+
+Everything incoming is dropped except: replies to your own connections,
+loopback, the ICMP that IPv4/IPv6 need (and ping, when allowed), DHCP replies,
+trusted interfaces (Tailscale, Docker and VM bridges by default), and the
+services and ports opened everywhere or on named NetworkManager connections.
+
+Only the `input` hook, in table `inet dotfiles_firewall`: other tables
+(Docker's NAT, Tailscale's) are left alone, and forwarded traffic (containers,
+VMs) isn't touched. Ports Docker publishes (-p) go through forward, not input,
+so they stay reachable whatever is set here. The ruleset is replaced in one
+`nft -f` transaction: there is no moment without rules.
+
+Settings (strings, one entry per line, or lists of strings):
+  enabled     false: the table is removed
+  ping        answer ping
+  log         log what's dropped (rate limited, prefix "dotfiles-fw: ")
+  open        services or ports open on every network
+  networks    "<connection name>: <services and ports>" per line
+  interfaces  trusted interfaces, a trailing * matches any suffix
+A port is "8080", "8080/tcp", "1714-1764/udp" (no protocol: both).
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+TABLE = "dotfiles_firewall"
+SAVED = "/etc/dotfiles/firewall.json"
+MARKER = "/run/dotfiles-firewall.loaded"
+NFT = "/usr/bin/nft"
+NMCLI = "/usr/bin/nmcli"
+LOG_PREFIX = "dotfiles-fw: "
+
+# name -> [(proto, ports)]
+SERVICES = {
+    "ssh": [("tcp", "22")],
+    "localsend": [("tcp", "53317"), ("udp", "53317")],
+    "kdeconnect": [("tcp", "1714-1764"), ("udp", "1714-1764")],
+    "syncthing": [("tcp", "22000"), ("udp", "22000"), ("udp", "21027")],
+    "mdns": [("udp", "5353")],
+    "tailscale": [("udp", "41641")],
+    "web": [("tcp", "80"), ("tcp", "443")],
+}
+
+DEFAULTS = {
+    "enabled": True,
+    "ping": True,
+    "log": True,
+    "open": [],
+    "networks": {},
+    "interfaces": ["tailscale0", "docker0", "br-*", "virbr*"],
+}
+
+PORT = re.compile(r"^(\d{1,5})(?:-(\d{1,5}))?(?:/(tcp|udp))?$")
+IFACE = re.compile(r"^[A-Za-z0-9._-]{1,15}$|^[A-Za-z0-9._-]{1,14}\*$")
+
+
+class Invalid(Exception):
+    pass
+
+
+def lines(value):
+    """A list of strings, or a string with one entry per line."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = value.splitlines()
+    if not isinstance(value, list):
+        raise Invalid("expected a list or lines of text")
+    out = []
+    for item in value:
+        if not isinstance(item, str):
+            raise Invalid("expected text")
+        item = item.split("#", 1)[0].strip()
+        if item:
+            out.append(item)
+    return out
+
+
+def items(text):
+    """Services and ports, separated by spaces or commas."""
+    return [x for x in re.split(r"[\s,]+", text) if x]
+
+
+def check_item(item):
+    item = item.lower()
+    if item in SERVICES:
+        return item
+    m = PORT.match(item)
+    if not m:
+        raise Invalid(f"not a service or a port: {item!r} (services: {', '.join(SERVICES)})")
+    low = int(m.group(1))
+    high = int(m.group(2) or low)
+    if not (1 <= low <= high <= 65535):
+        raise Invalid(f"port out of range: {item}")
+    return item
+
+
+def check(raw):
+    if not isinstance(raw, dict):
+        raise Invalid("expected an object")
+    conf = dict(DEFAULTS)
+    for key in ("enabled", "ping", "log"):
+        if key in raw:
+            if not isinstance(raw[key], bool):
+                raise Invalid(f"{key}: expected true or false")
+            conf[key] = raw[key]
+    if "open" in raw:
+        conf["open"] = [check_item(i) for line in lines(raw["open"]) for i in items(line)]
+    if "interfaces" in raw:
+        ifaces = lines(raw["interfaces"])
+        for i in ifaces:
+            if not IFACE.match(i):
+                raise Invalid(f"not an interface name: {i!r}")
+        conf["interfaces"] = ifaces
+    if "networks" in raw:
+        nets = {}
+        src = raw["networks"]
+        if isinstance(src, dict):
+            pairs = [(k, " ".join(lines(v)) if not isinstance(v, str) else v) for k, v in src.items()]
+        else:
+            pairs = []
+            for line in lines(src):
+                name, sep, rest = line.rpartition(":")
+                if not sep or not name.strip():
+                    raise Invalid(f"networks: expected '<connection name>: <ports>', got {line!r}")
+                pairs.append((name, rest))
+        for name, rest in pairs:
+            name = str(name).strip()
+            if not name or len(name) > 128 or not name.isprintable():
+                raise Invalid(f"networks: bad connection name {name!r}")
+            nets[name] = [check_item(i) for i in items(rest)]
+        conf["networks"] = nets
+    return conf
+
+
+def rules_for(entries):
+    """[(proto, ports)] for services and ports."""
+    out = []
+    for e in entries:
+        if e in SERVICES:
+            out += SERVICES[e]
+            continue
+        m = PORT.match(e)
+        ports = m.group(1) + (f"-{m.group(2)}" if m.group(2) else "")
+        for proto in ([m.group(3)] if m.group(3) else ["tcp", "udp"]):
+            out.append((proto, ports))
+    return out
+
+
+def port_lines(entries, prefix=""):
+    by_proto = {}
+    for proto, ports in rules_for(entries):
+        by_proto.setdefault(proto, [])
+        if ports not in by_proto[proto]:
+            by_proto[proto].append(ports)
+    return [f"    {prefix}{proto} dport {{ {', '.join(ports)} }} accept"
+            for proto, ports in sorted(by_proto.items())]
+
+
+def active_devices():
+    """NetworkManager connection name -> devices, for `networks`."""
+    out = {}
+    try:
+        text = subprocess.run([NMCLI, "-t", "-e", "yes", "-f", "NAME,DEVICE", "connection", "show", "--active"],
+                              capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return out
+    for line in text.splitlines():
+        # Split on the last unescaped ':' (the name may contain escaped ones).
+        m = re.match(r"^((?:[^:\\]|\\.)*):(.*)$", line)
+        if not m:
+            continue
+        name = re.sub(r"\\(.)", r"\1", m.group(1))
+        dev = m.group(2)
+        if re.fullmatch(r"[A-Za-z0-9._-]{1,15}", dev):
+            out.setdefault(name, []).append(dev)
+    return out
+
+
+def ruleset(conf):
+    lines_ = [
+        f"table inet {TABLE} {{",
+        "  chain input {",
+        "    type filter hook input priority filter; policy drop;",
+        "    ct state established,related accept",
+        "    ct state invalid drop",
+        '    iif "lo" accept',
+        # What IPv6 needs to work at all (neighbor discovery, router adverts,
+        # path MTU), and the useful ICMP errors.
+        "    icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem,"
+        " nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, mld-listener-query } accept",
+        "    icmp type { destination-unreachable, time-exceeded, parameter-problem } accept",
+        # DHCP replies (NetworkManager's internal client mostly uses raw sockets anyway).
+        "    udp sport 67 udp dport 68 accept",
+        "    ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept",
+    ]
+    if conf["ping"]:
+        lines_ += [
+            "    icmp type echo-request limit rate 10/second accept",
+            "    icmpv6 type echo-request limit rate 10/second accept",
+        ]
+    for iface in conf["interfaces"]:
+        lines_.append(f'    iifname "{iface}" accept')
+    lines_ += port_lines(conf["open"])
+    if conf["networks"]:
+        devices = active_devices()
+        for name, entries in sorted(conf["networks"].items()):
+            for dev in devices.get(name, []):
+                lines_ += port_lines(entries, f'iifname "{dev}" ')
+    if conf["log"]:
+        # Broadcast and multicast chatter (SSDP, NetBIOS, ...) isn't worth a log line.
+        lines_ += [
+            "    fib daddr type { broadcast, multicast } drop",
+            f'    limit rate 10/minute burst 5 packets log prefix "{LOG_PREFIX}" level info',
+        ]
+    lines_ += ["  }", "}"]
+    return "\n".join(lines_) + "\n"
+
+
+def load(conf):
+    # Creating the table first makes the delete safe when it doesn't exist yet,
+    # and all of it is one transaction.
+    script = f"table inet {TABLE}\ndelete table inet {TABLE}\n"
+    if conf["enabled"]:
+        script += ruleset(conf)
+    r = subprocess.run([NFT, "-f", "-"], input=script, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise Invalid("nft: " + (r.stderr.strip().splitlines() or ["failed"])[-1])
+    if conf["enabled"]:
+        with open(MARKER, "w") as f:
+            f.write("1\n")
+    elif os.path.exists(MARKER):
+        os.unlink(MARKER)
+
+
+def saved():
+    try:
+        with open(SAVED) as f:
+            return check(json.load(f))
+    except (OSError, ValueError, Invalid):
+        return dict(DEFAULTS)
+
+
+def save(conf):
+    os.makedirs(os.path.dirname(SAVED), mode=0o755, exist_ok=True)
+    tmp = SAVED + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(conf, f, indent=2, sort_keys=True)
+        f.write("\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, SAVED)
+
+
+def blocked(limit=30):
+    """The last dropped packets: time, interface, source, protocol, port."""
+    r = subprocess.run(["journalctl", "-k", "-q", "-o", "short-iso", "--no-pager", "-n", "2000",
+                        "-g", LOG_PREFIX.strip()], capture_output=True, text=True)
+    out = []
+    for line in r.stdout.splitlines():
+        f = dict(re.findall(r"\b(IN|SRC|PROTO|DPT)=(\S*)", line))
+        if not f:
+            continue
+        out.append({"time": line.split(" ", 1)[0], "in": f.get("IN", ""), "src": f.get("SRC", ""),
+                    "proto": f.get("PROTO", "").lower(), "port": f.get("DPT", "")})
+    return out[-limit:]
+
+
+def need_root():
+    if os.geteuid() != 0:
+        sys.exit("firewall: needs root (pkexec firewall ...)")
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    try:
+        if cmd == "apply":
+            need_root()
+            # One line of JSON: the caller doesn't have to close stdin.
+            raw = sys.stdin.readline(65536)
+            conf = check(json.loads(raw or "{}"))
+            if conf != saved():
+                save(conf)
+            load(conf)
+        elif cmd == "restore":
+            need_root()
+            load(saved())
+        elif cmd == "status":
+            print(json.dumps({"settings": saved(), "loaded": os.path.exists(MARKER),
+                              "services": {k: [f"{p}/{proto}" for proto, p in v] for k, v in SERVICES.items()}}))
+        elif cmd == "blocked":
+            for b in blocked():
+                print(f"{b['time']}  {b['in']:<10} {b['src']:<40} {b['proto']}/{b['port']}")
+        else:
+            sys.exit(__doc__)
+    except (Invalid, ValueError) as exc:
+        sys.exit(f"firewall: {exc}")
+
+
+if __name__ == "__main__":
+    main()

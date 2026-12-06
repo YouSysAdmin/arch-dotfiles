@@ -1,0 +1,40 @@
+# Default apps for these dotfiles (system-wide, lowest priority). Your own
+# choices, and those apps write, go in ~/.config/mimeapps.list, which wins.
+
+[Default Applications]
+inode/directory=thunar.desktop
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+text/html=firefox.desktop
+application/xhtml+xml=firefox.desktop
+application/pdf=firefox.desktop
+image/jpeg=imv-dir.desktop
+image/png=imv-dir.desktop
+image/webp=imv-dir.desktop
+image/gif=imv-dir.desktop
+image/bmp=imv-dir.desktop
+image/tiff=imv-dir.desktop
+image/svg+xml=imv-dir.desktop
+image/avif=imv-dir.desktop
+image/heif=imv-dir.desktop
+image/x-portable-pixmap=imv-dir.desktop
+# Audio: played in the background (misc/bin/play-audio), no window.
+audio/mpeg=play-audio.desktop
+audio/mp3=play-audio.desktop
+audio/flac=play-audio.desktop
+audio/x-flac=play-audio.desktop
+audio/ogg=play-audio.desktop
+audio/x-vorbis+ogg=play-audio.desktop
+audio/opus=play-audio.desktop
+audio/x-opus+ogg=play-audio.desktop
+audio/wav=play-audio.desktop
+audio/x-wav=play-audio.desktop
+audio/aac=play-audio.desktop
+audio/mp4=play-audio.desktop
+audio/x-m4a=play-audio.desktop
+audio/webm=play-audio.desktop
+audio/x-matroska=play-audio.desktop
+audio/x-ape=play-audio.desktop
+audio/x-wavpack=play-audio.desktop
+audio/x-mpegurl=play-audio.desktop
+audio/x-scpls=play-audio.desktop

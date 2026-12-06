@@ -1,0 +1,19 @@
+# Firewall for incoming connections (/usr/local/bin/firewall): the settings
+# saved by the last `firewall apply`, loaded before the network comes up.
+# After nftables.service, in case it's enabled: its `flush ruleset` would
+# remove this table.
+[Unit]
+Description=Firewall for incoming connections (nftables)
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+After=local-fs.target nftables.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/firewall restore
+
+[Install]
+WantedBy=multi-user.target

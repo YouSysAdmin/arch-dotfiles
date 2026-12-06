@@ -1,0 +1,13 @@
+{{- /* Images in the prose. A root-relative path (/screenshots/x.webp) names a
+       file under assets/: it's published with a fingerprint in its name, so a
+       new screenshot is never shown from a stale browser cache. Anything else
+       is used as written. */ -}}
+{{- $src := .Destination -}}
+{{- if and (hasPrefix $src "/") (not (hasPrefix $src "//")) -}}
+  {{- with resources.Get (strings.TrimPrefix "/" $src) -}}
+    {{- $src = (. | fingerprint "md5").RelPermalink -}}
+  {{- else -}}
+    {{- errorf "image not found under assets/: %s" $src -}}
+  {{- end -}}
+{{- end -}}
+<img src="{{ $src }}" alt="{{ .PlainText }}"{{ with .Title }} title="{{ . }}"{{ end }} loading="lazy" class="dotfiles-shot">

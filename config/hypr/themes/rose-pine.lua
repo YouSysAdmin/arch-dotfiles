@@ -1,0 +1,25 @@
+-- Rose Pine Dawn.
+return {
+  name = "Rosé Pine Dawn",
+  mode = "light",
+  terminal_theme = "Rose Pine Dawn",
+  colors = {
+    accent = "#56949f",
+    bg = "#faf4ed",
+    bg_dark = "#ede7e1",
+    bg_darker = "#e1dbd5",
+    bg_light = "#f2e9e1",
+    selection = "#dfdad9",
+    muted = "#cecacd",
+    fg = "#575279",
+    fg_dark = "#9893a5",
+    fg_bright = "#575279",
+    red = "#b4637a",
+    orange = "#cf8057",
+    yellow = "#ea9d34",
+    green = "#286983",
+    cyan = "#d7827e",
+    blue = "#56949f",
+    magenta = "#907aa9",
+  },
+}

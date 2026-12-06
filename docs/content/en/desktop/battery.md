@@ -1,0 +1,28 @@
+---
+title: "Battery and power"
+description: "Low battery warnings, power profiles on battery and plugged in, the charge limit."
+weight: 70
+---
+
+On laptops the battery widget opens the battery panel: charge, time left, the power profile, and
+where the hardware has it, the charge limit.
+
+![Battery panel](/screenshots/battery.webp)
+
+## Automatic
+
+A notification comes at 20% and a critical one at 10% (it goes away when you plug in, optionally
+with a sound), and Power saver turns on at 20% on battery. Plugging in switches back to the
+profile you had. A profile can also be set for unplugging and for plugging in.
+
+All of it is in Settings → Battery (the battery panel's "Automatic…" opens it), `power` in
+settings.lua. A profile you pick yourself after an automatic switch is left alone.
+
+![Settings → Battery](/screenshots/battery-settings.webp)
+
+## ASUS laptops
+
+asusd switches profiles by power source itself (Quiet on battery, Performance plugged in, by
+default), so the two choices are handed to it (`asusctl profile get` shows them), and Leave / Back
+keep asusd's. The ASUS panel (launcher) has keyboard lighting and the firmware options. See
+[Hardware](/hardware/asus-g614ju/).

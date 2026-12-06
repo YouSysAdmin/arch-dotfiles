@@ -1,0 +1,12 @@
+#!/bin/sh
+# Firewall (/usr/local/bin/firewall): ports opened on named connections
+# (settings.lua firewall.networks) follow the network's interface, so reload
+# when a connection comes up or goes down.
+
+case "$2" in
+  up | down) ;;
+  *) exit 0 ;;
+esac
+[ -x /usr/local/bin/firewall ] || exit 0
+grep -q '"networks": {}' /etc/dotfiles/firewall.json 2>/dev/null && exit 0
+exec /usr/local/bin/firewall restore

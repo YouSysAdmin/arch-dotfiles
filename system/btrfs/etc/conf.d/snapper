@@ -1,0 +1,3 @@
+## Path: System/Snapper
+# Installed by the dotfiles (system/btrfs). List of snapper configurations.
+SNAPPER_CONFIGS="root"

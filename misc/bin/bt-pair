@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Pair a Bluetooth device and keep its key (bond), for the Bluetooth panel.
+#
+#   bt-pair <BlueZ device path>    e.g. /org/bluez/hci0/dev_58_18_62_B7_0B_15
+#
+# BlueZ stores keys only while the adapter is pairable, and it's pairable only
+# while an agent is registered. Nothing here runs one all the time (that would
+# accept pairing from outside whenever asked), so this one lives for the pairing
+# alone: bluetoothctl as a NoInputNoOutput agent, then BlueZ's Pair call (busctl
+# waits until it's done). Without it a headset pairs, connects, plays music, and
+# then refuses calls (HFP) and can't reconnect: nothing was kept.
+
+set -u
+
+path=${1:-}
+[[ $path =~ ^/org/bluez/hci[0-9]+/dev(_[0-9A-F]{2}){6}$ ]] || {
+  echo "bt-pair: a BlueZ device path, like /org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF" >&2
+  exit 2
+}
+
+# The agent stays registered while its stdin (this coprocess pipe) is open.
+# shellcheck disable=SC2034,SC2154  # coproc sets agent and agent_PID
+coproc agent { bluetoothctl --agent NoInputNoOutput >/dev/null 2>&1; }
+# shellcheck disable=SC2154
+trap 'kill "$agent_PID" 2>/dev/null' EXIT
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  bluetoothctl show 2>/dev/null | grep -q 'Pairable: yes' && break
+  sleep 0.2
+done
+
+busctl --system --timeout=60 call org.bluez "$path" org.bluez.Device1 Pair

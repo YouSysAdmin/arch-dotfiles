@@ -1,0 +1,244 @@
+#!/usr/bin/env -S python3 -I
+# Events from iCalendar feeds as JSON, for the bar's calendar (Quickshell,
+# config/quickshell/Events.qml).
+#
+#   calendar-events --from 2026-10-01 --to 2027-12-31 [--cache DIR] [--offline] -- SOURCE...
+#
+# A SOURCE is an http(s):// or webcal:// link to an .ics file (e.g. Google
+# Calendar's "Secret address in iCal format") or an absolute path to a local
+# one. Recurring events are expanded within the range (python-recurring-ical-
+# events). The last good copy of each link is kept in the cache (private to the
+# user: events can hold call passcodes) and used when fetching fails, so the
+# calendar works offline. --offline reads only the cache, for a quick first
+# look while the network is slow.
+#
+# Output: {"calendars": [{"name", "ok", "error"}], "events": [{"cal", "title",
+# "location", "description", "links", "meeting", "start", "end", "allDay",
+# "uid"}]}, times in epoch milliseconds, all-day events from local midnight to
+# local midnight (end exclusive). description is plain text (HTML from Google
+# is reduced to text), links are the https links in the event (its URL,
+# conference, location and description), meeting is the first video call link
+# among them (Zoom, Meet, Teams, ...) or "".
+#
+# Feeds are outside data: links are checked (scheme, length, no whitespace),
+# downloads are capped in size and time, and nothing from them is run.
+
+import argparse
+import datetime as dt
+import hashlib
+import html
+import json
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+MAX_BYTES = 20 * 1024 * 1024
+MAX_EVENTS = 5000
+MAX_DESCRIPTION = 3000
+MAX_LINKS = 10
+
+URL_RE = re.compile(r"https?://[^\s<>\"'`]+")
+TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+# Video call hosts, for the calendar's Join button.
+MEETING_RE = re.compile(
+    r"^https://([a-z0-9-]+\.)*(zoom\.us|zoomgov\.com|meet\.google\.com|teams\.microsoft\.com|"
+    r"teams\.live\.com|webex\.com|whereby\.com|meet\.jit\.si|gotomeeting\.com|chime\.aws)/", re.I)
+TIMEOUT = 20
+
+
+def fail(msg):
+    print(json.dumps({"calendars": [], "events": [], "error": msg}))
+    sys.exit(0)
+
+
+try:
+    import icalendar
+    import recurring_ical_events
+except ImportError:
+    fail("missing python-icalendar or python-recurring-ical-events")
+
+
+def valid_url(s):
+    if len(s) > 2048 or any(c.isspace() for c in s):
+        return False
+    u = urllib.parse.urlsplit(s)
+    return u.scheme in ("http", "https", "webcal") and bool(u.netloc)
+
+
+def private_dir(path):
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    os.chmod(path, 0o700)
+
+
+def fetch(url, cache_dir, offline=False):
+    """The feed's bytes, from the network or else the cache. (data, error)."""
+    if url.startswith("webcal://"):
+        url = "https://" + url[len("webcal://"):]
+    cache = os.path.join(cache_dir, hashlib.sha256(url.encode()).hexdigest() + ".ics")
+    error = None
+    if offline:
+        try:
+            with open(cache, "rb") as f:
+                return f.read(MAX_BYTES), None
+        except OSError:
+            return None, None
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "calendar-events"})
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            data = r.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise ValueError("feed too large")
+        private_dir(cache_dir)
+        tmp = cache + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(data)
+        os.replace(tmp, cache)
+        return data, None
+    except Exception as e:  # network, HTTP, size: fall back to the last copy
+        error = str(e) or type(e).__name__
+    try:
+        with open(cache, "rb") as f:
+            return f.read(MAX_BYTES), error
+    except OSError:
+        return None, error
+
+
+def ms(value):
+    """Epoch ms for a date (local midnight) or datetime (naive = local time)."""
+    if isinstance(value, dt.datetime):
+        if value.tzinfo is None:
+            value = value.astimezone()
+        return int(value.timestamp() * 1000)
+    return int(dt.datetime(value.year, value.month, value.day).astimezone().timestamp() * 1000)
+
+
+def text(component, key):
+    v = component.get(key)
+    return str(v).strip() if v is not None else ""
+
+
+def plain(value):
+    """Description text: HTML (Google sends some) reduced to plain text."""
+    if not TAG_RE.search(value):
+        return value
+    value = re.sub(r"<br\s*/?>|</p>|</div>|</li>|</h\d>", "\n", value, flags=re.I)
+    return html.unescape(TAG_RE.sub("", value))
+
+
+def links_of(ev, description_raw):
+    """https links of an event, most specific first, without duplicates."""
+    found = []
+    for key in ("X-GOOGLE-CONFERENCE", "CONFERENCE", "URL"):
+        for v in (ev.get(key) if isinstance(ev.get(key), list) else [ev.get(key)]):
+            if v is not None:
+                found.append(str(v).strip())
+    for v in (text(ev, "LOCATION"), html.unescape(description_raw)):
+        found += URL_RE.findall(v)
+    out = []
+    for url in found:
+        url = url.rstrip(".,;:!?)]}")
+        # Google wraps links in description as google.com/url?q=<link>.
+        u = urllib.parse.urlsplit(url)
+        if u.netloc in ("www.google.com", "google.com") and u.path == "/url":
+            url = (urllib.parse.parse_qs(u.query).get("q") or [url])[0]
+        if url.startswith("http://"):
+            continue
+        if url.startswith("https://") and len(url) <= 2048 and url not in out:
+            out.append(url)
+    return out[:MAX_LINKS]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--from", dest="start", required=True)
+    ap.add_argument("--to", dest="end", required=True)
+    ap.add_argument("--cache", default=os.path.join(
+        os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "calendar-events"))
+    ap.add_argument("--offline", action="store_true")
+    ap.add_argument("sources", nargs="*")
+    args = ap.parse_args()
+    # Older caches were made with the default umask: make them private too.
+    if os.path.isdir(args.cache):
+        private_dir(args.cache)
+        for name in os.listdir(args.cache):
+            path = os.path.join(args.cache, name)
+            if os.path.isfile(path) and not os.path.islink(path):
+                os.chmod(path, 0o600)
+    try:
+        start = dt.date.fromisoformat(args.start)
+        end = dt.date.fromisoformat(args.end)
+    except ValueError:
+        fail("bad --from/--to")
+
+    calendars, events = [], []
+    for index, source in enumerate(args.sources):
+        cal_info = {"name": "", "ok": False, "error": ""}
+        calendars.append(cal_info)
+        if source.startswith("~/"):
+            source = os.path.expanduser(source)
+        if source.startswith("/"):
+            try:
+                with open(source, "rb") as f:
+                    data, error = f.read(MAX_BYTES), None
+            except OSError as e:
+                data, error = None, e.strerror or str(e)
+            cal_info["name"] = os.path.splitext(os.path.basename(source))[0]
+        elif valid_url(source):
+            data, error = fetch(source, args.cache, args.offline)
+            cal_info["name"] = urllib.parse.urlsplit(source).netloc
+        else:
+            cal_info["error"] = "not an http(s)/webcal link or an absolute path"
+            continue
+        if data is None:
+            cal_info["error"] = error or ("" if args.offline else "no data")
+            continue
+        try:
+            cal = icalendar.Calendar.from_ical(data)
+            name = text(cal, "X-WR-CALNAME")
+            if name:
+                cal_info["name"] = name
+            for ev in recurring_ical_events.of(cal).between(start, end):
+                if len(events) >= MAX_EVENTS:
+                    break
+                dtstart = ev.get("DTSTART")
+                if dtstart is None:
+                    continue
+                s = dtstart.dt
+                dtend = ev.get("DTEND")
+                if dtend is not None:
+                    e = dtend.dt
+                elif ev.get("DURATION") is not None:
+                    e = s + ev.get("DURATION").dt
+                else:
+                    e = s + dt.timedelta(days=1) if not isinstance(s, dt.datetime) else s
+                all_day = not isinstance(s, dt.datetime)
+                description_raw = text(ev, "DESCRIPTION")
+                description = re.sub(r"\n{3,}", "\n\n", plain(description_raw)).strip()
+                links = links_of(ev, description_raw)
+                events.append({
+                    "cal": index,
+                    "title": text(ev, "SUMMARY")[:300] or "(no title)",
+                    "location": text(ev, "LOCATION")[:300],
+                    "description": description[:MAX_DESCRIPTION],
+                    "links": links,
+                    "meeting": next((u for u in links if MEETING_RE.match(u)), ""),
+                    "start": ms(s),
+                    "end": ms(e),
+                    "allDay": all_day,
+                    "uid": text(ev, "UID")[:300],
+                })
+            cal_info["ok"] = True
+            # A stale copy still shows, with the reason it's stale.
+            cal_info["error"] = f"offline copy: {error}" if error else ""
+        except Exception as e:  # malformed feed
+            cal_info["error"] = f"can't read the calendar: {e}"
+
+    events.sort(key=lambda x: (x["start"], not x["allDay"]))
+    print(json.dumps({"calendars": calendars, "events": events}, ensure_ascii=False))
+
+
+main()

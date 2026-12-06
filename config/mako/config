@@ -1,0 +1,30 @@
+# mako: notifications. Control with makoctl (see SUPER+comma in
+# hypr/bindings.lua). Font (fonts.mono) and colors come from hypr/settings.lua
+# through a generated file.
+include=~/.local/state/hypr-theme/mako.conf
+
+anchor=top-right
+outer-margin=20
+margin=0
+padding=10,15
+width=420
+border-size=2
+border-radius=0
+max-icon-size=32
+default-timeout=5000
+max-history=50
+
+# Your own changes, kept out of the repo (created empty by bin/install-local.sh;
+# mako needs it to exist): options here win over the ones above. Apply with
+# `makoctl reload`.
+include=~/.config/mako/config.local
+
+[urgency=critical]
+default-timeout=0
+
+[mode=do-not-disturb]
+invisible=1
+
+# Still show critical notifications in do-not-disturb mode.
+[mode=do-not-disturb urgency=critical]
+invisible=0

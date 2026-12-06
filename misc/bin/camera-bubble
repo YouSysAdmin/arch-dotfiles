@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# The webcam in a small always-on-top window, for streams and screen recordings
+# (after Blink Shell's camera bubble). Run it again to close it, or press q in it.
+#
+#   camera-bubble [--device /dev/videoN] [--mirror yes|no] [--size PX]
+#                 [--resolution auto|WxH] [--shape square|circle]
+#
+# mpv shows the camera, square and filled (cropped, not letterboxed), without
+# sound or controls. Its window (app id camera-bubble) floats on every workspace:
+# size and corner come from shell.camera_* in settings.lua (hypr/windows.lua).
+# Move it with SUPER + drag. The device defaults to the first camera.
+#
+# The camera mode, with --resolution auto (the default): the smallest MJPEG one at 30 fps or more whose height covers
+# the window in physical pixels (--size times the monitor's scale), or the
+# largest when none does. Small windows don't pull 720p over USB, large ones
+# stay sharp. MJPEG, because uncompressed frames over USB 2.0 drop to a few fps
+# at large sizes. A WxH resolution is asked for as is (MJPEG when the camera
+# has it in MJPEG).
+#
+# A circle is the picture cropped to a square with a round alpha mask (a PNG
+# made once per size in $XDG_RUNTIME_DIR) in a transparent mpv window: Hyprland's
+# corner rounding stops at 100 px, too little for a circle of most sizes.
+
+set -u
+
+device="" mirror=yes size=240 resolution=auto shape=square
+while (($#)); do
+  case $1 in
+  --size) size=${2:-240}; shift 2 ;;
+  --resolution) resolution=${2:-auto}; shift 2 ;;
+  --shape) shape=${2:-square}; shift 2 ;;
+  --device) device=${2:-}; shift 2 ;;
+  --mirror) mirror=${2:-yes}; shift 2 ;;
+  *) echo "camera-bubble: unknown option $1" >&2; exit 2 ;;
+  esac
+done
+
+pidfile=${XDG_RUNTIME_DIR:-/tmp}/camera-bubble.pid
+
+# Already open: close it.
+if [[ -r $pidfile ]]; then
+  pid=$(<"$pidfile")
+  if [[ $pid =~ ^[0-9]+$ ]] && [[ $(cat "/proc/$pid/comm" 2>/dev/null) == mpv ]]; then
+    kill "$pid"
+    exit 0
+  fi
+fi
+
+# The first capture node: each camera has its picture at index 0 (the others
+# are metadata).
+if [[ -z $device ]]; then
+  for d in /sys/class/video4linux/video*; do
+    [[ -r $d/index && $(<"$d/index") == 0 ]] || continue
+    device=/dev/${d##*/}
+    break
+  done
+fi
+if [[ ! $device =~ ^/dev/video[0-9]+$ || ! -c $device ]]; then
+  notify-send -a Camera -i camera-web -- "No camera found" "Set shell.camera_device in settings.lua."
+  exit 1
+fi
+
+[[ $size =~ ^[0-9]{2,4}$ ]] || size=240
+
+# The window's height in physical pixels, on the focused monitor.
+scale=$(hyprctl monitors -j 2>/dev/null | jq -r 'first(.[] | select(.focused)) | .scale' 2>/dev/null)
+[[ $scale =~ ^[0-9.]+$ ]] || scale=1
+need=$(awk -v s="$size" -v k="$scale" 'BEGIN { printf "%d", s * k + 0.5 }')
+
+# MJPEG modes at >= 30 fps, "W H" sorted by height.
+modes=$(v4l2-ctl -d "$device" --list-formats-ext 2>/dev/null | awk '
+  /^\s*\[[0-9]+\]:/ { mjpg = /MJPG/ }
+  mjpg && /Size: Discrete/ { split($3, wh, "x"); w = wh[1]; h = wh[2] }
+  mjpg && /Interval: Discrete/ {
+    fps = $4; gsub(/[()]/, "", fps)
+    if (fps + 0 >= 29.9 && w > 0) print w, h
+  }' | sort -n -k2 -u)
+
+# shellcheck disable=SC2054  # the commas are mpv's, inside one option
+args=(
+  --no-config # not the mpv config for films and streams (its OSC, scripts, bindings)
+  --wayland-app-id=camera-bubble --title=Camera
+  --no-audio --osc=no --osd-level=0 --really-quiet
+  --profile=low-latency --untimed --cache=no
+  # Fill the square window: crop the sides instead of black bars.
+  --panscan=1.0 --keepaspect-window=no
+)
+if [[ $resolution =~ ^[0-9]{2,5}x[0-9]{2,5}$ ]]; then
+  # Asked for: MJPEG if the camera has it so, else whatever format it has it in.
+  if grep -qx "${resolution/x/ }" <<<"$modes"; then
+    args+=("--demuxer-lavf-o=input_format=mjpeg,video_size=$resolution")
+  else
+    args+=("--demuxer-lavf-o=video_size=$resolution")
+  fi
+else
+  # Auto: the first that covers `need`, else the largest. No MJPEG mode (or no
+  # v4l2-ctl): the camera's own default.
+  mode=$(awk -v need="$need" '{ last = $1 "x" $2 } $2 >= need && !found { found = last }
+    END { print found ? found : last }' <<<"$modes")
+  [[ -n $mode ]] && args+=("--demuxer-lavf-o=input_format=mjpeg,video_size=$mode")
+fi
+flip=""
+[[ $mirror == yes ]] && flip=hflip,
+
+# Circle: a mask with a soft 1.5 px edge, at the window's physical size.
+mask=${XDG_RUNTIME_DIR:-/tmp}/camera-bubble-mask-$need.png
+if [[ $shape == circle && $mask =~ ^[A-Za-z0-9/._-]+$ ]] && {
+  [[ -s $mask ]] || ffmpeg -hide_banner -loglevel error -y -f lavfi \
+    -i "color=c=black:s=${need}x${need},format=gray,geq=lum='255*clip((W/2-hypot(X-W/2+0.5,Y-H/2+0.5))/1.5,0,1)'" \
+    -frames:v 1 "$mask"
+}; then
+  args+=(
+    --background=color --background-color='#00000000'
+    "--vf=lavfi=[crop=ih:ih,scale=$need:$need,${flip}format=yuva420p[v];movie=$mask,format=gray,loop=-1:1:0[m];[v][m]alphamerge]"
+  )
+elif [[ -n $flip ]]; then
+  args+=(--vf=hflip)
+fi
+
+mpv "${args[@]}" -- "av://v4l2:$device" &
+echo $! >"$pidfile"
+wait $!
+rm -f -- "$pidfile"

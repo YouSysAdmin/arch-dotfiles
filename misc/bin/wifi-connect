@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Connect to a Wi-Fi network, for the network panel. The password is read from
+# stdin, never taken as an argument (arguments show in `ps` to everyone).
+#
+#   wifi-connect [--security SEC] [--hidden] [--password-stdin] -- SSID
+#
+# SEC is the SECURITY column of `nmcli device wifi list` ("WPA2", "WPA3",
+# "WPA2 802.1X", ...). It picks the key management for a new profile.
+#
+# A saved profile for SSID is used. Otherwise a new one is made, and removed
+# again if the connection fails, so a wrong password isn't kept.
+#
+# With a wrong password NetworkManager keeps asking for one and nmcli waits out
+# its timeout, so the device's state is watched instead. Every activation
+# passes through "need auth" once, also with the password saved. A second time
+# ("psk mismatch") means the password is wrong.
+#
+# Exit codes: 0 connected, 10 wrong password, 11 timed out, 12 cancelled
+# (SIGTERM, e.g. from the panel), 13 not supported here (802.1X, WEP: use
+# nmtui), 14 not a valid WPA password, 1 anything else (nmcli's message on stderr).
+
+set -u
+
+security="" hidden=0 read_pw=0
+while (($#)); do
+  case $1 in
+  --security) security=${2:-}; shift 2 ;;
+  --hidden) hidden=1; shift ;;
+  --password-stdin) read_pw=1; shift ;;
+  --) shift; break ;;
+  *) break ;;
+  esac
+done
+ssid=${1:-}
+# An SSID is 1 to 32 bytes.
+if [[ -z $ssid ]] || (($(printf '%s' "$ssid" | wc -c) > 32)); then
+  echo "wifi-connect: an SSID of 1 to 32 bytes" >&2
+  exit 2
+fi
+
+pw=""
+if ((read_pw)); then
+  IFS= read -r pw || true
+  # WPA passphrases are 8 to 63 characters, or 64 hex digits.
+  if ((${#pw} < 8 || ${#pw} > 64)) || { ((${#pw} == 64)) && [[ ! $pw =~ ^[0-9A-Fa-f]+$ ]]; }; then
+    exit 14
+  fi
+fi
+
+dev=$(nmcli -t -f DEVICE,TYPE device | awk -F: '$2 == "wifi" { print $1; exit }')
+[[ -n $dev ]] || { echo "No Wi-Fi device" >&2; exit 1; }
+
+# A saved Wi-Fi profile with this SSID (by SSID, not by name).
+uuid=""
+while IFS=: read -r u type; do
+  [[ $type == 802-11-wireless ]] || continue
+  # -g escapes ':' and '\' with a backslash.
+  if [[ $(nmcli -g 802-11-wireless.ssid connection show uuid "$u" 2>/dev/null | sed 's/\\\(.\)/\1/g') == "$ssid" ]]; then
+    uuid=$u
+    break
+  fi
+done < <(nmcli -t -f UUID,TYPE connection show)
+
+created=0
+if [[ -z $uuid ]]; then
+  case $security in
+  *802.1X*) exit 13 ;;
+  *WEP*) exit 13 ;;
+  esac
+  args=(type wifi ifname "$dev" con-name "$ssid" ssid "$ssid" connection.autoconnect no)
+  ((hidden)) && args+=(802-11-wireless.hidden yes)
+  if [[ -n $pw ]]; then
+    # WPA3 alone needs SAE. WPA2 (also WPA2/WPA3 transition) takes WPA-PSK.
+    if [[ $security == *WPA3* && $security != *WPA2* && $security != *WPA1* ]]; then
+      args+=(wifi-sec.key-mgmt sae)
+    else
+      args+=(wifi-sec.key-mgmt wpa-psk)
+    fi
+  elif [[ -n $security && $security != "--" ]]; then
+    exit 10 # secured, and no password given
+  fi
+  out=$(nmcli connection add "${args[@]}" 2>&1) || { echo "$out" >&2; exit 1; }
+  uuid=$(grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' <<<"$out" | head -1)
+  [[ -n $uuid ]] || { echo "$out" >&2; exit 1; }
+  created=1
+fi
+
+tmp=$(mktemp -d) || exit 1
+up_pid="" mon_pid="" result=""
+# shellcheck disable=SC2329  # run by the EXIT trap
+finish() {
+  [[ -n $mon_pid ]] && kill "$mon_pid" 2>/dev/null
+  if [[ $result != ok ]]; then
+    [[ -n $up_pid ]] && kill "$up_pid" 2>/dev/null
+    nmcli connection down uuid "$uuid" >/dev/null 2>&1
+    # A new network that didn't connect: don't keep the profile (or the password).
+    ((created)) && nmcli connection delete uuid "$uuid" >/dev/null 2>&1
+  elif ((created)); then
+    nmcli connection modify uuid "$uuid" connection.autoconnect yes >/dev/null 2>&1
+  fi
+  rm -rf -- "$tmp"
+}
+trap finish EXIT
+trap 'result=cancelled; exit 12' TERM INT
+
+# Watch first, then connect, so no state change is missed.
+coproc mon { exec nmcli device monitor "$dev" 2>/dev/null; }
+# shellcheck disable=SC2154  # coproc sets mon_PID
+mon_pid=$mon_PID
+if [[ -n $pw ]]; then
+  # The password goes through a pipe, not an argument.
+  nmcli --wait 40 connection up uuid "$uuid" ifname "$dev" \
+    passwd-file <(printf '802-11-wireless-security.psk:%s\n' "$pw") >"$tmp/out" 2>&1 &
+else
+  nmcli --wait 40 connection up uuid "$uuid" ifname "$dev" >"$tmp/out" 2>&1 &
+fi
+up_pid=$!
+pw=""
+
+asked=0
+deadline=$((SECONDS + 45))
+while ((SECONDS < deadline)); do
+  # `read` in the background loop, so SIGTERM isn't held until nmcli is done.
+  if IFS= read -r -t 1 -u "${mon[0]}" line; then
+    if [[ $line == *"need auth"* ]] && ((++asked >= 2)); then
+      result=badpw
+      break
+    fi
+  fi
+  if ! kill -0 "$up_pid" 2>/dev/null; then
+    if wait "$up_pid"; then result=ok; else result=fail; fi
+    up_pid=""
+    break
+  fi
+done
+
+case ${result:-timeout} in
+ok) exit 0 ;;
+badpw) exit 10 ;;
+timeout) exit 11 ;;
+*)
+  out=$(cat "$tmp/out")
+  grep -qiE 'secrets were required|802-1x|psk' <<<"$out" && exit 10
+  # nmcli's last line can be a hint. The "Error:" line says what went wrong.
+  { grep -m1 '^Error:' <<<"$out" || tail -1 <<<"$out"; } >&2
+  exit 1
+  ;;
+esac

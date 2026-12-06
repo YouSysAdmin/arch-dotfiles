@@ -1,0 +1,295 @@
+#!/usr/bin/env bash
+# Everything that makes this desktop yours, in one archive: export it, reinstall,
+# import it, and you're back where you were.
+#
+#   settings-backup export [file]   default: <Documents>/settings-backup-<date>.tar.gz
+#   settings-backup import <file>   shows what it replaces and asks first (-y: don't ask)
+#   settings-backup list            what goes in
+#
+# What goes in:
+#   choices made in the UI (~/.local/state): the settings panel
+#   (hypr/settings-ui.lua), the theme, the wallpaper (where it points; the image
+#   too when it isn't one of the repo's), monitor layouts and scales, the
+#   capture panel's switches, night light
+#   your own files (~/.config): hypr/settings-local.lua,
+#   quickshell/launcher-hidden.local, ghostty/config.local, mako/config.local,
+#   mpv/local.conf, uwsm/env.local, fontconfig/fonts.local.conf, mimeapps.list,
+#   shell/*, git/config.local and ignore.local, user-dirs.dirs, the boot screen's
+#   logo (plymouth/logo.png or logo.txt)
+#   your own scripts in ~/.local/bin: plain files up to 1 MB (not the repo's
+#   links, not dk, which the install puts there)
+#   your own themes (hypr/themes/*.lua) and Quickshell plugins (folders in
+#   quickshell/plugins): what isn't a link to the repo's
+#
+# Not: anything generated (the theme's color files, git's ignore, caches),
+# VPN state, launcher history, notes and pictures (your own folders: back them
+# up with your data).
+#
+# The archive holds your calendar's secret links and your git identity: it's
+# written readable by you only. Keep it that way.
+#
+# Import only takes the files listed above (nothing else in an archive is
+# touched, no links), keeps a copy of what it replaces in
+# ~/.local/state/settings-backup/, then reloads Hyprland and the shell.
+
+set -euo pipefail
+
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+localbin=$HOME/.local/bin
+bin=$(dirname "$(realpath "$0")")
+repo=$(realpath "$bin/../..")
+
+die() { echo "settings-backup: $*" >&2; exit 1; }
+
+# Temporary folders, removed on exit.
+temps=()
+cleanup() { [[ ${#temps[@]} -eq 0 ]] || rm -rf "${temps[@]}"; }
+trap cleanup EXIT
+temp() { local d; d=$(mktemp -d); temps+=("$d"); tmp=$d; }
+
+# Single files, as <state|config>/<path>.
+files=(
+  state/hypr/settings-ui.lua
+  state/hypr-theme/selected
+  state/screenrecord.json
+  state/quickshell-nightlight.json
+  config/hypr/settings-local.lua
+  config/quickshell/launcher-hidden.local
+  config/ghostty/config.local
+  config/mako/config.local
+  config/mpv/local.conf
+  config/uwsm/env.local
+  config/fontconfig/fonts.local.conf
+  config/mimeapps.list
+  config/git/config.local
+  config/git/ignore.local
+  config/user-dirs.dirs
+  config/plymouth/logo.png
+  config/plymouth/logo.txt
+)
+# Folders whose plain files go in (one level).
+dirs=(
+  state/hypr-monitors
+  config/shell
+  config/hypr/themes
+  bin
+)
+# Folders whose subfolders go in whole (your plugins; the repo's are links).
+trees=(
+  config/quickshell/plugins
+)
+# ~/.local/bin: what the install puts there itself, and the size limit.
+bin_skip=(dk)
+bin_max=$((1024 * 1024))
+
+# Whether a file of a folder above goes in.
+wanted() {
+  local d=$1 x=$2 n
+  [[ -f $x && ! -L $x ]] || return 1
+  [[ $d == bin ]] || return 0
+  for n in "${bin_skip[@]}"; do [[ ${x##*/} == "$n" ]] && return 1; done
+  (($(stat -c %s "$x") <= bin_max))
+}
+
+real() {
+  case $1 in
+    state/*) echo "$state/${1#state/}" ;;
+    config/*) echo "$config/${1#config/}" ;;
+    bin) echo "$localbin" ;;
+    bin/*) echo "$localbin/${1#bin/}" ;;
+  esac
+}
+
+# Everything that would go in, as archive paths.
+members() {
+  local f d x
+  for f in "${files[@]}"; do [[ -f $(real "$f") ]] && echo "$f"; done
+  for d in "${dirs[@]}"; do
+    [[ -d $(real "$d") ]] || continue
+    for x in "$(real "$d")"/*; do
+      wanted "$d" "$x" && echo "$d/$(basename "$x")"
+    done
+  done
+  for d in "${trees[@]}"; do
+    [[ -d $(real "$d") ]] || continue
+    for x in "$(real "$d")"/*; do
+      [[ -d $x && ! -L $x ]] || continue
+      (cd "$(real "$d")" && find "${x##*/}" -type f -size -1025k -printf "$d/%p\n")
+    done
+  done
+  true
+}
+
+# Whether a path, or a folder on the way to it below ~/.config, ~/.local/state
+# or ~/.local/bin, is a symlink (those folders themselves may well be links).
+through_link() {
+  local p=$1
+  while [[ $p != "$config" && $p != "$state" && $p != "$localbin" && $p == /*/* ]]; do
+    [[ -L $p ]] && return 0
+    p=${p%/*}
+  done
+  return 1
+}
+
+# Scripts stay runnable: a file that's executable goes in and comes back as 700.
+mode_of() { if [[ -x $1 ]]; then echo 700; else echo 600; fi; }
+
+# Where the wallpaper link points, and the image when it's not the repo's.
+wallpaper_link() { [[ -L $state/wallpaper ]] && readlink "$state/wallpaper" || true; }
+wallpaper_own() {
+  local target
+  target=$(wallpaper_link)
+  [[ -n $target && -f $target ]] || return 0
+  [[ $(realpath "$target") == "$repo"/* ]] && return 0
+  echo "$target"
+}
+
+list() {
+  members
+  [[ -n $(wallpaper_link) ]] && echo "wallpaper -> $(wallpaper_link)"
+  [[ -n $(wallpaper_own) ]] && echo "wallpaper image (not in the repo): $(wallpaper_own)"
+  local x n
+  for x in "$localbin"/*; do
+    [[ -f $x && ! -L $x ]] || continue
+    for n in "${bin_skip[@]}"; do [[ ${x##*/} == "$n" ]] && continue 2; done
+    (($(stat -c %s "$x") > bin_max)) && echo "not taken (over 1 MB): $x"
+  done
+  true
+}
+
+export_to() {
+  local out=$1 tmp m target own
+  umask 077
+  temp
+  while read -r m; do
+    install -D -m "$(mode_of "$(real "$m")")" "$(real "$m")" "$tmp/$m"
+  done < <(members)
+  target=$(wallpaper_link)
+  if [[ -n $target ]]; then
+    install -d "$tmp/state"
+    printf '%s\n' "$target" >"$tmp/state/wallpaper.link"
+    own=$(wallpaper_own)
+    [[ -n $own ]] && install -D -m 600 "$own" "$tmp/state/wallpaper-image/$(basename "$own")"
+  fi
+  printf 'settings-backup 1\ncreated %s\nhost %s\n' "$(date -Iseconds)" "$(cat /etc/hostname 2>/dev/null || echo unknown)" >"$tmp/MANIFEST"
+  tar -C "$tmp" -czf "$out.tmp" .
+  mv "$out.tmp" "$out"
+  chmod 600 "$out"
+}
+
+# Archive paths import accepts.
+allowed() {
+  local p=${1#./} f d
+  [[ $p == "" || $p == MANIFEST || $p == state/wallpaper.link ]] && return 0
+  [[ $p == */ ]] && return 0  # folders: only created for files that pass
+  [[ $p == *..* ]] && return 1
+  for f in "${files[@]}"; do [[ $p == "$f" ]] && return 0; done
+  for d in "${dirs[@]}" state/wallpaper-image; do
+    [[ $p == "$d"/* && ${p#"$d"/} =~ ^[A-Za-z0-9._@+-]+$ ]] && return 0
+  done
+  for d in "${trees[@]}"; do
+    [[ $p == "$d"/* && ${p#"$d"/} =~ ^[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+)*$ ]] && return 0
+  done
+  return 1
+}
+
+import_from() {
+  local archive=$1 yes=$2 tmp entry m n=0 target image line
+  [[ -f $archive ]] || die "$archive: no such file"
+  while read -r entry; do
+    allowed "$entry" || die "$archive: unexpected entry '$entry', not importing"
+  done < <(tar -tzf "$archive")
+  # Plain files and folders only (no links), before anything is unpacked.
+  if tar -tvzf "$archive" | grep -qv '^[-d]'; then
+    die "$archive: holds links or special files, not importing"
+  fi
+
+  temp
+  tar -C "$tmp" --no-same-owner --no-same-permissions -xzf "$archive"
+  [[ -f $tmp/MANIFEST ]] && head -1 "$tmp/MANIFEST" | grep -q '^settings-backup ' || die "$archive: not a settings backup"
+  [[ -z $(find "$tmp" ! -type f ! -type d) ]] || die "$archive: holds links or special files, not importing"
+
+  mapfile -t incoming < <(cd "$tmp" && find state config bin -type f 2>/dev/null | grep -v -e '^state/wallpaper' | sort)
+  echo "From $archive ($(sed -n 's/^created //p' "$tmp/MANIFEST"), $(sed -n 's/^host //p' "$tmp/MANIFEST")):"
+  for m in "${incoming[@]}"; do
+    if [[ ! -e $(real "$m") ]]; then echo "  new      $(real "$m")"
+    elif cmp -s "$tmp/$m" "$(real "$m")"; then echo "  same     $(real "$m")"
+    else echo "  replace  $(real "$m")"; fi
+  done
+  [[ -f $tmp/state/wallpaper.link ]] && echo "  wallpaper -> $(head -1 "$tmp/state/wallpaper.link")"
+
+  if [[ $yes != 1 ]]; then
+    read -r -p "Import? [y/N] " line </dev/tty || line=""
+    [[ $line == [yY]* ]] || { echo "Nothing changed."; return 0; }
+  fi
+
+  # What's here now, in case you want it back.
+  local keep="$state/settings-backup"
+  mkdir -p "$keep"
+  chmod 700 "$keep"
+  export_to "$keep/before-import-$(date +%Y%m%d-%H%M%S).tar.gz"
+
+  for m in "${incoming[@]}"; do
+    # Never through a link: a theme or plugin named like one of the repo's
+    # would otherwise be written into the repo.
+    if through_link "$(real "$m")"; then
+      echo "settings-backup: skipped $(real "$m"): the repo has one by that name" >&2
+      continue
+    fi
+    # Scripts stay runnable (yours only, like the rest).
+    if [[ $m == bin/* ]]; then install -D -m 700 "$tmp/$m" "$(real "$m")"
+    else install -D -m "$(mode_of "$tmp/$m")" "$tmp/$m" "$(real "$m")"; fi
+    n=$((n + 1))
+  done
+
+  # Wallpaper: the image first when it came along and isn't there.
+  if [[ -f $tmp/state/wallpaper.link ]]; then
+    target=$(head -1 "$tmp/state/wallpaper.link")
+    if [[ $target == /* && $target != *$'\n'* ]]; then
+      image=$({ find "$tmp/state/wallpaper-image" -type f 2>/dev/null || true; } | head -1)
+      if [[ ! -e $target && -n $image ]]; then
+        install -D -m 644 "$image" "$target"
+      fi
+      if [[ -e $target ]]; then
+        ln -sfn "$target" "$state/wallpaper"
+      else
+        echo "settings-backup: wallpaper $target isn't here (restore your pictures, then pick it again)" >&2
+      fi
+    fi
+  fi
+  echo "Imported $n files. The previous ones are in $keep."
+  if printf '%s\n' "${incoming[@]}" | grep -q '^config/plymouth/'; then
+    echo "The boot screen takes the logo after: dotfiles boot-screen"
+  fi
+
+  # Git's ignore file is built from ignore.local; the rest follows a reload.
+  [[ -x $repo/bin/install-local.sh ]] && "$repo/bin/install-local.sh" >/dev/null 2>&1 || true
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    hyprctl reload >/dev/null 2>&1 || true
+    systemctl --user restart quickshell.service 2>/dev/null || true
+    "$bin/wallpaper" >/dev/null 2>&1 || true
+  fi
+  echo "Open a new terminal for the shell files."
+}
+
+case ${1:-} in
+  export)
+    out=${2:-}
+    if [[ -z $out ]]; then
+      dir=$("$bin/user-dir" DOCUMENTS)
+      mkdir -p "$dir"
+      out="$dir/settings-backup-$(date +%Y%m%d-%H%M).tar.gz"
+    fi
+    export_to "$out"
+    echo "$out"
+    ;;
+  import)
+    yes=0
+    [[ ${2:-} == -y ]] && { yes=1; shift; }
+    [[ -n ${2:-} ]] || die "usage: settings-backup import [-y] <file>"
+    import_from "$2" "$yes"
+    ;;
+  list) list ;;
+  *) die "usage: settings-backup export [file] | import [-y] <file> | list" ;;
+esac

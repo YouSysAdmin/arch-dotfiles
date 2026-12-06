@@ -1,0 +1,48 @@
+---
+title: "Launcher"
+description: "Apps, panels, system actions and links to play, from SUPER+Space."
+weight: 10
+---
+
+The launcher (SUPER+Space) lists apps, most used first, and the shell's own panels. Items with a
+key show it on the right.
+
+![Launcher](/screenshots/launcher.webp)
+
+## System actions
+
+Update system, Lock, Suspend, Log out, Reboot, Shutdown (these three ask for a second Enter), do
+not disturb, night light, screenshots, clipboard history, keybindings and the panels.
+
+## Links and music
+
+- **Play link** plays the URL in the clipboard with mpv (YouTube and anything else yt-dlp knows).
+  **Play link as audio** plays only the sound.
+- **Play music** plays your Music folder shuffled, **Stop music** quits.
+- **Play: &lt;name&gt;** for each playlist, and **Add link to playlist**.
+
+See [Media](/desktop/media/).
+
+## Minimized windows
+
+SUPER+M hides the active window, and an icon with their count shows after the workspaces. Click it
+for the list (click or Enter brings one back to the workspace you're on, the cross or Delete
+closes it, "Restore all"), right click or SUPER+Alt+M brings the last one back. They're in the
+launcher too, at the top.
+
+## Hiding apps
+
+Add them to `~/.config/quickshell/launcher-hidden.local`, one per line. Use the desktop entry ID
+(the `.desktop` file name without `.desktop`, see `ls /usr/share/applications`) or the name shown
+in the launcher. `*` matches anything and case doesn't matter. The launcher picks up changes right
+away.
+
+```
+avahi-discover     # by ID
+Steam              # by name
+*Qt*               # anything with Qt in the ID or name
+```
+
+The repo's own list (test tools that come with Qt and uwsm) is
+`config/quickshell/launcher-hidden`. To hide an app from every menu, not only this launcher, copy
+its `.desktop` file to `~/.local/share/applications/` and add `NoDisplay=true` to it.

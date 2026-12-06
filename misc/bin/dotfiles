@@ -1,0 +1,379 @@
+#!/usr/bin/env bash
+# Upkeep: the things that otherwise mean remembering a script or a cryptsetup
+# command. Each asks for the password itself when it needs root.
+#
+#   dotfiles check                  what needs attention (failed services, config
+#                                   errors, .pacnew files, orphans, drifted /etc files, ...)
+#   dotfiles update                 pull the dotfiles and run ./install
+#   dotfiles relink                 symlinks only, dead ones removed (new files in config/)
+#   dotfiles packages               install what the package lists gained
+#   dotfiles system                 /etc files from system/, kernel parameters
+#   dotfiles boot-screen            disk-password screen in the current theme's colors
+#   dotfiles initramfs              rebuild every initramfs (mkinitcpio -P)
+#   dotfiles gtk                    GTK theme, icons and fonts again (gsettings)
+#   dotfiles shell                  restart the bar and panels (Quickshell)
+#   dotfiles disk-password          change the disk encryption (LUKS) password
+#   dotfiles disk-header-backup [file]   save the LUKS header (default: Documents)
+#   dotfiles snapshot [description] Btrfs: a snapshot of / now
+#   dotfiles fingerprint [off]      unlock sudo, polkit and the lock screen with a finger
+#   dotfiles fido2 [off]            a FIDO2 key (YubiKey, ...) for sudo, polkit and,
+#                                   if you want, the lock screen
+#   dotfiles disk-fido2 [off]       unlock the disk at boot with a FIDO2 key
+#   dotfiles firewall               what the firewall lets in, and what it blocked lately
+#   dotfiles clean                  package cache, journal; orphans after asking
+
+set -euo pipefail
+
+bin=$(dirname "$(realpath "$0")")
+repo=$(realpath "$bin/../..")
+# shellcheck source=/dev/null
+source "$repo/bin/lib.sh"
+
+die() { printf 'dotfiles: %s\n' "$*" >&2; exit 1; }
+ok() { printf '  \033[32mok\033[0m    %s\n' "$*"; }
+warn() { printf '  \033[33m!\033[0m     %s\n' "$*"; }
+info() { printf '        %s\n' "$*"; }
+# report <list> <ok text> <warn text>: ok when the list is empty, else the
+# warning with the list on one line.
+report() {
+  if [[ -z $1 ]]; then ok "$2"; else warn "$3: $(tr '\n' ' ' <<<"$1")${4:+($4)}"; fi
+}
+ask() {
+  local line
+  read -r -p "$1 [y/N] " line </dev/tty || line=""
+  [[ $line == [yY]* ]]
+}
+
+# The disk under /dev/mapper/cryptroot (the encrypted install), found without root.
+luks_device() {
+  local dm slaves
+  [[ -e /dev/mapper/cryptroot ]] || die "no /dev/mapper/cryptroot: is / encrypted?"
+  dm=$(basename "$(readlink -f /dev/mapper/cryptroot)")
+  slaves=(/sys/block/"$dm"/slaves/*)
+  [[ ${#slaves[@]} -eq 1 && -e ${slaves[0]} ]] || die "can't tell which disk holds cryptroot"
+  echo "/dev/$(basename "${slaves[0]}")"
+}
+
+# ---- PAM: one line of ours first in a service's auth stack ----
+# Marked by a comment line above it ("# dotfiles <feature>") so `off` finds both.
+# A service whose file is only in /usr/lib/pam.d (polkit-1) gets a copy in
+# /etc/pam.d, which takes precedence. `off` removes it again when it's back to
+# the copy. sudo and polkit only: a broken line there costs a password prompt,
+# not the way in (login stays as it is, the lock screen only when asked for, and
+# the password works there all the same).
+pam_add() {
+  local service=$1 feature=$2 line=$3 f=/etc/pam.d/$1 tmp
+  if [[ ! -e $f ]]; then
+    [[ -e /usr/lib/pam.d/$service ]] || { warn "no PAM file for $service"; return 0; }
+    sudo install -m 644 "/usr/lib/pam.d/$service" "$f"
+  fi
+  if grep -qx -- "# dotfiles $feature" "$f"; then ok "$service: already set"; return 0; fi
+  tmp=$(mktemp)
+  awk -v mark="# dotfiles $feature" -v add="$line" '
+    NR == 1 && /^#%PAM/ { print; next }
+    !done { print mark; print add; done = 1 }
+    { print }
+    END { if (!done) { print mark; print add } }' "$f" >"$tmp"
+  sudo install -m 644 "$tmp" "$f"
+  rm -f "$tmp"
+  ok "$service: $line"
+}
+pam_remove() {
+  local service=$1 feature=$2 f=/etc/pam.d/$1 tmp
+  [[ -e $f ]] && grep -qx -- "# dotfiles $feature" "$f" || return 0
+  tmp=$(mktemp)
+  # The marker and the line after it.
+  awk -v mark="# dotfiles $feature" '$0 == mark { skip = 1; next } skip { skip = 0; next } { print }' "$f" >"$tmp"
+  if [[ -e /usr/lib/pam.d/$service ]] && cmp -s "$tmp" "/usr/lib/pam.d/$service"; then
+    sudo rm -f "$f"
+  else
+    sudo install -m 644 "$tmp" "$f"
+  fi
+  rm -f "$tmp"
+  ok "$service: removed"
+}
+# Install the packages that aren't yet.
+need_packages() {
+  local missing=() p
+  for p in "$@"; do pacman -Qq "$p" >/dev/null 2>&1 || missing+=("$p"); done
+  [[ ${#missing[@]} -eq 0 ]] || sudo pacman -S --needed --noconfirm "${missing[@]}"
+}
+# The lock screen reads whether fprintd is there when the theme files are made.
+regenerate() {
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then hyprctl reload >/dev/null || true; fi
+}
+
+fingerprint() {
+  if [[ ${1:-} == off ]]; then
+    log "Fingerprint: off"
+    pam_remove sudo fingerprint
+    pam_remove polkit-1 fingerprint
+    regenerate
+    echo "Enrolled fingers stay with fprintd (fprintd-delete $USER removes them)."
+    echo "fprintd itself: sudo pacman -Rs fprintd"
+    return
+  fi
+  log "Fingerprint"
+  need_packages fprintd
+  # fprintd starts on demand (D-Bus). Without a device it says "No devices available".
+  if ! fprintd-list "$USER" 2>&1 | grep -q '^Fingerprints for user\|^found [1-9]'; then
+    fprintd-list "$USER" 2>&1 | sed 's/^/        /'
+    die "no fingerprint reader that fprintd supports (https://fprint.freedesktop.org/supported-devices.html). sudo pacman -Rs fprintd undoes the install."
+  fi
+  [[ -e /usr/lib/security/pam_fprintd.so ]] || die "pam_fprintd.so is missing"
+  if fprintd-list "$USER" 2>/dev/null | grep -q ' - #'; then
+    ok "fingers already enrolled (fprintd-enroll adds another)"
+  else
+    echo "Enrolling your right index finger: touch the reader until it's done."
+    fprintd-enroll "$USER"
+  fi
+  pam_add sudo fingerprint "auth      sufficient pam_fprintd.so"
+  pam_add polkit-1 fingerprint "auth      sufficient pam_fprintd.so"
+  regenerate
+  echo "Done: sudo, polkit and the lock screen take a finger (the password still works)."
+  echo "Test: sudo -k; sudo true"
+}
+
+fido2() {
+  local authfile=/etc/fido2/fido2 cred
+  if [[ ${1:-} == off ]]; then
+    log "FIDO2: off"
+    pam_remove sudo fido2
+    pam_remove polkit-1 fido2
+    pam_remove hyprlock fido2
+    regenerate
+    if [[ -e $authfile ]] && ask "Forget the registered keys ($authfile)?"; then sudo rm -f "$authfile"; fi
+    echo "The packages: sudo pacman -Rs pam-u2f"
+    return
+  fi
+  log "FIDO2 key"
+  need_packages libfido2 pam-u2f
+  [[ -n $(fido2-token -L 2>/dev/null) ]] || die "no FIDO2 key found: plug it in (and unlock it, if it has a PIN)"
+  [[ -e /usr/lib/security/pam_u2f.so ]] || die "pam_u2f.so is missing"
+  # The key list is root's: in your home, any program running as you could add
+  # its own key and get sudo.
+  if sudo grep -q "^$USER:" "$authfile" 2>/dev/null; then
+    if ask "A key is registered already. Add another (a spare)?"; then
+      echo "Touch the new key when it blinks."
+      cred=$(pamu2fcfg -n) || die "registration failed"
+      sudo sed -i "s|^$USER:.*|&$cred|" "$authfile"
+      ok "spare key added"
+    fi
+  else
+    echo "Touch the key when it blinks."
+    cred=$(pamu2fcfg) || die "registration failed"
+    sudo install -d -m 755 /etc/fido2
+    printf '%s\n' "$cred" | sudo tee -a "$authfile" >/dev/null
+    sudo chmod 644 "$authfile"
+    ok "key registered"
+  fi
+  pam_add sudo fido2 "auth      sufficient pam_u2f.so cue authfile=$authfile"
+  pam_add polkit-1 fido2 "auth      sufficient pam_u2f.so cue authfile=$authfile"
+  # The lock screen: Enter on the empty field, then a touch. theme.lua sees the
+  # line in /etc/pam.d/hyprlock and lets hyprlock take an empty Enter.
+  if ! grep -qx "# dotfiles fido2" /etc/pam.d/hyprlock 2>/dev/null &&
+    ask "The lock screen too (Enter, then touch the key)?"; then
+    pam_add hyprlock fido2 "auth      sufficient pam_u2f.so cue authfile=$authfile"
+    regenerate
+  fi
+  echo "Done: a touch first. Without the key, the password works."
+  echo "Test: sudo -k; sudo true"
+}
+
+# The default boot entry (loader.conf's `default`), as bin/install-system.sh finds it.
+boot_entry() {
+  local default
+  default=$(sudo awk '$1 == "default" { print $2 }' /boot/loader/loader.conf 2>/dev/null)
+  if [[ -z $default ]] || ! sudo test -f "/boot/loader/entries/${default%.conf}.conf"; then
+    die "no default systemd-boot entry in /boot/loader/loader.conf"
+  fi
+  echo "/boot/loader/entries/${default%.conf}.conf"
+}
+
+# The disk at boot: systemd-cryptsetup (sd-encrypt) tries the key first, then
+# asks for the password. Only the default entry gets the option: the fallback
+# entry keeps asking for the password alone.
+disk_fido2() {
+  # token-timeout: how long boot waits for the key before asking for the
+  # password. A key that isn't in at once won't be (a reboot brings it in).
+  local dev entry pin=yes param=rd.luks.options=fido2-device=auto,token-timeout=1s
+  dev=$(luks_device)
+  entry=$(boot_entry)
+  if [[ ${1:-} == off ]]; then
+    log "Disk FIDO2: off"
+    sudo systemd-cryptenroll --wipe-slot=fido2 "$dev"
+    # Any rd.luks.options=fido2-device=auto..., also from an earlier version.
+    sudo sed -i -E '/^options /s/ rd\.luks\.options=fido2-device=auto[^ ]*//' "$entry"
+    echo "Done: the disk asks for the password alone again."
+    return
+  fi
+  log "Disk FIDO2"
+  sudo cryptsetup isLuks --type luks2 "$dev" || die "$dev isn't LUKS2"
+  need_packages libfido2
+  [[ -n $(fido2-token -L 2>/dev/null) ]] || die "no FIDO2 key found: plug it in"
+  echo "At boot the key's PIN is asked for (if the key has one), then a touch."
+  if ask "A touch only, without the PIN? Then the laptop and the key together open the disk."; then
+    pin=no
+  fi
+  echo "Disk: $dev. You'll be asked for the disk password, then the key (PIN, touch)."
+  echo "The password stays as a way in."
+  sudo systemd-cryptenroll --fido2-device=auto --fido2-with-client-pin="$pin" "$dev"
+  sudo sed -i -E '/^options /s/ rd\.luks\.options=fido2-device=auto[^ ]*//' "$entry"
+  sudo sed -i "s|^options .*|& $param|" "$entry"
+  ok "$entry: $param"
+  # sd-encrypt takes libfido2 into the initramfs when it's installed.
+  sudo mkinitcpio -P
+  echo "Done: at the next boot, have the key in and touch it. Without it, the password."
+  echo "Run again for a spare key. The fallback boot entry asks for the password only."
+}
+
+profiles() { echo base "$(hardware_profiles)" "$(feature_profiles)" | xargs; }
+
+check() {
+  local n list f p
+
+  log "Machine"
+  info "profiles: $(profiles)"
+
+  log "Services"
+  list=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{ print $1 }')
+  report "$list" "no failed system services" "failed" "journalctl -u <name>"
+  list=$(systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{ print $1 }')
+  report "$list" "no failed user services" "failed (user)" "journalctl --user -u <name>"
+
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    log "Hyprland"
+    list=$(hyprctl configerrors 2>/dev/null | grep -v '^\s*$' || true)
+    if [[ -z $list ]]; then ok "no config errors"; else
+      warn "config errors:"
+      while read -r line; do info "$line"; done <<<"$list"
+    fi
+  fi
+
+  log "Dotfiles"
+  n=$(git -C "$repo" status --porcelain 2>/dev/null | wc -l)
+  if [[ $n -eq 0 ]]; then ok "no local changes in $repo"; else warn "$n changed files in $repo (git status)"; fi
+  # Empty files are what a hard reboot leaves behind. The repo's own files only
+  # (dotbot's tests have empty ones on purpose).
+  list=$(cd "$repo" && { git ls-files -z | xargs -0 -r find 2>/dev/null -maxdepth 0 -type f -empty || true; })
+  report "$list" "no empty files" "empty files (cut short by a crash?)"
+  # /etc files the dotfiles install: same as in the repo?
+  local drift=() unread=0
+  for p in $(profiles); do
+    [[ -d $repo/system/$p ]] || continue
+    while read -r f; do
+      if [[ ! -r /$f ]]; then unread=$((unread + 1))
+      elif ! cmp -s "$repo/system/$p/$f" "/$f"; then drift+=("/$f"); fi
+    done < <(cd "$repo/system/$p" && find . -type f -printf '%P\n')
+  done
+  report "$(printf '%s\n' "${drift[@]}")" "system files match the repo" "differ from the repo" "dotfiles system"
+  [[ $unread -eq 0 ]] || info "($unread readable by root only, not checked)"
+  # ~/.local/share/shell holds the repo's links: a file of your own there loads
+  # too, but your own belong in ~/.config/shell (kept by settings-backup).
+  list=$(find "${XDG_DATA_HOME:-$HOME/.local/share}/shell" -maxdepth 1 -type f 2>/dev/null || true)
+  report "$list" "no stray files in ~/.local/share/shell" "your files among the defaults" "move them to ~/.config/shell"
+
+  log "Packages"
+  list=$(find /etc \( -name '*.pacnew' -o -name '*.pacsave' \) 2>/dev/null || true)
+  report "$list" "no .pacnew / .pacsave files" "to merge" "sudo pacdiff"
+  list=$(pacman -Qdtq 2>/dev/null || true)
+  report "$list" "no orphans" "orphans (nothing needs them)" "dotfiles clean"
+  info "package cache: $(du -sh /var/cache/pacman/pkg 2>/dev/null | cut -f1)"
+  info "journal: $(journalctl --disk-usage 2>/dev/null | grep -o '[0-9.]*[KMGT]' | head -1)"
+
+  log "Disk"
+  df -h --output=pcent,avail / | awk 'NR == 2 { printf "        /: %s used, %s free\n", $1, $2 }'
+  if has_profile btrfs && command -v snapper >/dev/null; then
+    n=$(snapper -c root --csvout list --columns number 2>/dev/null | tail -n +2 | grep -vc '^0$' || true)
+    info "snapshots: $n"
+  fi
+}
+
+cmd=${1:-help}
+shift || true
+
+# The firewall (settings.lua `firewall`, /usr/local/bin/firewall): its settings,
+# the rules loaded now (sudo), and the last blocked connections.
+firewall_status() {
+  local fw=/usr/local/bin/firewall
+  [[ -x $fw ]] || die "the firewall helper isn't installed: dotfiles system"
+  "$fw" status | jq -r '
+    "Firewall: " + (if .settings.enabled then (if .loaded then "on" else "on in settings, not loaded" end) else "off" end),
+    "Open everywhere: " + (.settings.open | if length > 0 then join(" ") else "nothing" end),
+    (.settings.networks | to_entries[] | "Open on \(.key): \(.value | join(" "))"),
+    "Trusted interfaces: " + (.settings.interfaces | join(" "))'
+  echo
+  echo "Rules (sudo nft list table inet dotfiles_firewall):"
+  sudo nft list table inet dotfiles_firewall 2>/dev/null | sed 's/^/  /' || echo "  not loaded"
+  echo
+  echo "Blocked lately (time, interface, from, port):"
+  "$fw" blocked | sed 's/^/  /'
+}
+
+case $cmd in
+  check) check ;;
+  update)
+    log "Pulling $repo"
+    git -C "$repo" pull --ff-only
+    git -C "$repo" submodule update --init --recursive
+    "$repo/install"
+    ;;
+  relink) "$repo/install" --only link clean ;;
+  packages) "$repo/bin/install-packages.sh" ;;
+  system) "$repo/bin/install-system.sh" ;;
+  boot-screen) "$repo/bin/install-plymouth.sh" ;;
+  initramfs) sudo mkinitcpio -P ;;
+  gtk) "$repo/bin/install-theme.sh" ;;
+  shell) systemctl --user restart quickshell.service && echo "Quickshell restarted." ;;
+  disk-password)
+    dev=$(luks_device)
+    echo "Disk: $dev (cryptroot). You'll be asked for the current password, then the new one twice."
+    echo "Header backups made earlier still open with the old password: replace them afterwards."
+    sudo cryptsetup luksChangeKey "$dev"
+    echo "Done. The new password works from the next boot."
+    ;;
+  disk-header-backup)
+    dev=$(luks_device)
+    out=${1:-}
+    if [[ -z $out ]]; then
+      dir=$("$bin/user-dir" DOCUMENTS)
+      mkdir -p "$dir"
+      out="$dir/luks-header-$(cat /etc/hostname 2>/dev/null || echo host)-$(date +%Y%m%d).img"
+    fi
+    [[ ! -e $out ]] || die "$out exists"
+    sudo cryptsetup luksHeaderBackup "$dev" --header-backup-file "$out"
+    sudo chown "$(id -u):$(id -g)" "$out"
+    chmod 600 "$out"
+    echo "$out"
+    echo "With a damaged header the disk can't be opened, even with the password: keep this file"
+    echo "somewhere else (not only on this disk). It opens with the passwords of today."
+    ;;
+  fingerprint) fingerprint "${1:-}" ;;
+  fido2) fido2 "${1:-}" ;;
+  disk-fido2) disk_fido2 "${1:-}" ;;
+  firewall) firewall_status ;;
+  snapshot)
+    if ! has_profile btrfs || ! command -v snapper >/dev/null; then die "snapshots need / on Btrfs with snapper"; fi
+    snapper -c root create --cleanup-algorithm number --print-number --description "${1:-manual}"
+    ;;
+  clean)
+    log "Package cache: keep the last two versions, drop uninstalled packages"
+    sudo paccache -rk2
+    sudo paccache -ruk0
+    log "Journal: at most 500 MB"
+    sudo journalctl --vacuum-size=500M
+    orphans=$(pacman -Qdtq 2>/dev/null || true)
+    if [[ -n $orphans ]]; then
+      log "Orphans (installed as dependencies, nothing needs them now):"
+      # shellcheck disable=SC2086
+      pacman -Rs --print --print-format '  %n %v' $orphans
+      echo "Some may still be used by things pacman doesn't know about (your scripts, AUR builds)."
+      # shellcheck disable=SC2086
+      if ask "Remove them?"; then sudo pacman -Rns $orphans; fi
+    fi
+    ;;
+  -h | --help | help)
+    sed -n '2,/^$/p' "$0" | sed -e 's/^# \{0,1\}//' -e '/^$/d'
+    ;;
+  *) die "unknown command: $cmd (dotfiles help)" ;;
+esac

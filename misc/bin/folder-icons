@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Folder icons in the theme's color: builds the icon theme Papirus-Accent in
+# ~/.local/share/icons, which inherits Papirus (or Papirus-Dark) and only links
+# its folder icons to one of Papirus's own colors (folder-teal-music.svg, ...),
+# like papirus-folders does in /usr, but per user and following the theme.
+# Then makes it GTK's icon theme.
+#
+#   folder-icons             from ~/.local/state/hypr-theme/icons.conf (hypr/theme.lua
+#                            writes it: base, accent, folder_color)
+#   folder-icons --colors    the colors Papirus has, with their hex
+#
+# folder_color: "auto" picks the color closest to the accent, "blue" is
+# Papirus as it comes (no extra theme), anything else is one of --colors.
+
+set -euo pipefail
+
+src=/usr/share/icons
+name=Papirus-Accent
+out=${XDG_DATA_HOME:-$HOME/.local/share}/icons/$name
+conf=${XDG_STATE_HOME:-$HOME/.local/state}/hypr-theme/icons.conf
+
+die() { echo "folder-icons: $*" >&2; exit 1; }
+
+# "name hex" per color: folder-<name>.svg's front (the 56x36 rect).
+colors() {
+  local f c n
+  for f in "$src"/Papirus/64x64/places/folder-*.svg; do
+    n=${f##*/folder-}; n=${n%.svg}
+    [[ $n =~ ^[a-z]+$ && -e $src/Papirus/64x64/places/folder-$n-music.svg ]] || continue
+    c=$(grep -o 'fill:#[0-9a-fA-F]\{6\}" width="56" height="36"' "$f" | head -1 | cut -c6-12) || true
+    [[ -n $c ]] && echo "$n $c"
+  done
+}
+
+# The color closest to $1 (weighted RGB distance, "redmean").
+closest() {
+  colors | awk -v want="$1" '
+    function h(s, i) { return index("0123456789abcdef", substr(tolower(s), i, 1)) - 1 }
+    function ch(s, i) { return h(s, i) * 16 + h(s, i + 1) }
+    BEGIN { r0 = ch(want, 2); g0 = ch(want, 4); b0 = ch(want, 6) }
+    {
+      r = ch($2, 2); g = ch($2, 4); b = ch($2, 6); m = (r0 + r) / 2
+      d = (2 + m / 256) * (r - r0) ^ 2 + 4 * (g - g0) ^ 2 + (2 + (255 - m) / 256) * (b - b0) ^ 2
+      if (best == "" || d < bestd) { best = $1; bestd = d }
+    }
+    END { print best }'
+}
+
+[[ ${1:-} == --colors ]] && { colors; exit 0; }
+[[ -d $src/Papirus ]] || die "papirus-icon-theme isn't installed"
+
+base=Papirus-Dark accent="" color=auto
+if [[ -r $conf ]]; then
+  while IFS='=' read -r k v; do
+    case $k in
+      base) base=$v ;;
+      accent) accent=$v ;;
+      folder_color) color=$v ;;
+    esac
+  done < <(grep -v '^#' "$conf")
+fi
+[[ $base == Papirus || $base == Papirus-Dark ]] || die "base: Papirus or Papirus-Dark, not '$base'"
+if [[ $color == auto ]]; then
+  [[ $accent =~ ^#[0-9a-fA-F]{6}$ ]] || die "accent: #rrggbb, not '$accent'"
+  color=$(closest "$accent")
+fi
+[[ $color =~ ^[a-z]+$ ]] || die "folder_color: a name from --colors, not '$color'"
+# (Not `colors | grep -q`: grep stops early, and pipefail counts that as a failure.)
+[[ $color == blue ]] || grep -q "^$color " <(colors) || die "Papirus has no '$color' folders (see --colors)"
+
+theme=$name
+if [[ $color == blue ]]; then
+  theme=$base
+  rm -rf "$out"
+elif [[ $(cat "$out/.source" 2>/dev/null) != "$base $color" ]]; then
+  # Built next to the old one, then swapped in: GTK never sees half a theme.
+  mkdir -p "${out%/*}"
+  tmp=$(mktemp -d "${out%/*}/.$name.XXXXXX")
+  trap 'rm -rf "$tmp"' EXIT
+  sed -e "s/^Name=.*/Name=$name/" -e "s/^Inherits=.*/Inherits=$base,hicolor/" \
+    -e '/^Comment=/d' "$src/$base/index.theme" >"$tmp/index.theme"
+  for dir in "$src/$base"/*/; do
+    dir=${dir%/}; size=${dir##*/}
+    # Sizes that are links to a sibling (16x16@2x -> 16x16) stay links.
+    if [[ -L $dir && $(readlink "$dir") != */* ]]; then
+      ln -s "$(readlink "$dir")" "$tmp/$size"
+      continue
+    fi
+    [[ -d $dir/places ]] || continue
+    places=$(realpath "$dir/places")  # often a link itself (to ../../Papirus/...)
+    mkdir -p "$tmp/$size/places"
+    # The theme's own default links end at the blue set, some through a chain
+    # (folder-videos -> folder-video -> folder-blue-video): point them at ours.
+    # One realpath per size, not per icon: "icon<TAB>final path" lines.
+    find "$places" -maxdepth 1 -type l -printf '%p\n' | sort >"$tmp/.links"
+    paste <(sed 's|.*/||' "$tmp/.links") <(xargs -r -d '\n' realpath -m -- <"$tmp/.links") |
+      while IFS=$'\t' read -r icon target; do
+        target=${target##*/}
+        [[ $target == *-blue[.-]* ]] || continue
+        mine=${target/-blue/-$color}
+        [[ -e $places/$mine ]] && ln -s "$places/$mine" "$tmp/$size/places/$icon"
+      done
+  done
+  rm -f "$tmp/.links"
+  find "$tmp" -maxdepth 1 -xtype l -delete  # links to sizes without places
+  echo "$base $color" >"$tmp/.source"
+  rm -rf "$out.old"
+  [[ -e $out ]] && mv "$out" "$out.old"
+  mv "$tmp" "$out"
+  rm -rf "$out.old"
+  trap - EXIT
+  # Same name, new icons: switch away and back so running GTK apps reload them.
+  [[ $(gsettings get org.gnome.desktop.interface icon-theme) == "'$name'" ]] &&
+    gsettings set org.gnome.desktop.interface icon-theme "$base"
+fi
+gsettings set org.gnome.desktop.interface icon-theme "$theme"
+echo "$theme ($color folders)"

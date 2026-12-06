@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Update the system (bar update indicator). Uses yay when installed so AUR
+# packages are updated too, plain pacman otherwise.
+
+if command -v yay >/dev/null; then
+  yay -Syu
+else
+  sudo pacman -Syu
+fi
+status=$?
+
+echo
+read -rsn1 -p "Done (exit $status). Press any key to close…"

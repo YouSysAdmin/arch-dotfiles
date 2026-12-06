@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+# Tunnels plugin: one JSON snapshot for Main.qml, as the user (no root).
+#
+#   tunnel-status [<import dir>]
+#   tunnel-status --why <epoch>    why an OpenVPN start since then failed
+#
+# tunnels    NetworkManager WireGuard and VPN (OpenVPN, ...) profiles: name,
+#            uuid, kind (wireguard, openvpn, ...), state, device, autoconnect,
+#            addresses, peers (WireGuard: endpoint, allowed IPs; a VPN: its
+#            server), full (routes everything), rx/tx bytes while up (sysfs),
+#            and certEnd (OpenVPN: when its first certificate expires, epoch)
+# unmanaged  WireGuard interfaces NetworkManager doesn't own (wg-quick, ...):
+#            shown, not controlled
+# imports    *.conf (WireGuard) and *.ovpn (OpenVPN) files in <import dir> that
+#            aren't imported yet (a profile is named after its file)
+#
+# Profiles another app manages (Proton VPN's "ProtonVPN <server>", kept in memory)
+# are left out, with their interfaces: their own plugin shows them.
+#
+# --why reads NetworkManager's journal (the OpenVPN log goes there) and prints
+# one line saying what went wrong, or nothing.
+# 
+# Handshake times need root (`wg show`), so they're left out: Main.qml judges a
+# WireGuard tunnel by whether its rx counter moves.
+
+import calendar
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+
+def run(argv):
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=5)
+        return r.stdout if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def fields(line):
+    """nmcli -t -e yes: split on unescaped colons, then unescape."""
+    out, cur, esc = [], [], False
+    for ch in line:
+        if esc:
+            cur.append(ch)
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return out
+
+
+def unescape(value):
+    return re.sub(r"\\(.)", r"\1", value)
+
+
+def read_int(path):
+    try:
+        with open(path) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return 0
+
+
+def wireguard_devices():
+    devs = []
+    try:
+        names = os.listdir("/sys/class/net")
+    except OSError:
+        return devs
+    for name in sorted(names):
+        try:
+            with open(f"/sys/class/net/{name}/uevent") as f:
+                if "DEVTYPE=wireguard" in f.read():
+                    devs.append(name)
+        except OSError:
+            pass
+    return devs
+
+
+def addresses():
+    """device -> ["10.0.0.2/32", ...]"""
+    out = {}
+    try:
+        data = json.loads(run(["ip", "-j", "addr"]) or "[]")
+    except ValueError:
+        return out
+    for link in data:
+        out[link.get("ifname", "")] = [
+            f"{a.get('local')}/{a.get('prefixlen')}"
+            for a in link.get("addr_info", [])
+            if a.get("local") and a.get("scope") != "link"
+        ]
+    return out
+
+
+def traffic(dev):
+    base = f"/sys/class/net/{dev}/statistics"
+    return read_int(f"{base}/rx_bytes"), read_int(f"{base}/tx_bytes")
+
+
+def peers(value):
+    """'KEY allowed-ips=a;b endpoint=h\\:p persistent-keepalive=25, KEY2 ...'"""
+    out = []
+    for chunk in re.split(r",\s*(?=[A-Za-z0-9+/]{43}=)", value.strip()):
+        parts = chunk.split()
+        if not parts:
+            continue
+        peer = {"endpoint": "", "allowed": [], "keepalive": 0}
+        for part in parts[1:]:
+            key, _, val = part.partition("=")
+            val = unescape(val)
+            if key == "endpoint":
+                peer["endpoint"] = val
+            elif key == "allowed-ips":
+                peer["allowed"] = [v for v in val.split(";") if v]
+            elif key == "persistent-keepalive":
+                peer["keepalive"] = int(val) if val.isdigit() else 0
+        out.append(peer)
+    return out
+
+
+def details(uuid):
+    info = {}
+    text = run(["nmcli", "-t", "-e", "yes", "-f",
+                "wireguard.peers,ipv4.addresses,ipv6.addresses,ipv4.never-default,vpn.service-type,vpn.data",
+                "connection", "show", "uuid", uuid])
+    for line in text.splitlines():
+        key, _, value = line.partition(":")
+        info[key] = unescape(value)
+    return info
+
+
+# Profiles another app creates and removes itself: a name prefix, and kept in
+# memory only (NetworkManager puts those under /run). Proton VPN's are
+# "ProtonVPN <server>"; a profile imported from one of its config files is
+# saved to disk, so it stays.
+FOREIGN = ("ProtonVPN ",)
+
+
+def vpn_data(value):
+    """'remote = host:1194, dev = tun, ...' -> {"remote": "host:1194", ...}"""
+    out = {}
+    for item in re.split(r",\s*", value):
+        key, sep, val = item.partition(" = ")
+        if sep:
+            out[key.strip()] = val.strip()
+    return out
+
+
+def tunnels(addrs, foreign):
+    out = []
+    text = run(["nmcli", "-t", "-e", "yes", "-f", "NAME,UUID,TYPE,DEVICE,STATE,AUTOCONNECT,FILENAME", "connection", "show"])
+    for line in text.splitlines():
+        f = fields(line)
+        if len(f) < 7 or f[2] not in ("wireguard", "vpn"):
+            continue
+        name, uuid, ctype, device, state, autoconnect, filename = f[:7]
+        device = device if device and device != "--" else ""
+        if name.startswith(FOREIGN) and filename.startswith("/run/"):
+            if ctype == "wireguard" and device:
+                foreign.add(device)
+            continue
+        info = details(uuid)
+        configured = [a for a in re.split(r"[,\s]+", info.get("ipv4.addresses", "") + " " + info.get("ipv6.addresses", ""))
+                      if a and a != "--"]
+        t = {
+            "name": name,
+            "uuid": uuid,
+            "kind": "wireguard",
+            "state": state or "",  # activated, activating, deactivating, "" (down)
+            "device": device,
+            "autoconnect": autoconnect == "yes",
+            "addresses": configured,
+            "peers": [],
+            "keepalive": False,
+            "full": False,
+            "rx": 0,
+            "tx": 0,
+            "certEnd": 0,
+        }
+        if ctype == "wireguard":
+            ps = peers(info.get("wireguard.peers", ""))
+            allowed = [a for p in ps for a in p["allowed"]]
+            t["peers"] = ps
+            t["keepalive"] = any(p["keepalive"] > 0 for p in ps)
+            t["full"] = info.get("ipv4.never-default") != "yes" and \
+                any(a in ("0.0.0.0/0", "::/0", "0.0.0.0/1", "128.0.0.0/1") for a in allowed)
+        else:
+            # org.freedesktop.NetworkManager.openvpn -> openvpn (openconnect, vpnc, ...)
+            service = info.get("vpn.service-type", "")
+            t["kind"] = service.rsplit(".", 1)[-1] or "vpn"
+            data = vpn_data(info.get("vpn.data", ""))
+            remote = data.get("remote") or data.get("gateway") or ""
+            # OpenVPN: several remotes, "host:port:proto" each; the first is enough.
+            remote = remote.split(",")[0].strip()
+            t["peers"] = [{"endpoint": remote, "allowed": [], "keepalive": 0}] if remote else []
+            t["full"] = info.get("ipv4.never-default") != "yes"
+            t["certEnd"] = cert_end([data.get("ca", ""), data.get("cert", "")])
+            # A VPN's DEVICE is the one it runs over; its own is GENERAL.IP-IFACE.
+            t["device"] = run(["nmcli", "-g", "GENERAL.IP-IFACE", "connection", "show", "uuid", uuid]).strip() \
+                if state == "activated" else ""
+        if t["device"]:
+            t["rx"], t["tx"] = traffic(t["device"])
+            t["addresses"] = addrs.get(t["device"]) or configured
+        out.append(t)
+    return out
+
+
+def cert_end(paths):
+    """Epoch when the first of these PEM certificates expires, or 0."""
+    ends = []
+    for path in paths:
+        if not path.startswith("/") or not os.path.isfile(path):
+            continue
+        out = run(["openssl", "x509", "-noout", "-enddate", "-in", path])
+        m = re.match(r"notAfter=(.+)", out.strip())
+        if not m:
+            continue
+        # "Jun  1 12:00:00 2027 GMT"
+        try:
+            ends.append(calendar.timegm(time.strptime(m.group(1).strip(), "%b %d %H:%M:%S %Y %Z")))
+        except ValueError:
+            pass
+    return min(ends) if ends else 0
+
+
+# What an OpenVPN log says went wrong, first match wins: a rejected certificate
+# also ends in "TLS handshake failed", so the specific ones come first.
+REASONS = [
+    (r"AUTH_FAILED", "The server refused the username or password"),
+    (r"private key password verification failed|Cannot load private key|bad decrypt",
+     "Wrong password for the private key"),
+    (r"certificate verify failed|certificate (has )?expired|VERIFY ERROR", "A certificate was rejected (expired or not trusted)"),
+    (r"cannot locate HMAC|packet authentication failed|tls-crypt unwrapping failed",
+     "The tls-auth / tls-crypt key doesn't match the server's"),
+    (r"RESOLVE: Cannot resolve|Name or service not known|Temporary failure in name resolution",
+     "The server's name doesn't resolve"),
+    (r"Connection refused|Network is unreachable|No route to host", "The server can't be reached"),
+    (r"TLS key negotiation failed|TLS handshake failed", "No answer from the server (TLS handshake failed)"),
+]
+
+
+def why(since):
+    if not since.isdigit():
+        return ""
+    # NetworkManager runs openvpn, which logs as nm-openvpn.
+    log = run(["journalctl", "-t", "nm-openvpn", "--since", "@" + since, "-o", "cat", "--no-pager", "-q"])
+    for pattern, reason in REASONS:
+        if re.search(pattern, log, re.I):
+            return reason
+    m = re.search(r"Options error: (?!Please correct)(.+)", log)
+    return f"Config error: {m.group(1).strip()}" if m else ""
+
+
+def config_kind(text):
+    """wireguard, openvpn or "" for a config file's contents."""
+    if "[Interface]" in text and "[Peer]" in text and re.search(r"^\s*PrivateKey\s*=", text, re.M):
+        return "wireguard"
+    if re.search(r"^\s*client\s*$", text, re.M) and re.search(r"^\s*remote\s+\S", text, re.M):
+        return "openvpn"
+    return ""
+
+
+def imports(folder, names):
+    out = []
+    if not folder or not os.path.isdir(folder):
+        return out
+    try:
+        entries = sorted(os.listdir(folder))
+    except OSError:
+        return out
+    for entry in entries:
+        path = os.path.join(folder, entry)
+        stem, ext = os.path.splitext(entry)
+        if ext not in (".conf", ".ovpn") or stem in names or not os.path.isfile(path):
+            continue
+        try:
+            if os.path.getsize(path) > 262144:
+                continue
+            with open(path, errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        kind = config_kind(text)
+        if not kind:
+            continue
+        out.append({
+            "path": path,
+            "name": stem,
+            "file": entry,
+            "kind": kind,
+            # NetworkManager names a WireGuard interface after the file.
+            "valid": kind != "wireguard" or re.fullmatch(r"[A-Za-z0-9_=+.-]{1,15}", stem) is not None,
+        })
+    return out
+
+
+def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--why":
+        print(why(sys.argv[2])[:300])
+        return
+    addrs = addresses()
+    foreign = set()
+    ts = tunnels(addrs, foreign)
+    owned = {t["device"] for t in ts if t["device"]} | foreign
+    unmanaged = []
+    for dev in wireguard_devices():
+        if dev in owned:
+            continue
+        rx, tx = traffic(dev)
+        unmanaged.append({"device": dev, "addresses": addrs.get(dev, []), "rx": rx, "tx": tx})
+    print(json.dumps({
+        "nmcli": bool(run(["nmcli", "-v"])),
+        "tunnels": ts,
+        "unmanaged": unmanaged,
+        "imports": imports(sys.argv[1] if len(sys.argv) > 1 else "", {t["name"] for t in ts}),
+    }))
+
+
+main()

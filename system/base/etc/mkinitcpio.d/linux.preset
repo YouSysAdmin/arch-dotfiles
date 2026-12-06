@@ -1,0 +1,15 @@
+# mkinitcpio preset for the 'linux' kernel (installed by the dotfiles).
+#
+# Recent mkinitcpio only builds the default image, but the boot loader still
+# has an "Arch Linux (fallback)" entry pointing at initramfs-linux-fallback.img.
+# Build it again, without autodetect (works on any hardware) and without
+# Plymouth, so the fallback entry stays a plain, known-good way to boot.
+
+ALL_kver="/boot/vmlinuz-linux"
+
+PRESETS=('default' 'fallback')
+
+default_image="/boot/initramfs-linux.img"
+
+fallback_image="/boot/initramfs-linux-fallback.img"
+fallback_options="-S autodetect,plymouth"

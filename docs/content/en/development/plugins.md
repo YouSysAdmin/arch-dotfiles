@@ -1,0 +1,74 @@
+---
+title: "Writing plugins"
+description: "How a Quickshell plugin is built and loaded, and how the bundled ones work."
+weight: 60
+---
+
+A plugin is a directory with either or both of:
+
+- `Main.qml`, created once: services, panels, IPC handlers. Gets `settings` and `pluginDir`.
+- `BarWidget.qml`, created on every bar. Gets `plugin` (its Main object, or null), `settings` and
+  `bar`.
+
+`import qs` gives the shell's singletons (`Theme`, `Settings`, `Panels`, `Media`), `import qs.ui`
+the shared pieces. Plugins load only when listed in `shell.plugins`:
+
+```lua
+shell = {
+  plugins = {
+    { path = "tailscale", settings = { refresh_seconds = 30 } },  -- config/quickshell/plugins/tailscale
+    { path = "~/src/my-plugin" },
+  },
+},
+```
+
+A relative path is resolved against `~/.config/quickshell/plugins`: a real folder with one link
+per repo plugin, so a user's own plugin can sit next to them (inside the shell's config, where
+`import qs` works). `~/.config/hypr/themes` is linked the same way for own themes. `./install`
+removes the older whole-folder links first, or dotbot would write the new links into the repo
+through them. Where the bar shows plugin
+widgets: `"plugins"` or `"plugin:<id>"` in `shell.bar`; `"plugin:<id>"` in `shell.bar.disabled`
+turns the plugin off without removing it from the list. A plugin that fails to load is reported in
+`qs log` and doesn't take the shell down.
+
+**tailscale** (optional: not in the package lists or the default plugins, enable it per machine): bar mark (left click panel, right click on/off, middle click refresh), panel with login,
+profiles, exit node, the tailnet's machines (searchable, click copies the IPv4, right click the
+DNS name). The install makes the user Tailscale's operator so the panel works without sudo. Revoke
+with `sudo tailscale set --operator=`.
+
+**tunnels** (optional, NetworkManager only): `tunnel-status` (Python, as the user) prints one JSON
+snapshot: NetworkManager's WireGuard and VPN profiles (`nmcli -t -e yes`; WireGuard peers and
+addresses per profile, a VPN's service type and `remote` from `vpn.data`; rx/tx from sysfs, for a
+VPN on its `GENERAL.IP-IFACE`), WireGuard interfaces NetworkManager doesn't own
+(`DEVTYPE=wireguard` in sysfs, shown read-only) and importable `.conf` / `.ovpn` files in
+`import_dir`. Profiles named `ProtonVPN …` that live only in memory (under `/run`) are Proton's
+and left out, with their interface. `TunnelsService.qml` polls it, computes rates from the byte
+deltas and calls nmcli for up/down/autoconnect/delete/import (one at a time; NetworkManager's
+polkit allows that for the active session, no root). The shell has no NetworkManager secret
+agent: when `nmcli connection up` fails for want of secrets, the panel offers `nmcli --ask` in a
+floating terminal. Handshake times need root, so a keepalive WireGuard tunnel whose rx counter
+hasn't moved for `stale_seconds` counts as stalled. For OpenVPN it also reads the first `ca` /
+`cert` expiry (`openssl x509 -enddate`) as `certEnd`. When an OpenVPN start fails,
+`tunnel-status --why <epoch>` reads the `nm-openvpn` journal lines since then and maps them to a
+reason. The last tunnel brought up is kept in
+`~/.local/state/tunnels-plugin.json`.
+
+**Groups.** A `group` on `shell.plugins` entries (settings.lua passes it through) makes the bar
+show one `PluginGroup.qml` for those plugins, where the first of them would be, and
+`ui/PluginTabs.qml` (put in a panel with `PluginTabs { owner: root }`) switches panels by
+closing one plugin's `open` and setting the other's. A plugin's Main.qml tells the group about
+itself with `title`, `icon`, `available` (false: left out) and `status` (`off`, `on`, `busy`,
+`warning`, `error`); `Plugins.qml` has the helpers (`members`, `statusOf`, `switchTo`), and
+PluginHost notes which panel opened last. With one member available, its own BarWidget.qml is
+loaded inside PluginGroup.
+
+**proton** (optional, needs `proton-vpn-cli`):
+`backend.py` is one long-running Python process on Proton's libraries
+(`python-proton-vpn-api-core`): connector state feed, server list (picked the way the CLI picks:
+fastest by score, Secure Core and Tor excluded unless asked), settings. `ProtonService.qml` talks
+to it in NDJSON over stdin/stdout (`{"cmd": ...}` in, `{"event": "state" | "countries" |
+"servers" | "error"}` out) and restarts it if it stops. The Refresh action restarts it too, which
+picks up connections made with the CLI. Sign-in is `protonvpn signin` in a floating terminal, so
+passwords and 2FA never pass through the shell. The session (client type `cli`) is shared through
+the keyring. Files: the last connect target in `~/.local/state/quickshell-proton/last.json`, the
+connect-at-login marker and connection start time in `$XDG_RUNTIME_DIR`.

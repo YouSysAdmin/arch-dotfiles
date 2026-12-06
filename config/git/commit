@@ -1,0 +1,97 @@
+
+################################################################################
+# Conventional Commit
+################################################################################
+# <type>(<scope>): <subject>
+# 50 chars --------------------------------------
+#
+# (subject goes here, max 50 chars, imperative, no period)
+#
+# (blank line required between subject and body)
+#
+# 72 chars -----------------------------------------------
+# (body goes here, wrapped at 72 chars: explain WHY, not HOW)
+# (multiple paragraphs allowed, each separated by a blank line)
+
+################################################################################
+# Why is this change being made?
+################################################################################
+# (Context, problem statement, alternatives considered)
+
+################################################################################
+# How will this affect functionality/behavior?
+################################################################################
+# (User impact, UX/API changes, edge cases, perf implications)
+
+################################################################################
+# Links (tickets, docs, runbooks)
+################################################################################
+# Refs: #123 JIRA-456 [Docs](url)
+
+################################################################################
+# Breaking Change?
+################################################################################
+# BREAKING CHANGE: <explanation of what breaks and required actions>
+
+################################################################################
+# Co-authors (optional)
+################################################################################
+# Co-authored-by: Name <email>
+# Co-authored-by: Name <email>
+
+################################################################################
+# Types
+################################################################################
+#   feat:     a new feature (MINOR)
+#   fix:      a bug fix (PATCH)
+#   docs:     documentation only changes
+#   style:    formatting only (no code behavior changes)
+#   refactor: code change that neither fixes a bug nor adds a feature
+#   perf:     performance improvement
+#   test:     add/update tests
+#   chore:    repo plumbing (no src/app changes)
+#     |- build: changes to build system or dependencies
+#     `- ci:    CI configuration/scripts
+#
+# Common Scopes:
+#   auth       -> authentication / JWT / OIDC / Zitadel
+#   grpc       -> gRPC services / interceptors
+#   enckeystore-> encryption key store
+#   db         -> Postgres / Aurora / schema changes
+#   k8s        -> Kubernetes manifests, Helm, operators
+#   infra      -> infrastructure as code (Terraform, Ansible, Pulumi)
+#   ci         -> CI/CD pipelines, GitHub Actions, GitLab CI
+#   docs       -> documentation, READMEs, diagrams
+
+################################################################################
+# Examples
+################################################################################
+#   feat(auth): add JWT refresh flow
+#
+#   Adds automatic token refresh in the gRPC interceptor to prevent
+#   mid-stream failures when tokens expire. This reduces 401s on
+#   long-lived streams and simplifies client retries.
+#
+#   Refs: #42
+#
+#   refactor(api)!: drop deprecated v1 endpoints
+#
+#   Removes legacy /v1 endpoints in favor of /v2. Clients must switch
+#   to /v2 by 2025-10-01. See migration guide in docs/api-migration.md.
+#
+#   BREAKING CHANGE: v1 endpoints removed. Update client SDK to >=2.0.0
+
+################################################################################
+# The seven rules of a great git commit message
+################################################################################
+# 1. Separate subject from body with a blank line
+# 2. Limit the subject line to 50 characters
+# 3. Capitalize the subject line
+# 4. Do not end the subject line with a period
+# 5. Use the imperative mood in the subject line
+# 6. Wrap the body at 72 characters
+# 7. Use the body to explain what and why vs. how
+
+# Links:
+#   https://www.conventionalcommits.org
+#   https://chris.beams.io/posts/git-commit/

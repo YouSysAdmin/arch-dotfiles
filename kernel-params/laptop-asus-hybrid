@@ -1,0 +1,9 @@
+# Kernel parameters for the ASUS G614JU, added to the default systemd-boot entry
+# by bin/install-system.sh (the fallback entry is left alone as a way back).
+#
+# The firmware's FADT claims PCIe ASPM is unsupported, so Linux keeps the BIOS
+# link settings: ASPM off on the NVMe SSD, the NVIDIA GPU and the Thunderbolt
+# bridge. With those links always active the CPU package never gets below PC2
+# and the laptop draws ~28 W at idle. Force ASPM on and use the deepest policy.
+pcie_aspm=force
+pcie_aspm.policy=powersupersave

@@ -1,0 +1,6 @@
+[Unit]
+Description=Keep resolv.conf on dnscrypt-proxy (DoH)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/doh check

@@ -1,0 +1,11 @@
+# DNS over HTTPS (/usr/local/bin/doh): while it's on, keep resolv.conf pointing
+# at dnscrypt-proxy when something else rewrites it (Tailscale going down
+# restores an old copy). Enabled by `doh on`, disabled by `doh off`.
+[Unit]
+Description=Keep resolv.conf on dnscrypt-proxy (DoH)
+
+[Path]
+PathChanged=/etc/resolv.conf
+
+[Install]
+WantedBy=multi-user.target

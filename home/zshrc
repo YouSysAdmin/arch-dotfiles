@@ -1,0 +1,118 @@
+# Interactive zsh. Plain zsh, no framework.
+#
+# Shell modules are loaded at the end:
+#   ~/.local/share/shell/*   defaults from the dotfiles repo (shell/)
+#   ~/.config/shell/*        your own files, not tracked. Loaded after the defaults.
+#                            A file named like a default replaces it (an empty
+#                            file disables that default).
+
+################################################################################
+# History
+HISTFILE="$XDG_STATE_HOME/zsh/history"
+[[ -d ${HISTFILE:h} ]] || mkdir -p "${HISTFILE:h}"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt extended_history share_history
+setopt hist_ignore_all_dups hist_ignore_space hist_reduce_blanks hist_verify
+
+################################################################################
+# Options
+setopt auto_cd auto_pushd pushd_ignore_dups
+setopt interactive_comments no_beep
+setopt extended_glob
+
+################################################################################
+# Completion
+fpath=(/usr/share/zsh/site-functions $fpath)
+autoload -Uz compinit
+[[ -d $XDG_CACHE_HOME/zsh ]] || mkdir -p "$XDG_CACHE_HOME/zsh"
+compinit -d "$XDG_CACHE_HOME/zsh/zcompdump"
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+zstyle ':completion:*' cache-path "$XDG_CACHE_HOME/zsh/zcompcache"
+zstyle ':completion:*' use-cache on
+
+################################################################################
+# Key bindings (emacs style)
+bindkey -e
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search    # Up: history search by prefix
+bindkey '^[[B' down-line-or-beginning-search  # Down
+bindkey '^[[1;5C' forward-word                # Ctrl+Right
+bindkey '^[[1;5D' backward-word               # Ctrl+Left
+bindkey '^[[H' beginning-of-line              # Home
+bindkey '^[[F' end-of-line                    # End
+bindkey '^[[3~' delete-char                   # Delete
+
+################################################################################
+# Prompt: "~/dir (branch !+? ↑2↓1)" and an arrow, red arrow after a failed command.
+# In a git repo: ! changed files not staged, + staged, ? untracked, ↑/↓ commits
+# ahead of / behind the upstream (not pushed / not pulled). One `git status`
+# per prompt: in a huge repo set PROMPT_GIT_STATUS=0 (~/.config/shell/ or just
+# in that shell) to show only the branch.
+autoload -Uz vcs_info
+zstyle ':vcs_info:*' enable git
+zstyle ':vcs_info:git:*' formats ' %F{magenta}(%b%m%F{magenta})%f'
+zstyle ':vcs_info:git:*' actionformats ' %F{magenta}(%b|%a%m%F{magenta})%f'
+zstyle ':vcs_info:git*+set-message:*' hooks git-status
++vi-git-status() {
+  [[ ${PROMPT_GIT_STATUS:-1} == 0 ]] && return 0
+  local line staged= unstaged= untracked= ahead=0 behind=0
+  # porcelain v2: "# branch.ab +A -B", "1 XY ..." / "2 XY ..." / "u XY ..."
+  # (X: index, Y: work tree, "." unchanged), "? path" untracked.
+  while IFS= read -r line; do
+    case $line in
+      '# branch.ab '*)
+        ahead=${${line#*+}%% *}
+        behind=${line##*-}
+        ;;
+      '? '*) untracked=1 ;;
+      [12u]' '*)
+        [[ ${line[3]} != . ]] && staged=1
+        [[ ${line[4]} != . ]] && unstaged=1
+        ;;
+    esac
+  done < <(git status --porcelain=v2 --branch 2>/dev/null)
+  local m=
+  [[ -n $unstaged ]] && m+='%F{yellow}!'
+  [[ -n $staged ]] && m+='%F{green}+'
+  [[ -n $untracked ]] && m+='%F{red}?'
+  local ab=
+  (( ahead )) && ab+="%F{cyan}↑$ahead"
+  (( behind )) && ab+="%F{cyan}↓$behind"
+  [[ -n $m && -n $ab ]] && m+=' '
+  m+=$ab
+  [[ -n $m ]] && hook_com[misc]=" $m"
+  return 0
+}
+precmd_functions+=(vcs_info)
+setopt prompt_subst
+PROMPT='%F{blue}%~%f${vcs_info_msg_0_} %(?.%F{green}.%F{red})❯%f '
+
+################################################################################
+# fzf: Ctrl+R history, Ctrl+T files, Alt+C cd
+[[ -r /usr/share/fzf/key-bindings.zsh ]] && source /usr/share/fzf/key-bindings.zsh
+[[ -r /usr/share/fzf/completion.zsh ]] && source /usr/share/fzf/completion.zsh
+
+[[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]] &&
+  source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+
+################################################################################
+# Shell modules: defaults, then user files (same name = replace the default)
+() {
+  local -A modules
+  local f
+  for f in "$XDG_DATA_HOME"/shell/*(N-.) "$XDG_CONFIG_HOME"/shell/*(N-.); do
+    modules[${f:t}]=$f
+  done
+  for f in ${(o)${(k)modules}}; do
+    source "${modules[$f]}"
+  done
+}
+
+# Must be sourced last.
+[[ -r /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] &&
+  source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh

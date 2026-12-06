@@ -1,0 +1,87 @@
+# Git config. Identity (name, email, signing key) and anything of your own goes
+# in ~/.config/git/config.local, which is not in the repo. It is included at
+# the end of this file, so whatever it sets wins over the defaults here:
+#
+#   [user]
+#       name = Your Name
+#       email = you@example.com
+#       signingKey = <key id>
+#   [commit]
+#       gpgSign = true
+#
+# Global ignore patterns: ~/.config/git/ignore is built from the defaults
+# (ignore.default, in the repo) plus your ~/.config/git/ignore.local by
+# bin/install-local.sh. Run it again after editing ignore.local.
+
+[core]
+    # No editor here: git falls back to $VISUAL / $EDITOR (shell/10-env.zsh).
+    excludesFile = ~/.config/git/ignore
+    autocrlf = input
+
+[init]
+    defaultBranch = main
+
+[credential]
+    helper = cache --timeout=3600
+
+[push]
+    default = simple
+    autoSetupRemote = true
+
+[rebase]
+    autoStash = true
+
+[fetch]
+    prune = true
+
+[stash]
+    showPatch = true
+
+[commit]
+    template = ~/.config/git/commit
+
+[alias]
+    co = checkout
+    cob = checkout -b
+    br = branch
+    ci = commit
+    st = status
+    cp = cherry-pick
+    dc = diff --cached
+    wd = diff --word-diff
+    ls = log --graph --pretty=format:"%C(yellow)%h%Cred%d\\ %Creset%s%Cblue\\ [%cn]" --decorate
+    ll = log --pretty=format:"%C(yellow)%h%Cred%d\\ %Creset%s%Cblue\\ [%cn]" --decorate --numstat
+    lg = log --color --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr)%C(bold blue)<%an>%Creset' --abbrev-commit
+    mr = log --pretty='%h: %B' --first-parent --no-merges --reverse
+    la = "!git config -l | grep ^alias | cut -c 7-"
+    ec = config --global -e
+    undo = reset HEAD~1 --mixed
+    amend = commit -a --amend
+    wipe = "!git add -A && git commit -qm 'WIPE SAVEPOINT' && git reset HEAD~1 --hard"
+    # Squash the last N commits into one, keeping their messages: git squash 3
+    squash = "!f(){ git reset --soft HEAD~${1} && git commit --edit -m\"$(git log --format=%B --reverse HEAD..HEAD@{1})\"; };f"
+    # Switch to the default branch, prune remotes and delete merged local branches.
+    cleanup = "!f(){ b=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@'); b=${b:-main}; git checkout \"$b\" && git fetch -p && git branch --merged | grep -v '^[*+] ' | grep -vx \"  $b\" | xargs -r git branch -d; };f"
+
+[color]
+    ui = auto
+
+[color "branch"]
+    current = green bold
+    local = green
+    remote = red bold
+
+[color "diff"]
+    meta = yellow bold
+    frag = magenta bold
+    old = red bold
+    new = green bold
+
+[color "status"]
+    added = green bold
+    changed = yellow bold
+    untracked = red
+
+# Last, so your settings override the ones above.
+[include]
+    path = ~/.config/git/config.local

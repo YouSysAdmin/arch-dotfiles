@@ -1,0 +1,121 @@
+#!/bin/bash
+# Screen recording with gpu-screen-recorder (encoded on the GPU, so it barely
+# touches the CPU): a region (ALT+PRINT) or the focused monitor
+# (ALT+SHIFT+PRINT). The same key again, `screenrecord stop` or the bar's red
+# dot stops it. Saved as mp4 in Screencasts under the Videos directory
+# (user-dirs.dirs, see misc/bin/user-dir); a notification opens it.
+#
+#   screenrecord [region|output|stop|status|folder]
+#
+# Options: the `screenrecord` table in hypr/settings.lua (audio, microphone,
+# fps, quality, codec), read from $XDG_RUNTIME_DIR/hypr-settings.json. The
+# capture panel's switches (audio, microphone, fps) are kept in
+# ~/.local/state/screenrecord.json and win over them.
+# While recording, $XDG_RUNTIME_DIR/screenrecord.json holds { pid, start, file }
+# for the bar (Quickshell).
+
+set -euo pipefail
+
+mode=${1:-region}
+runtime=${XDG_RUNTIME_DIR:-/tmp}
+state="$runtime/screenrecord.json"
+settings="$runtime/hypr-settings.json"
+choices="${XDG_STATE_HOME:-$HOME/.local/state}/screenrecord.json"
+dir="$("$(dirname "$(realpath "$0")")/user-dir" VIDEOS)/Screencasts"
+
+# The recorder's pid, if one of ours is running.
+running_pid() {
+  [[ -f $state ]] || return 1
+  local pid
+  pid=$(jq -r '.pid // empty' "$state" 2>/dev/null) || return 1
+  [[ $pid =~ ^[0-9]+$ ]] || return 1
+  # comm is cut to 15 characters.
+  [[ $(cat "/proc/$pid/comm" 2>/dev/null) == gpu-screen-reco* ]] || return 1
+  printf '%s\n' "$pid"
+}
+
+stop() {
+  local pid
+  pid=$(running_pid) || { rm -f "$state"; return 1; }
+  # SIGINT: finish the file and exit. The starting instance notifies.
+  kill -INT "$pid"
+}
+
+case $mode in
+  stop) stop || true; exit 0 ;;
+  status) running_pid >/dev/null && echo recording || echo idle; exit 0 ;;
+  folder) mkdir -p "$dir"; exec uwsm-app -- xdg-open "$dir" ;;
+  region | output) ;;
+  *) echo "usage: screenrecord [region|output|stop|status|folder]" >&2; exit 1 ;;
+esac
+
+# Already recording: this key stops it.
+if stop; then
+  exit 0
+fi
+
+command -v gpu-screen-recorder >/dev/null || {
+  notify-send -a "Screen recording" -u critical -- "gpu-screen-recorder is not installed"
+  exit 1
+}
+
+# The panel's choice, else settings.lua, else the default. (`//` would skip false.)
+opt() {
+  local v
+  v=$(jq -r --arg k "$1" 'if type == "object" and has($k) then .[$k] | tostring else empty end' "$choices" 2>/dev/null) || v=""
+  [[ -n $v ]] || v=$(jq -r --arg k "$1" '(.shell.screenrecord // {}) | if has($k) then .[$k] | tostring else empty end' "$settings" 2>/dev/null) || v=""
+  printf '%s\n' "${v:-$2}"
+}
+audio=$(opt audio true)
+microphone=$(opt microphone false)
+fps=$(opt fps 60)
+quality=$(opt quality very_high)
+codec=$(opt codec h264)
+[[ $fps =~ ^[0-9]+$ ]] || fps=60
+[[ $quality =~ ^(medium|high|very_high|ultra)$ ]] || quality=very_high
+[[ $codec =~ ^(auto|h264|hevc|av1)$ ]] || codec=h264
+
+case $mode in
+  # gpu-screen-recorder takes the region as WxH+X+Y (logical pixels).
+  region)
+    geometry=$(slurp -d -f '%wx%h+%x+%y') || exit 0
+    target=(-w region -region "$geometry") ;;
+  output) target=(-w "$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')") ;;
+esac
+
+mkdir -p "$dir"
+file="$dir/screenrecord-$(date +%Y%m%d-%H%M%S).mp4"
+
+# One audio track: system sound and/or the microphone mixed.
+sources=()
+[[ $audio == true ]] && sources+=(default_output)
+[[ $microphone == true ]] && sources+=(default_input)
+audio_args=()
+if ((${#sources[@]})); then
+  audio_args=(-a "$(IFS='|'; echo "${sources[*]}")")
+fi
+
+gpu-screen-recorder "${target[@]}" -f "$fps" -q "$quality" -k "$codec" \
+  -cursor yes -c mp4 -ac aac "${audio_args[@]}" -o "$file" &
+pid=$!
+printf '{"pid":%d,"start":%d,"file":%s}\n' "$pid" "$(date +%s%3N)" \
+  "$(jq -Rn --arg f "$file" '$f')" >"$state.tmp"
+mv "$state.tmp" "$state"
+
+status=0
+wait "$pid" || status=$?
+rm -f "$state"
+
+# SIGINT ends it with 0 (or 130 on some versions); anything else failed.
+if [[ ! -s $file ]] || ((status != 0 && status != 130)); then
+  notify-send -a "Screen recording" -u critical -- "Recording failed" \
+    "gpu-screen-recorder exited with $status"
+  exit 1
+fi
+
+action=$(notify-send -a "Screen recording" --action=open=Open --action=folder="Show folder" \
+  -- "Recording saved" "$(basename -- "$file")" || true)
+case $action in
+  open) uwsm-app -- xdg-open "$file" ;;
+  folder) uwsm-app -- xdg-open "$dir" ;;
+esac

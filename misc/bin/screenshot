@@ -1,0 +1,27 @@
+#!/bin/bash
+# Screenshot: region (PRINT), output (SHIFT+PRINT) or the active window (from
+# the capture panel). Opens in satty for annotation. Enter copies, Ctrl+S saves
+# to Screenshots in the Pictures directory (user-dirs.dirs, see
+# misc/bin/user-dir). `screenshot folder` opens that folder.
+
+mode=${1:-region}
+dir="$("$(dirname "$(realpath "$0")")/user-dir" PICTURES)/Screenshots"
+mkdir -p "$dir"
+[[ $mode == folder ]] && exec uwsm-app -- xdg-open "$dir"
+
+# What to capture, decided before the pipe to satty: an exit inside the pipe
+# (Esc in slurp) would only end that side, and satty would still open on
+# nothing.
+case "$mode" in
+  region) geometry=$(slurp -d) || exit 0; target=(-g "$geometry") ;;
+  output) target=(-o "$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')") ;;
+  window)
+    geometry=$(hyprctl -j activewindow | jq -r 'select(.at) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')
+    [[ -n $geometry ]] || { notify-send -a Screenshot -- "No active window"; exit 1; }
+    target=(-g "$geometry") ;;
+  *) echo "usage: screenshot [region|output|window|folder]" >&2; exit 1 ;;
+esac
+
+grim "${target[@]}" - | satty --filename - \
+  --output-filename "$dir/screenshot-$(date +%Y%m%d-%H%M%S).png" \
+  --early-exit --actions-on-enter save-to-clipboard --copy-command wl-copy

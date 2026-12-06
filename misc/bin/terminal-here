@@ -1,0 +1,25 @@
+#!/bin/bash
+# Run a terminal in the directory of the focused terminal window (home otherwise).
+# Usage: terminal-here <terminal command...>   (SUPER+RETURN passes apps.terminal)
+#        terminal-here --as-arg <command...>   the directory goes last on the
+#        command line instead (SUPER+ALT+SHIFT+F: the file manager there)
+# Works with any terminal that runs one process per window: the shell's working
+# directory is read from /proc, and the terminal starts where it is launched.
+set -euo pipefail
+
+as_arg=0
+[[ ${1:-} == --as-arg ]] && { as_arg=1; shift; }
+
+dir=$HOME
+if win=$(hyprctl activewindow -j 2>/dev/null) &&
+  pid=$(jq -er 'select(any(.tags[]?; sub("\\*$"; "") == "terminal")) | .pid' <<<"$win"); then
+  # The newest child of the terminal is its shell.
+  shell=$({ pgrep -P "$pid" || true; } | tail -n1)
+  if [[ -n $shell ]] && cwd=$(readlink "/proc/$shell/cwd") && [[ -d $cwd ]]; then
+    dir=$cwd
+  fi
+fi
+
+cd -- "$dir"
+[[ $as_arg -eq 1 ]] && exec "$@" "$dir"
+exec "$@"

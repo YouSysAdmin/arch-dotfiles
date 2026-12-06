@@ -1,0 +1,12 @@
+// The firewall's settings from Quickshell without a password: only
+// /usr/local/bin/firewall, only "apply" (exactly, nothing else on the command
+// line: the settings come on stdin and the helper checks them), only for wheel
+// users at the machine (local, active session).
+polkit.addRule(function (action, subject) {
+  if (action.id !== "org.freedesktop.policykit.exec") return;
+  if (action.lookup("program") !== "/usr/local/bin/firewall") return;
+  if (!subject.local || !subject.active || !subject.isInGroup("wheel")) return;
+  if (action.lookup("command_line") === "/usr/local/bin/firewall apply") {
+    return polkit.Result.YES;
+  }
+});

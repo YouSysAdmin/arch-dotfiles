@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+# DNS over HTTPS through dnscrypt-proxy (network panel, DNS column).
+#
+#   doh status                  JSON: enabled, paused, provider, url, running, presets
+#   doh test                    JSON: one lookup through the local resolver, in ms
+#   pkexec doh on <provider>    cloudflare, quad9, google, adguard, mullvad
+#   pkexec doh on custom <url>  any DoH endpoint, e.g. https://dns.nextdns.io/<id>
+#   pkexec doh off
+#   doh pause | resume          (root) for captive portals, from the NetworkManager
+#                               dispatcher (/etc/NetworkManager/dispatcher.d/90-doh)
+#   doh check                   (root) resolv.conf changed (doh-resolv.path): put
+#                               127.0.0.1 back if something else wrote it
+#
+# On: dnscrypt-proxy answers on 127.0.0.1:53 and [::1]:53 with the provider's
+# servers as fixed stamps (no resolver lists to download), and NetworkManager
+# hands out only those addresses (conf.d/90-doh.conf, global DNS). With
+# Tailscale's MagicDNS, its pre-Tailscale copy of resolv.conf points there too,
+# so tailnet names stay with Tailscale and the rest goes over DoH.
+#
+# A Wi-Fi login page (hotel, airport) can't be reached over DoH: when
+# NetworkManager sees limited or portal connectivity, the dispatcher pauses DoH
+# (DNS from the network again); once connectivity is full and the provider
+# answers over HTTPS, it resumes.
+#
+# Tailscale restores an old copy of resolv.conf when it goes down (the network's
+# servers, not 127.0.0.1): doh-resolv.path watches the file while DoH is on and
+# runs `doh check`, which has NetworkManager write it again.
+
+set -euo pipefail
+
+conf=/etc/doh.conf                       # enabled, provider, url
+toml=/etc/dnscrypt-proxy/doh.toml        # read by the service (drop-in in systemd/system)
+nmconf=/etc/NetworkManager/conf.d/90-doh.conf
+paused=/run/doh-paused
+tsbackup=/etc/resolv.pre-tailscale-backup.conf
+
+die() { echo "doh: $*" >&2; exit 1; }
+
+# id|label|note|hostname|path|ip ip...
+# The ids are also in /etc/polkit-1/rules.d/50-doh.rules (on/off without a password).
+presets=(
+  "cloudflare|Cloudflare|fast, no filtering|cloudflare-dns.com|/dns-query|1.1.1.1 1.0.0.1"
+  "quad9|Quad9|blocks malware domains|dns.quad9.net|/dns-query|9.9.9.9 149.112.112.112"
+  "google|Google|no filtering|dns.google|/dns-query|8.8.8.8 8.8.4.4"
+  "adguard|AdGuard|blocks ads and trackers|dns.adguard-dns.com|/dns-query|94.140.14.14 94.140.15.15"
+  "mullvad|Mullvad|no logs, no filtering|dns.mullvad.net|/dns-query|194.242.2.2"
+)
+
+preset() {
+  local p
+  for p in "${presets[@]}"; do
+    [[ ${p%%|*} == "$1" ]] && { printf '%s\n' "$p"; return 0; }
+  done
+  return 1
+}
+
+# key=value lines, never sourced.
+get() { [[ -f $conf ]] && sed -n "s/^$1=//p" "$conf" | head -1 || true; }
+
+valid_url() {
+  [[ ${#1} -le 256 && $1 =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/%+=:@-]*$ ]]
+}
+
+json_str() { python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$1"; }
+
+status() {
+  local enabled provider url running=false is_paused=false list="" p id label note
+  enabled=$(get enabled); provider=$(get provider); url=$(get url)
+  systemctl is-active --quiet dnscrypt-proxy.service && running=true
+  [[ -e $paused ]] && is_paused=true
+  for p in "${presets[@]}"; do
+    IFS='|' read -r id label note _ <<<"$p"
+    list+="${list:+,}{\"id\":\"$id\",\"label\":\"$label\",\"note\":\"$note\"}"
+  done
+  printf '{"enabled":%s,"paused":%s,"running":%s,"provider":%s,"url":%s,"presets":[%s]}\n' \
+    "$([[ $enabled == 1 ]] && echo true || echo false)" "$is_paused" "$running" \
+    "$(json_str "${provider:-cloudflare}")" "$(json_str "$url")" "$list"
+}
+
+# A lookup of a fresh name through 127.0.0.1 (no cache hit), timed.
+test_lookup() {
+  python3 -I - <<'EOF'
+import json, os, socket, struct, time
+name = f"doh-test-{os.getpid()}-{int(time.time())}.example.com"
+q = struct.pack(">HHHHHH", os.getpid() & 0xFFFF, 0x0100, 1, 0, 0, 0)
+q += b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.settimeout(5)
+start = time.monotonic()
+try:
+    s.sendto(q, ("127.0.0.1", 53))
+    data = s.recv(4096)
+    ms = round((time.monotonic() - start) * 1000)
+    rcode = data[3] & 0xF
+    # NXDOMAIN is the right answer for a made-up name.
+    print(json.dumps({"ok": rcode in (0, 3), "ms": ms, "error": "" if rcode in (0, 3) else f"rcode {rcode}"}))
+except OSError as e:
+    print(json.dumps({"ok": False, "ms": 0, "error": str(e) or type(e).__name__}))
+EOF
+}
+
+# sdns:// stamp of a DoH server (dnscrypt.info/stamps-specifications).
+stamp() {
+  python3 -I - "$@" <<'EOF'
+import base64, sys
+ip, host, path = sys.argv[1:4]
+lp = lambda b: bytes([len(b)]) + b
+raw = b"\x02" + (0).to_bytes(8, "little") + lp(ip.encode()) + b"\x00" + lp(host.encode()) + lp(path.encode())
+print("sdns://" + base64.urlsafe_b64encode(raw).decode().rstrip("="))
+EOF
+}
+
+write_toml() {
+  local provider=$1 url=$2 names="" statics="" host path ips ip n=0
+  if [[ $provider == custom ]]; then
+    local rest=${url#https://}
+    host=${rest%%/*}
+    path=/${rest#*/}
+    ips=""
+  else
+    IFS='|' read -r _ _ _ host path ips <<<"$(preset "$provider")"
+  fi
+  for ip in ${ips:-""}; do
+    n=$((n + 1))
+    names+="${names:+, }'doh-$n'"
+    statics+="[static.'doh-$n']
+stamp = '$(stamp "$ip" "$host" "$path")'
+"
+  done
+  if [[ -z $names ]]; then
+    names="'doh-1'"
+    statics="[static.'doh-1']
+stamp = '$(stamp "" "$host" "$path")'
+"
+  fi
+  install -d -m 755 "$(dirname "$toml")"
+  cat >"$toml.tmp" <<EOF
+# Written by /usr/local/bin/doh: DNS over HTTPS via $provider. Edits are replaced.
+listen_addresses = ['127.0.0.1:53', '[::1]:53']
+server_names = [$names]
+ipv4_servers = true
+ipv6_servers = false
+dnscrypt_servers = false
+doh_servers = true
+odoh_servers = false
+require_dnssec = false
+require_nolog = false
+require_nofilter = false
+# Only to look up a custom server's own name (presets come with their addresses).
+bootstrap_resolvers = ['9.9.9.9:53', '1.1.1.1:53']
+ignore_system_dns = true
+netprobe_address = '9.9.9.9:53'
+netprobe_timeout = 30
+timeout = 5000
+keepalive = 30
+lb_strategy = 'p2'
+cache = true
+cache_size = 4096
+cache_min_ttl = 60
+cache_max_ttl = 86400
+block_ipv6 = false
+
+$statics
+EOF
+  mv "$toml.tmp" "$toml"
+}
+
+# Tailscale's base resolvers (it forwards non-tailnet names to them).
+tailscale_base() {
+  [[ -f $tsbackup ]] || return 0
+  if [[ $1 == local ]]; then
+    printf '# Generated by NetworkManager\nnameserver 127.0.0.1\nnameserver ::1\n' >"$tsbackup"
+  else
+    { echo "# Generated by NetworkManager"
+      nmcli -t -g IP4.DNS,IP6.DNS device show 2>/dev/null | tr '|' '\n' | awk 'NF && !seen[$0]++ { print "nameserver " $0 }'
+    } >"$tsbackup"
+  fi
+}
+
+nm_local() {
+  printf '# Written by /usr/local/bin/doh: DNS goes to dnscrypt-proxy (DoH).\n[global-dns-domain-*]\nservers=127.0.0.1,::1\n' >"$nmconf"
+  nmcli general reload conf >/dev/null 2>&1 || true
+  tailscale_base local
+}
+
+nm_network() {
+  rm -f "$nmconf"
+  nmcli general reload conf >/dev/null 2>&1 || true
+  tailscale_base network
+}
+
+# The provider answers over HTTPS (used before resuming).
+reachable() {
+  local provider url host path ips ip q
+  provider=$(get provider); url=$(get url)
+  # A query for archlinux.org, type A (RFC 8484 GET).
+  q=AAABAAABAAAAAAAACWFyY2hsaW51eANvcmcAAAEAAQ
+  if [[ $provider == custom ]]; then
+    curl -sf -m 5 -o /dev/null -H 'accept: application/dns-message' "$url?dns=$q"
+  else
+    IFS='|' read -r _ _ _ host path ips <<<"$(preset "$provider")"
+    ip=${ips%% *}
+    curl -sf -m 5 -o /dev/null -H 'accept: application/dns-message' \
+      --resolve "$host:443:$ip" "https://$host$path?dns=$q"
+  fi
+}
+
+need_root() { [[ $EUID -eq 0 ]] || die "needs root (pkexec doh $*)"; }
+
+case ${1:-status} in
+  status) status ;;
+  test) test_lookup ;;
+  on)
+    need_root on
+    provider=${2:-cloudflare}; url=""
+    if [[ $provider == custom ]]; then
+      url=${3:-}
+      valid_url "$url" || die "not a DoH address: https://host/path, no spaces or quotes"
+    else
+      preset "$provider" >/dev/null || die "unknown provider: $provider"
+    fi
+    write_toml "$provider" "$url"
+    printf 'enabled=1\nprovider=%s\nurl=%s\n' "$provider" "$url" >"$conf"
+    systemctl enable dnscrypt-proxy.service >/dev/null 2>&1
+    systemctl enable --now doh-resolv.path >/dev/null 2>&1 || true
+    systemctl restart dnscrypt-proxy.service
+    # Listening before NetworkManager points at it.
+    for _ in $(seq 50); do
+      ss -lnu 2>/dev/null | grep -q '127.0.0.1:53 ' && break
+      sleep 0.1
+    done
+    rm -f "$paused"
+    nm_local
+    ;;
+  off)
+    need_root off
+    nm_network
+    rm -f "$paused"
+    systemctl disable --now dnscrypt-proxy.service doh-resolv.path >/dev/null 2>&1 || true
+    if [[ -f $conf ]]; then sed -i 's/^enabled=.*/enabled=0/' "$conf"; fi
+    ;;
+  pause)
+    need_root pause
+    [[ $(get enabled) == 1 && ! -e $paused ]] || exit 0
+    touch "$paused"
+    nm_network
+    ;;
+  resume)
+    need_root resume
+    # Paused, or the NetworkManager part missing (paused when the machine went down).
+    [[ $(get enabled) == 1 && ( -e $paused || ! -e $nmconf ) ]] || exit 0
+    reachable || exit 0
+    rm -f "$paused"
+    nm_local
+    ;;
+  check)
+    need_root check
+    [[ $(get enabled) == 1 && ! -e $paused && -e $nmconf ]] || exit 0
+    # Tailscale's own file forwards to its base copy (already 127.0.0.1).
+    grep -q 'generated by tailscale' /etc/resolv.conf 2>/dev/null && exit 0
+    grep -Eq '^nameserver[[:space:]]+(127\.0\.0\.1|::1)[[:space:]]*$' /etc/resolv.conf 2>/dev/null && exit 0
+    nmcli general reload dns-rc >/dev/null 2>&1 || true
+    ;;
+  *) die "usage: doh status|test|on <provider>|on custom <url>|off|pause|resume|check" ;;
+esac

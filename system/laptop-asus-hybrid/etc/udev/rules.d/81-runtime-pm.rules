@@ -1,0 +1,8 @@
+# Let idle devices runtime-suspend. Their drivers leave power/control at "on",
+# which keeps their PCIe links (ASPM disabled by the firmware) always active and
+# the CPU package out of PC6: ~14 W more at idle on this laptop.
+#   Realtek RTL8111/8168 Ethernet: sleeps while no cable is plugged in.
+#   Thunderbolt 4 USB controller (Maple Ridge): sleeps while nothing is attached.
+#   The whole Thunderbolt bridge chain then suspends with it.
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10ec", ATTR{device}=="0x8168", ATTR{power/control}="auto"
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x1135", ATTR{power/control}="auto"

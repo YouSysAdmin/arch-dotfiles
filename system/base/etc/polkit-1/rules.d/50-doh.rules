@@ -1,0 +1,14 @@
+// DNS over HTTPS from the network panel without a password: only
+// /usr/local/bin/doh, only "off" or "on <preset>" (exactly, nothing else on the
+// command line), only for wheel users at the machine (local, active session).
+// A custom server address (`doh on custom <url>`) still asks, as does anything
+// else through pkexec.
+polkit.addRule(function (action, subject) {
+  if (action.id !== "org.freedesktop.policykit.exec") return;
+  if (action.lookup("program") !== "/usr/local/bin/doh") return;
+  if (!subject.local || !subject.active || !subject.isInGroup("wheel")) return;
+  var cmd = action.lookup("command_line");
+  if (/^\/usr\/local\/bin\/doh (off|on (cloudflare|quad9|google|adguard|mullvad))$/.test(cmd)) {
+    return polkit.Result.YES;
+  }
+});

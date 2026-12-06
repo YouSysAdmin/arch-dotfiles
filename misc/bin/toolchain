@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Install or update language version managers (picked up by
+# shell/15-toolchains.zsh in new shells).
+#
+#   toolchain list                  what is available and what is installed
+#   toolchain install <name>...     install (updates when already there)
+#   toolchain update [<name>...]    update the given ones, or all installed
+#
+# rbenv, nodenv, goenv: cloned from their upstream repositories into ~/.<name>.
+# pyenv, rustup: Arch packages (pacman), rustup then gets the stable toolchain.
+
+set -euo pipefail
+
+TOOLS=(rbenv nodenv goenv pyenv rustup)
+
+log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+die() { printf 'toolchain: %s\n' "$*" >&2; exit 1; }
+
+installed() {
+  case $1 in
+    rbenv | nodenv | goenv) [[ -d $HOME/.$1 ]] ;;
+    pyenv | rustup) pacman -Q "$1" >/dev/null 2>&1 ;;
+  esac
+}
+
+# clone_or_pull <url> <dir>: fixed upstream URLs only. Updates fast-forward only.
+clone_or_pull() {
+  if [[ -d $2/.git ]]; then
+    git -C "$2" pull --ff-only --quiet
+  else
+    git clone --quiet -- "$1" "$2"
+  fi
+}
+
+setup() {
+  local name=$1
+  log "$name"
+  case $name in
+    rbenv)
+      # ruby-build compiles Ruby: it needs a compiler and these libraries.
+      sudo pacman -S --needed --noconfirm base-devel rust libffi libyaml openssl zlib
+      clone_or_pull https://github.com/rbenv/rbenv.git "$HOME/.rbenv"
+      clone_or_pull https://github.com/rbenv/ruby-build.git "$HOME/.rbenv/plugins/ruby-build"
+      ;;
+    nodenv)
+      clone_or_pull https://github.com/nodenv/nodenv.git "$HOME/.nodenv"
+      clone_or_pull https://github.com/nodenv/node-build.git "$HOME/.nodenv/plugins/node-build"
+      ;;
+    goenv)
+      clone_or_pull https://github.com/go-nv/goenv.git "$HOME/.goenv"
+      ;;
+    pyenv)
+      # Building Python needs a compiler, the libraries come with base.
+      sudo pacman -S --needed --noconfirm pyenv base-devel tk
+      ;;
+    rustup)
+      sudo pacman -S --needed --noconfirm rustup
+      rustup default stable
+      rustup update
+      ;;
+  esac
+}
+
+valid() {
+  local t
+  for t in "${TOOLS[@]}"; do [[ $1 == "$t" ]] && return 0; done
+  return 1
+}
+
+cmd=${1:-list}
+shift || true
+
+case $cmd in
+  list)
+    for t in "${TOOLS[@]}"; do
+      if installed "$t"; then printf '  %-8s installed\n' "$t"; else printf '  %-8s -\n' "$t"; fi
+    done
+    ;;
+  install)
+    (($#)) || die "which one? ${TOOLS[*]}"
+    for t in "$@"; do valid "$t" || die "unknown: $t (one of: ${TOOLS[*]})"; done
+    for t in "$@"; do setup "$t"; done
+    echo "Open a new shell to use them (shell/15-toolchains.zsh sets them up)."
+    ;;
+  update)
+    names=("$@")
+    if ((${#names[@]} == 0)); then
+      for t in "${TOOLS[@]}"; do installed "$t" && names+=("$t"); done
+    fi
+    ((${#names[@]})) || die "none installed"
+    for t in "${names[@]}"; do
+      valid "$t" || die "unknown: $t (one of: ${TOOLS[*]})"
+      installed "$t" || die "$t is not installed (toolchain install $t)"
+      setup "$t"
+    done
+    ;;
+  -h | --help | help)
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *)
+    die "unknown command: $cmd (list, install, update)"
+    ;;
+esac

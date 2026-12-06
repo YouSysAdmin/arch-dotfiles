@@ -1,0 +1,28 @@
+---
+title: "Plugins"
+description: "Optional bar widgets with their own panels: Tailscale, Proton VPN, WireGuard and OpenVPN tunnels."
+weight: 50
+icon: zap
+---
+
+Optional bar widgets, each with its own panel. None is on by default: enable them per machine in
+`settings-local.lua`, under `shell.plugins`:
+
+```lua
+return {
+  shell = {
+    plugins = {
+      { path = "tailscale" },
+      { path = "proton", settings = { show_country = true } },
+    },
+  },
+}
+```
+
+- [Tailscale](/plugins/tailscale/): status, login, exit nodes and the tailnet's machines.
+- [Proton VPN](/plugins/proton/): quick connect, kill switch, NetShield, servers by country.
+- [Tunnels](/plugins/tunnels/): WireGuard and OpenVPN connections from NetworkManager.
+- [Groups](/plugins/groups/): one icon for several of them.
+
+A plugin of your own is a folder in `~/.config/quickshell/plugins/` next to the repo's
+(`settings-backup` keeps it). How to write one: [Development → Writing plugins](/development/plugins/).

@@ -1,0 +1,106 @@
+# Base system and console
+base-devel
+git
+zsh
+zsh-completions
+zsh-autosuggestions
+zsh-syntax-highlighting
+fzf
+eza
+bat
+vim
+openssh
+man-db
+btop
+zram-generator  # swap on zram (system/base/etc/systemd/zram-generator.conf)
+pacman-contrib  # checkupdates for the bar's update indicator
+
+# Fonts
+noto-fonts
+noto-fonts-emoji
+noto-fonts-cjk
+ttf-dejavu
+ttf-liberation
+ttf-jetbrains-mono-nerd
+woff2-font-awesome
+
+# GTK3 apps in libadwaita's look, colored by the theme (hypr/theme.lua: gtk.css)
+adw-gtk-theme
+papirus-icon-theme  # icons, one style everywhere (Papirus-Dark / Papirus by mode)
+
+# Boot: graphical disk-password prompt and splash (bin/install-plymouth.sh)
+plymouth
+
+# Hyprland and session
+hyprland
+uwsm
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+hyprpolkitagent
+qt6-wayland
+gnome-keyring
+xdg-user-dirs
+xdg-utils           # xdg-open: links from the calendar and plugins
+
+# Desktop shell: bar, notifications, launcher, lock, wallpaper
+quickshell
+mako
+libnotify
+sound-theme-freedesktop
+python-icalendar
+python-recurring-ical-events
+jq
+hyprlock
+hypridle
+hyprsunset
+hyprpicker
+swayosd
+swaybg
+qt6-imageformats    # webp (and more) in Quickshell, e.g. wallpaper previews
+webp-pixbuf-loader  # webp wallpapers in swaybg
+
+# Screenshots and clipboard
+grim
+slurp
+satty
+gpu-screen-recorder # screen recording on the GPU (misc/bin/screenrecord)
+wl-clipboard
+cliphist
+
+# Audio, brightness, media
+pipewire
+pipewire-pulse
+wireplumber
+pamixer
+playerctl
+imv
+mpv
+mpv-mpris
+yt-dlp
+v4l-utils   # v4l2-ctl: the camera bubble picks a camera mode
+brightnessctl
+wiremix
+
+# Network, bluetooth, power
+networkmanager
+dnscrypt-proxy      # DNS over HTTPS (network panel, /usr/local/bin/doh)
+nftables            # firewall for incoming connections (/usr/local/bin/firewall)
+python              # runs /usr/local/bin/firewall
+wireless-regdb      # Wi-Fi regulatory rules (allowed channels and power)
+bluez
+bluez-utils
+bluetui
+power-profiles-daemon
+python-gobject  # needed by powerprofilesctl
+upower
+
+# Applications
+ghostty
+thunar          # file manager (light, GTK3: follows the theme; no indexer running)
+tumbler         # thumbnails in Thunar
+ffmpegthumbnailer # video thumbnails
+thunar-volman   # USB drives and phones
+gvfs            # trash, phones (MTP), network places
+gvfs-mtp
+udisks2         # mounting drives
+firefox

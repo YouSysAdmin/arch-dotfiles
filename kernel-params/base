@@ -1,0 +1,10 @@
+# Kernel parameters for every machine, added to the default systemd-boot entry
+# by bin/install-system.sh (the fallback entry is left alone).
+#
+# A quiet, graphical boot: Plymouth's splash and password prompt instead of
+# scrolling kernel and systemd messages. Errors still show.
+quiet
+splash
+loglevel=3
+rd.udev.log_level=3
+systemd.show_status=auto

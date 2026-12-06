@@ -1,0 +1,6 @@
+#!/bin/bash
+# nmtui with dark colors. newt only knows the 16 terminal colors, so this
+# follows the terminal palette (the theme's, in ghostty). Set here rather than in
+# the session environment so it applies however nmtui is started.
+export NEWT_COLORS="${NEWT_COLORS:-root=white,black;border=blue,black;window=white,black;shadow=black,black;title=brightblue,black;button=black,blue;actbutton=black,brightblue;compactbutton=lightgray,black;checkbox=lightgray,black;actcheckbox=black,blue;entry=white,gray;disentry=gray,black;label=lightgray,black;listbox=lightgray,black;actlistbox=black,blue;sellistbox=brightblue,black;actsellistbox=black,blue;textbox=lightgray,black;acttextbox=black,blue;emptyscale=,gray;fullscale=,blue;helpline=lightgray,black;roottext=lightgray,black}"
+exec /usr/bin/nmtui "$@"

@@ -1,0 +1,11 @@
+// Let wheel users request a GPU mode switch (battery panel) without a password.
+// Only `/usr/local/bin/gpu-mode request ...` is allowed. The switch itself is
+// applied by gpu-mode.service at shutdown.
+polkit.addRule(function(action, subject) {
+  if (action.id == "org.freedesktop.policykit.exec" &&
+      action.lookup("program") == "/usr/local/bin/gpu-mode" &&
+      action.lookup("command_line").indexOf("/usr/local/bin/gpu-mode request ") == 0 &&
+      subject.isInGroup("wheel") && subject.local && subject.active) {
+    return polkit.Result.YES;
+  }
+});

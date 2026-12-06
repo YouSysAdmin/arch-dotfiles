@@ -1,0 +1,25 @@
+-- Catppuccin Mocha.
+return {
+  name = "Catppuccin Mocha",
+  mode = "dark",
+  terminal_theme = "Catppuccin Mocha",
+  colors = {
+    accent = "#89b4fa",
+    bg = "#1e1e2e",
+    bg_dark = "#161622",
+    bg_darker = "#101019",
+    bg_light = "#313244",
+    selection = "#45475a",
+    muted = "#585b70",
+    fg = "#cdd6f4",
+    fg_dark = "#6c7086",
+    fg_bright = "#cdd6f4",
+    red = "#f38ba8",
+    orange = "#f6b6ab",
+    yellow = "#f9e2af",
+    green = "#a6e3a1",
+    cyan = "#94e2d5",
+    blue = "#89b4fa",
+    magenta = "#f5c2e7",
+  },
+}

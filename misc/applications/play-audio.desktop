@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Play in background
+Comment=Play music without a window (mpv), controlled from the bar
+Icon=mpv
+Exec=play-audio %U
+Terminal=false
+NoDisplay=true
+MimeType=audio/mpeg;audio/mp3;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-opus+ogg;audio/wav;audio/x-wav;audio/aac;audio/mp4;audio/x-m4a;audio/webm;audio/x-matroska;audio/x-ape;audio/x-wavpack;audio/x-mpegurl;audio/x-scpls;
+Categories=AudioVideo;Audio;Player;

@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Play music in the background: one mpv without a window, controlled from the
+# bar's media widget and panel (MPRIS, mpv-mpris) or the media keys.
+#
+#   play-audio [files, folders or links...]   play them (replaces what's playing)
+#   play-audio --add [files...]                add them to what's playing
+#   play-audio                                 your Music folder, shuffled
+#   play-audio --stop                          stop and quit
+#   play-audio --playlist <name>               a playlist from <Music>/Playlists
+#   play-audio --playlists                     their names, one per line
+#   play-audio --save <link> [name]            add a link to a playlist (Links)
+#
+# Playlists are .m3u files in <Music>/Playlists: one file, folder or link per
+# line, # for comments. A YouTube playlist link works as one line. Links play
+# as sound only (yt-dlp fetches just the audio).
+#
+# Audio files open with it (misc/applications/play-audio.desktop). A second
+# call talks to the running mpv over its IPC socket instead of starting another.
+
+set -euo pipefail
+
+sock="${XDG_RUNTIME_DIR:-/tmp}/play-audio.sock"
+
+# Send mpv commands (JSON arrays as separate arguments) to the running one.
+# Exit status 1 when there's none.
+send() {
+  python3 -I - "$sock" "$@" <<'PY'
+import json, socket, sys
+path, commands = sys.argv[1], sys.argv[2:]
+try:
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(2)
+    s.connect(path)
+except OSError:
+    sys.exit(1)
+for c in commands:
+    s.sendall((json.dumps({"command": json.loads(c)}) + "\n").encode())
+s.close()
+PY
+}
+
+running() { [[ -S $sock ]] && send '["get_property","pid"]'; }
+
+# A command line argument as mpv should see it: links as they are (http/https
+# only), files and folders as absolute paths.
+target() {
+  case $1 in
+    http://*|https://*) [[ $1 != *[[:space:]]* ]] && printf '%s\n' "$1" ;;
+    file://*) local p; p=$(python3 -I -c 'import sys, urllib.parse; print(urllib.parse.unquote(urllib.parse.urlparse(sys.argv[1]).path))' "$1")
+              [[ -e $p ]] && realpath -- "$p" ;;
+    *) [[ -e $1 ]] && realpath -- "$1" ;;
+  esac
+}
+json() { python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@"; }
+
+music() { "$(dirname "$(realpath "$0")")/user-dir" MUSIC; }
+playlists="$(music)/Playlists"
+# Playlist names: letters, digits, spaces and . _ - only, no leading dot.
+valid_name() { [[ $1 =~ ^[A-Za-z0-9_][A-Za-z0-9\ _.-]{0,63}$ ]]; }
+valid_link() { [[ ${#1} -le 2048 && $1 =~ ^https?://[^/[:space:]?#]+ && $1 != *[[:space:][:cntrl:]]* ]]; }
+
+add=0 shuffle=0
+case ${1:-} in
+  --stop) running && send '["quit"]'; exit 0 ;;
+  --add) add=1; shift ;;
+  --playlists)
+    for f in "$playlists"/*.m3u "$playlists"/*.m3u8; do
+      [[ -f $f ]] || continue
+      n=$(basename "$f"); n=${n%.m3u8}; n=${n%.m3u}
+      valid_name "$n" && printf '%s\n' "$n"
+    done
+    exit 0 ;;
+  --playlist)
+    valid_name "${2:-}" || { echo "play-audio: bad playlist name" >&2; exit 1; }
+    f="$playlists/$2.m3u"; [[ -f $f ]] || f="$playlists/$2.m3u8"
+    [[ -f $f ]] || { notify-send -a Media "No playlist $2" "Nothing in $playlists."; exit 1; }
+    set -- "$f" ;;
+  --save)
+    link=${2:-} name=${3:-Links}
+    valid_link "$link" || { notify-send -a Media "Nothing to add" "Copy an http(s) link first."; exit 1; }
+    valid_name "$name" || { echo "play-audio: bad playlist name" >&2; exit 1; }
+    f="$playlists/$name.m3u"
+    mkdir -p "$playlists"
+    [[ -s $f ]] || printf '#EXTM3U\n' >"$f"
+    if grep -qxF -- "$link" "$f"; then
+      notify-send -a Media -- "Already in $name" "$link"
+    else
+      printf '%s\n' "$link" >>"$f"
+      notify-send -a Media -- "Added to $name" "$link"
+    fi
+    exit 0 ;;
+esac
+
+targets=()
+for a in "$@"; do
+  t=$(target "$a" || true)
+  if [[ -n $t ]]; then targets+=("$t"); else echo "play-audio: skipping $a" >&2; fi
+done
+if [[ $# -eq 0 ]]; then
+  music=$(music)
+  [[ -d $music ]] || { notify-send -a Media "Nothing to play" "No Music folder ($music)."; exit 1; }
+  targets=("$music")
+  shuffle=1
+fi
+[[ ${#targets[@]} -gt 0 ]] || exit 1
+
+if running; then
+  cmds=()
+  for i in "${!targets[@]}"; do
+    if [[ $add -eq 1 || $i -gt 0 ]]; then
+      cmds+=("$(json loadfile "${targets[$i]}" append-play)")
+    else
+      cmds+=("$(json loadfile "${targets[$i]}" replace)")
+    fi
+  done
+  [[ $shuffle -eq 1 ]] && cmds+=('["playlist-shuffle"]')
+  cmds+=('["set_property","pause",false]')
+  send "${cmds[@]}"
+  exit 0
+fi
+
+opts=(--no-video --force-window=no --audio-display=no --idle=no "--input-ipc-server=$sock" --title=play-audio
+  "--ytdl-format=bestaudio/best")
+[[ $shuffle -eq 1 ]] && opts+=(--shuffle)
+setsid -f uwsm-app -- mpv "${opts[@]}" -- "${targets[@]}" >/dev/null 2>&1

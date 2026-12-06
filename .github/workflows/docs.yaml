@@ -1,0 +1,61 @@
+# The documentation site (docs/) on GitHub Pages: built on every push to
+# master that touches docs/, and by hand from the Actions tab
+# (`gh workflow run docs.yaml`). Pages must be set to "GitHub Actions" in the
+# repository's settings once.
+name: Docs
+on:
+  push:
+    branches: [master]
+    paths: ['docs/**', '.github/workflows/docs.yaml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: pages
+        uses: actions/configure-pages@v6
+
+      # The theme is a Hugo module pinned in docs/go.mod, Hugo fetches it
+      # with the go command.
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.27.4', cache: false }
+
+      - uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: '0.171.0'
+
+      # Links and images go through relURL, so the base URL Pages hands out
+      # is all it takes.
+      - name: Build the site
+        env:
+          BASE: ${{ steps.pages.outputs.base_url }}
+        run: |
+          hugo build --source ./docs --minify \
+            --baseURL "${BASE}/" \
+            --destination "${GITHUB_WORKSPACE}/site"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
