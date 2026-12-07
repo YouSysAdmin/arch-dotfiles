@@ -38,7 +38,7 @@ Also `initramfs` (rebuild), `gtk` (theme, icons, fonts again) and `shell` (resta
 | `camera-bubble`           | The webcam in a bubble on top, see [Media](/desktop/media/#camera-bubble) |
 | `play-audio <files>`      | Play music in the background, see [Media](/desktop/media/#music-in-the-background) |
 | `terminal-here <cmd>`     | Run a terminal in the focused terminal's directory (SUPER+Enter) |
-| `tui-float <cmd>`         | Run a terminal app in a floating window (`tui-float btop`)    |
+| `run-as-float <cmd>`      | Run a command in a floating terminal, see [Scripting](/customizing/scripting/#run-as-float) |
 | `user-dir PICTURES`       | Your Pictures, Downloads, ... folder (from `user-dirs.dirs`)  |
 | `settings-backup export`  | Your settings in one archive, see [Updating](/getting-started/updating/#moving-to-a-new-install) |
 | `dk`                      | The default editor ([duck-editor](https://github.com/YouSysAdmin/duck-editor)) |

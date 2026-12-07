@@ -1,5 +1,3 @@
 #!/bin/bash
-# Run a TUI app in a floating terminal window (see hypr/windows.lua: TUI.float).
-# Ghostty only: the window class flag differs between terminals.
-[[ $# -gt 0 ]] || { echo "usage: tui-float <command> [args...]" >&2; exit 2; }
-exec ghostty "--class=TUI.float.$(basename -- "$1")" -e "$@"
+# Old name of run-as-float, kept for bindings and scripts that use it.
+exec "$(dirname "$(realpath "$0")")/run-as-float" -- "$@"

@@ -43,9 +43,11 @@ config/{mako,ghostty,gtk-3.0,gtk-4.0}/
 home/                   zsh files linked into ~ (zshenv, zprofile, zshrc)
 shell/                  default zsh modules -> ~/.local/share/shell
 misc/bin/               helper scripts -> ~/.local/bin (dotfiles, nmtui, screenshot, toolchain,
-                        tui-float, update-system, user-dir, wallpaper, settings-backup, ...)
-misc/lib/runtime.sh     shared helpers for misc/bin (die, ask, user_dir, XDG dirs, pid_is,
-                        theme_colors: the default theme's colors under the generated colors.sh)
+                        run-as-float, update-system, user-dir, wallpaper, settings-backup, ...)
+misc/lib/dotfiles.sh    helpers for scripts, public (df_*), linked to ~/.local/lib/dotfiles.sh.
+                        Its df_* names are an interface: keep them working when changing it
+misc/lib/runtime.sh     short names over dotfiles.sh for misc/bin (die, ask, user_dir, XDG
+                        dirs, theme_colors), plus pid_is
 misc/plymouth/          default boot logo
 wallpapers/             default wallpapers -> <Pictures>/Wallpapers
 packages/               package lists: base.txt + one per hardware or feature profile

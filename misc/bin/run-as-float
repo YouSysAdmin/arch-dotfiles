@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Run a command in a floating terminal window (apps.terminal) and wait until the
+# window closes. The same as df_float in ~/.local/lib/dotfiles.sh.
+#
+#   run-as-float [--size WxH|W%xH% | --fullscreen] [--name NAME] [--workspace WS [--silent]]
+#                [--hold] [--no-wait] [--] command [args...]
+#
+#   run-as-float btop
+#   run-as-float --size 60%x70% --hold -- journalctl -b -p warning
+#   run-as-float --workspace 3 --silent -- htop
+set -euo pipefail
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/dotfiles.sh"
+
+[[ $# -gt 0 && $1 != -h && $1 != --help ]] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 0; }
+df_float "$@"

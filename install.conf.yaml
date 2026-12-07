@@ -110,6 +110,10 @@
       path: misc/bin/*
       glob: true
 
+    # Helpers for your own scripts: source ~/.local/lib/dotfiles.sh (df_float,
+    # df_notify, df_setting, ...). See docs: customizing/scripting.
+    ~/.local/lib/dotfiles.sh: misc/lib/dotfiles.sh
+
 ################################################################################
 # System setup (each step can be re-run on its own)
 - shell:
