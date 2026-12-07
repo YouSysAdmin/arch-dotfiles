@@ -208,13 +208,22 @@ Item {
       splitMarker: "\n"
       onRead: data => console.warn("proton:", data)
     }
-    onRunningChanged: if (!running) {
+    onRunningChanged: {
+      if (running) {
+        root.backendStarted = Date.now();
+        return;
+      }
       root.busy = "";
+      // One that ran a minute resets the backoff, a crash at start doubles it.
+      restartTimer.interval = Date.now() - root.backendStarted > 60000 ? 2000
+          : Math.min(restartTimer.interval * 2, 60000);
       restartTimer.start();
     }
   }
 
-  // Restart a stopped backend (crash, or restart()).
+  // Restart a stopped backend (crash, or restart()): 2 s, then longer while
+  // it keeps dying right away, up to a minute.
+  property double backendStarted: 0
   Timer {
     id: restartTimer
     interval: 2000

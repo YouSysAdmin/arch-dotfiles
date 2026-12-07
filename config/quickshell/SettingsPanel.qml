@@ -285,14 +285,11 @@ Scope {
               if (num.current !== row.value) root.set(row.section.id, row.field.key, num.current, row.field.base);
             }
 
-            // Scrolling sends no release: write once it stops.
-            Timer { id: settle; interval: 500; onTriggered: num.commit() }
-
             Slider {
               Layout.fillWidth: true
               value: (num.current - num.min) / (num.max - num.min)
-              onMoved: v => { num.current = num.snap(v); settle.restart(); }
-              onReleased: { settle.stop(); num.commit(); }
+              onMoved: v => num.current = num.snap(v)
+              onReleased: num.commit()
             }
             Text {
               textFormat: Text.PlainText

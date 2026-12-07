@@ -1,7 +1,7 @@
 pragma Singleton
 
 // Countdown timer and stopwatch, shown on the bar's clock and run from the
-// calendar panel (CalendarPanel.qml). The state is timestamps (TimerModel.js),
+// timer panel (TimerPanel.qml). The state is timestamps (TimerModel.js),
 // kept in ~/.local/state/quickshell-timer.json, so it survives a shell restart.
 // When a countdown ends: a notification and shell.timer_sound (empty: silent).
 
@@ -15,8 +15,8 @@ Singleton {
 
   property var state: TimerModel.emptyState("timer")
   property real now: Date.now()
-  // Tenths of a second while the calendar panel shows the stopwatch.
-  readonly property bool fast: Panels.calendar
+  // Tenths of a second while the timer panel shows the stopwatch.
+  readonly property bool fast: Panels.timer
 
   readonly property bool running: state.running
   readonly property bool isTimer: state.mode === "timer"

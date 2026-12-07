@@ -19,8 +19,10 @@ Scope {
     current = 0;
     Hyprland.refreshToplevels();
   }
-  // The last one brought back or closed: nothing left to show.
-  property int lastCount: Minimized.count
+  // The last one brought back or closed: nothing left to show. Set once, not
+  // bound: a binding could follow the count before the handler below reads it.
+  property int lastCount: 0
+  Component.onCompleted: lastCount = Minimized.count
   Connections {
     target: Minimized
     function onCountChanged() {

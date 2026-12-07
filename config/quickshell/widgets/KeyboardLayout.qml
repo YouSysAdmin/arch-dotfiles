@@ -26,7 +26,9 @@ BarText {
     command: ["hyprctl", "devices", "-j"]
     stdout: StdioCollector {
       onStreamFinished: {
-        const kb = JSON.parse(text).keyboards.find(k => k.main) ?? JSON.parse(text).keyboards[0];
+        let keyboards = [];
+        try { keyboards = JSON.parse(text).keyboards || []; } catch (e) { return; }
+        const kb = keyboards.find(k => k.main) ?? keyboards[0];
         if (kb) root.layout = root.short(kb.active_keymap);
       }
     }

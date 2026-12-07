@@ -42,7 +42,7 @@ Scope {
   function copy(value, what) {
     if (!value) return;
     ts.copyToClipboard(value);
-    Quickshell.execDetached(["notify-send", "-a", "Tailscale", "-t", "2000", `Copied ${what}`, value]);
+    Quickshell.execDetached(["notify-send", "-a", "Tailscale", "-t", "2000", "--", `Copied ${what}`, value]);
   }
 
   readonly property var activeExitNode: ts.exitNodes.find(n => n.ExitNode === true) || null

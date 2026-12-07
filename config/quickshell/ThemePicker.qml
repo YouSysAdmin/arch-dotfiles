@@ -30,10 +30,14 @@ Scope {
   property string original: ""          // theme when the picker opened
   property bool originalSelected: false // whether it came from the picker's file
   property bool ready: false            // ignore index changes while positioning
+  // The theme asked for last. `current` changes only once the reload has
+  // rewritten the settings, so Esc or Enter during a preview compares to this.
+  property string requested: ""
 
   onOpenChanged: {
     if (open) {
       original = current;
+      requested = current;
       ids = Object.keys(themes).sort((a, b) =>
           (b === current) - (a === current) || themes[a].name.localeCompare(themes[b].name));
       readSelected.running = true;
@@ -66,6 +70,7 @@ Scope {
 
   // Write the picker's choice (or remove it, falling back to settings) and reload.
   function set(id, viaFile) {
+    root.requested = id;
     if (apply.running) {
       root.queued = { id: id, viaFile: viaFile };
       return;
@@ -83,7 +88,7 @@ Scope {
     id: preview
     interval: 350
     property string id: ""
-    onTriggered: if (id && id !== root.current) root.set(id, true)
+    onTriggered: if (id && id !== root.requested) root.set(id, true)
   }
 
   function previewAt(index) {
@@ -96,14 +101,14 @@ Scope {
   function keep(id) {
     preview.stop();
     Panels.themes = false;
-    if (id && id !== root.current) root.set(id, true);
+    if (id && id !== root.requested) root.set(id, true);
   }
 
   // Esc / click outside: back to the theme from before.
   function revert() {
     preview.stop();
     Panels.themes = false;
-    if (root.current !== root.original) root.set(root.original, root.originalSelected);
+    if (root.requested !== root.original) root.set(root.original, root.originalSelected);
   }
 
   Variants {

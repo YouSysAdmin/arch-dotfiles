@@ -9,7 +9,7 @@ Item {
   property real value: 0
   property bool dim: false
   signal moved(real value)
-  signal released()           // end of a drag or click (scrolling doesn't send it)
+  signal released()           // end of a drag or click, or half a second after scrolling
 
   implicitHeight: 18
 
@@ -46,7 +46,12 @@ Item {
     cursorShape: Qt.PointingHandCursor
     onPressed: mouse => root.set(mouse.x / width)
     onPositionChanged: mouse => { if (pressed) root.set(mouse.x / width); }
-    onReleased: root.released()
-    onWheel: wheel => root.set(root.value + (wheel.angleDelta.y > 0 ? 0.05 : -0.05))
+    onReleased: { settle.stop(); root.released(); }
+    onWheel: wheel => {
+      root.set(root.value + (wheel.angleDelta.y > 0 ? 0.05 : -0.05));
+      settle.restart();
+    }
   }
+
+  Timer { id: settle; interval: 500; onTriggered: root.released() }
 }

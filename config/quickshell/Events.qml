@@ -52,13 +52,16 @@ Singleton {
   }
   // The cached copy first (no network, shows at once), then the network.
   property bool cacheFirst: true
+  property bool again: false
   function refresh() {
     if (!enabled) {
       calendars = [];
       events = [];
       return;
     }
-    if (fetcher.running || cached.running) return;
+    // Asked while a load runs (new links, ...): again once it ends.
+    if (fetcher.running || cached.running) { again = true; return; }
+    again = false;
     if (cacheFirst) {
       cacheFirst = false;
       cached.command = command(true);
@@ -87,7 +90,7 @@ Singleton {
     if (Date.now() - loadedAt > 60000) refresh();
   }
   // New links: their cache (if any) first again.
-  onSourcesChanged: { cacheFirst = true; refresh(); }
+  onSourcesChanged: { cacheFirst = true; loadedAt = 0; refresh(); }
   Component.onCompleted: refresh()
 
   Process {
@@ -98,6 +101,7 @@ Singleton {
   Process {
     id: fetcher
     stdout: StdioCollector { onStreamFinished: root.apply(text, false) }
+    onExited: if (root.again) root.refresh()
   }
 
   Timer {
@@ -116,11 +120,15 @@ Singleton {
     onTriggered: {
       const now = Date.now();
       const ahead = root.remindMinutes * 60000;
+      // Keys of events that started over an hour ago go (it ran all session).
+      for (const k of Object.keys(root.reminded)) {
+        if (root.reminded[k] < now - 3600000) delete root.reminded[k];
+      }
       for (const e of root.events) {
         if (e.allDay || e.start <= now || e.start - now > ahead) continue;
         const key = `${e.uid}@${e.start}`;
         if (root.reminded[key]) continue;
-        root.reminded[key] = true;
+        root.reminded[key] = e.start;
         const mins = Math.max(1, Math.round((e.start - now) / 60000));
         const when = Qt.formatTime(new Date(e.start), "HH:mm");
         Quickshell.execDetached(["notify-send", "-a", "Calendar", "--",

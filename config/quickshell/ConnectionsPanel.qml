@@ -168,7 +168,7 @@ Scope {
   }
 
   function copy(text) {
-    Quickshell.execDetached(["wl-copy", text]);
+    Quickshell.execDetached(["wl-copy", "--", text]);
   }
 
   // Rescan every 10 s while open. NetworkManager changes refresh the list.
@@ -276,19 +276,31 @@ Scope {
   readonly property var adapter: Bluetooth.defaultAdapter
   readonly property bool btEnabled: adapter?.enabled ?? false
   readonly property var btDevices: Bluetooth.devices ? Bluetooth.devices.values : []
+  // Repeaters get plain rows, not the device objects (a device that goes away
+  // while its delegate lives can crash the shell). Actions look it up by address.
+  function btRow(d) {
+    return { address: d.address, name: d.name, path: String(d.dbusPath || ""),
+             connected: d.connected, pairing: d.pairing, paired: d.paired, bonded: d.bonded,
+             battery: d.batteryAvailable ? Math.round(d.battery * 100) : -1 };
+  }
+  function btDevice(address) {
+    return root.btDevices.find(d => d.address === address) ?? null;
+  }
   readonly property var paired: btDevices
       .filter(d => d.paired || d.bonded || d.trusted)
       .sort((a, b) => (b.connected - a.connected) || a.name.localeCompare(b.name))
+      .map(btRow)
   // New devices that advertise a real name (not just their address).
   readonly property var discovered: btDevices
       .filter(d => !(d.paired || d.bonded || d.trusted) && d.name && d.name !== d.address.replace(/:/g, "-"))
+      .map(btRow)
 
   function bt(args) {
     Quickshell.execDetached(["bluetoothctl"].concat(args));
   }
 
-  function btActivate(dev) {
-    bt([dev.connected ? "disconnect" : "connect", dev.address]);
+  function btActivate(row) {
+    bt([row.connected ? "disconnect" : "connect", row.address]);
   }
 
   // Pairing with misc/bin/bt-pair (an agent for the pairing's length, so BlueZ
@@ -296,11 +308,11 @@ Scope {
   // kept key a headset plays music but refuses calls (HFP) and can't reconnect
   // until it's paired anew. Not Quickshell's pair(): it has no agent, and it
   // refuses a device that's already connected.
-  property var pairingDevice: null
-  function btPair(dev) {
-    const path = String(dev?.dbusPath || "");
+  property string pairingAddress: ""
+  function btPair(row) {
+    const path = row.path;
     if (pairProc.running || !/^\/org\/bluez\/hci[0-9]+\/dev(_[0-9A-F]{2}){6}$/.test(path)) return;
-    root.pairingDevice = dev;
+    root.pairingAddress = row.address;
     pairProc.command = [Quickshell.env("HOME") + "/.local/bin/bt-pair", path];
     pairProc.running = true;
   }
@@ -308,15 +320,16 @@ Scope {
     id: pairProc
     stderr: StdioCollector { id: pairErr }
     onExited: code => {
-      const dev = root.pairingDevice;
-      root.pairingDevice = null;
-      if (!dev) return;
+      const address = root.pairingAddress;
+      root.pairingAddress = "";
+      const dev = root.btDevice(address);
       if (code !== 0 && !/AlreadyExists/.test(pairErr.text)) {
-        console.warn(`bluetooth: pairing ${dev.address} failed: ${pairErr.text.trim()}`);
+        console.warn(`bluetooth: pairing ${address} failed: ${pairErr.text.trim()}`);
         Quickshell.execDetached(["notify-send", "-a", "Bluetooth", "-i", "bluetooth", "--",
-          `Couldn't pair with ${dev.name}`, "Put it in pairing mode and try again."]);
+          `Couldn't pair with ${dev?.name || address}`, "Put it in pairing mode and try again."]);
         return;
       }
+      if (!dev) return;
       dev.trusted = true;
       if (!dev.connected) dev.connect();
     }
@@ -604,9 +617,9 @@ Scope {
                   icon: device.modelData.connected ? "󰂱" : "󰂯"
                   text: device.modelData.name
                   active: device.modelData.connected
-                  detail: device.modelData.pairing || root.pairingDevice === device.modelData ? "Pairing…"
+                  detail: device.modelData.pairing || root.pairingAddress === device.modelData.address ? "Pairing…"
                       : device.modelData.connected
-                      ? (device.modelData.batteryAvailable ? `󰥉 ${Math.round(device.modelData.battery * 100)}%  ` : "")
+                      ? (device.modelData.battery >= 0 ? `󰥉 ${device.modelData.battery}%  ` : "")
                         + (device.audio && device.audio.codec ? device.audio.codec : "Connected")
                         + (root.unpaired(device.modelData) ? "  · not paired: click to pair" : "")
                       : root.unpaired(device.modelData) ? "Not paired: click to pair" : ""
@@ -662,7 +675,7 @@ Scope {
                 required property var modelData
                 icon: "󰂰"
                 text: modelData.name
-                detail: modelData.pairing || root.pairingDevice === modelData ? "Pairing…" : "Pair"
+                detail: modelData.pairing || root.pairingAddress === modelData.address ? "Pairing…" : "Pair"
                 onClicked: root.btPair(modelData)
               }
             }

@@ -226,13 +226,11 @@ Scope {
         function commit() {
           if (attr.current !== attr.modelData.value) root.run(["armoury", "set", attr.modelData.name, String(attr.current)]);
         }
-        Timer { id: settle; interval: 600; onTriggered: parent.commit() }
-
         Slider {
           Layout.fillWidth: true
           value: attr.modelData.max > attr.modelData.min ? (attr.current - attr.modelData.min) / (attr.modelData.max - attr.modelData.min) : 0
-          onMoved: v => { attr.current = Math.round(attr.modelData.min + v * (attr.modelData.max - attr.modelData.min)); settle.restart(); }
-          onReleased: { settle.stop(); parent.commit(); }
+          onMoved: v => attr.current = Math.round(attr.modelData.min + v * (attr.modelData.max - attr.modelData.min))
+          onReleased: parent.commit()
         }
         Text {
           textFormat: Text.PlainText

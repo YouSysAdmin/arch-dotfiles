@@ -254,10 +254,20 @@ Singleton {
   // `makoctl mode` and `makoctl mode -t` both print the active modes, one per line.
   Process {
     id: modeProc
+    // A toggle asked while a read runs waits for it (a click isn't lost).
+    property var pending: null
     function exec(argv) {
-      if (running) return;
+      if (running) {
+        if (argv.length > 2 || pending === null) pending = argv;
+        return;
+      }
       command = argv;
       running = true;
+    }
+    onExited: if (pending !== null) {
+      const argv = pending;
+      pending = null;
+      exec(argv);
     }
     stdout: StdioCollector {
       onStreamFinished: root.dnd = text.split("\n").some(l => l.trim() === "do-not-disturb")

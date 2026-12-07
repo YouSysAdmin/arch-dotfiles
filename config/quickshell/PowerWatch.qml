@@ -80,12 +80,22 @@ Scope {
   // One asusctl call at a time; re-read afterwards.
   property var asusQueue: []
   property bool asusChanged: false
-  function handOver() {
+  // The hand-over asked for last. After the re-read it isn't asked again
+  // (asusctl failed, or asusd reports other names): set, get, set, ... would
+  // loop. A settings change (fresh) asks again.
+  property string asusTried: ""
+  function handOver(fresh) {
     if (!asusd) return;
     const jobs = [];
     const b = asusName(batteryProfile), a = asusName(acProfile);
     if (b !== "" && b !== asusBattery) jobs.push(["asusctl", "profile", "set", "-b", b]);
     if (a !== "" && a !== asusAc) jobs.push(["asusctl", "profile", "set", "-a", a]);
+    const key = JSON.stringify(jobs);
+    if (jobs.length > 0 && !fresh && key === asusTried) {
+      console.warn("PowerWatch: asusd didn't take", key);
+      return;
+    }
+    asusTried = key;
     asusQueue = jobs;
     nextAsus();
   }
@@ -107,13 +117,14 @@ Scope {
   }
   Process {
     id: asusSet
-    onExited: {
+    onExited: code => {
+      if (code !== 0) root.asusQueue = [];
       if (root.asusQueue.length > 0) root.nextAsus();
       else asusGet.running = true;
     }
   }
-  onBatteryProfileChanged: handOver()
-  onAcProfileChanged: handOver()
+  onBatteryProfileChanged: handOver(true)
+  onAcProfileChanged: handOver(true)
 
   readonly property var dev: UPower.displayDevice
   readonly property bool hasBattery: dev?.isLaptopBattery ?? false

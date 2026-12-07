@@ -29,7 +29,7 @@ Singleton {
   function update() { if (!updater.running) updater.running = true }
   Process {
     id: updater
-    command: ["uwsm-app", "--", "ghostty", "--class=TUI.float.update", "-e", "update-system"]
+    command: ["uwsm-app", "--", "tui-float", "update-system"]
     onExited: root.refresh()
   }
 

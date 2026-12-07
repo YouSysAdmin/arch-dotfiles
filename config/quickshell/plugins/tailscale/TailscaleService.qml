@@ -57,6 +57,7 @@ Item {
   property bool _loginUrlOpened: false
   property string _preLoginAuthUrl: ""
   property double _lastAccountsRefreshMs: 0
+  property double _statusStartedMs: 0
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
 
   function filterIPv4(ips) { return Model.filterIPv4(ips) }
@@ -85,6 +86,7 @@ Item {
     if (!statusProcess.running) {
       refreshing = true
       statusProcess.command = ["tailscale", "status", "--json"]
+      _statusStartedMs = Date.now()
       statusProcess.running = true
       launched = true
     }
@@ -101,6 +103,7 @@ Item {
     // Arm on the launch that needs watching and leave it alone after that.
     // Restarting it every refresh pushes the deadline out ahead of a hung
     // process forever once the refresh interval is shorter than the timeout.
+    // It checks each process's own start time (see below).
     if (launched && !pollWatchdog.running) pollWatchdog.start()
   }
 
@@ -306,8 +309,9 @@ Item {
   function openAuthUrlFrom(text, allowFallback) {
     if (_loginUrlOpened) return true
     var match = String(text || "").match(/https?:\/\/\S+/)
-    var url = match && match[0] ? match[0] : (allowFallback === true ? authUrl : "")
-    if (url !== "") {
+    var url = match && match[0] ? match[0] : (allowFallback === true ? String(authUrl || "").trim() : "")
+    // Outside data: a plain http(s) URL only, no spaces, sane length.
+    if (url !== "" && /^https?:\/\/\S+$/.test(url) && url.length <= 2048) {
       // Turning on ended up needing browser auth: stop pretending we're up.
       _desired = -1
       _loginUrlOpened = true
@@ -366,12 +370,16 @@ Item {
     // going) would silently stop the panel refreshing at all. Reap anything
     // still running well inside the refresh interval so the next tick starts
     // clean.
+    // Only a process started a full interval ago is reaped: one launched a
+    // moment before the timer fires is healthy. Re-arms while one still runs.
     id: pollWatchdog
     interval: 15000
     repeat: false
     onTriggered: {
-      if (statusProcess.running) statusProcess.running = false
-      if (accountsProcess.running) accountsProcess.running = false
+      var now = Date.now()
+      if (statusProcess.running && now - root._statusStartedMs >= interval) statusProcess.running = false
+      if (accountsProcess.running && now - root._lastAccountsRefreshMs >= interval) accountsProcess.running = false
+      if (statusProcess.running || accountsProcess.running) restart()
     }
   }
 

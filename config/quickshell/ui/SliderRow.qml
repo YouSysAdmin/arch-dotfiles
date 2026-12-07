@@ -1,5 +1,5 @@
 // Label, slider over [min, max] in steps of `step`, and the value. `chosen`
-// comes when the slider is let go; the value shown follows the drag.
+// comes when the slider is let go or scrolling stops. The value shown follows the drag.
 
 import QtQuick
 import QtQuick.Layouts
@@ -34,7 +34,7 @@ RowLayout {
   }
   Slider {
     Layout.fillWidth: true
-    value: (root.shown - root.min) / (root.max - root.min)
+    value: root.max > root.min ? (root.shown - root.min) / (root.max - root.min) : 0
     onMoved: v => root.dragging = Math.round((root.min + v * (root.max - root.min)) / root.step) * root.step
     onReleased: {
       if (!isNaN(root.dragging)) root.chosen(Number(root.dragging.toFixed(root.decimals)));

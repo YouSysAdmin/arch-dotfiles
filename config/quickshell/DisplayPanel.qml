@@ -133,15 +133,28 @@ Scope {
     root.monitors = list;
   }
 
+  // One change at a time: a click while one runs waits for its turn.
+  property var queued: []
   Process {
     id: apply
-    onExited: root.refresh()
+    onExited: {
+      if (root.queued.length > 0) {
+        const lua = root.queued[0];
+        root.queued = root.queued.slice(1);
+        root.dispatch(lua);
+      } else {
+        root.refresh();
+      }
+    }
   }
 
   function dispatch(lua) {
-    if (apply.running) return;
+    if (apply.running) { root.queued = root.queued.concat([lua]); return; }
     apply.command = ["hyprctl", "dispatch", `function() ${lua} end`];
     apply.running = true;
+  }
+  function num(x) {
+    return isFinite(Number(x)) ? String(Number(x)) : "nil";
   }
 
   function hhmm(min) {
@@ -169,19 +182,18 @@ Scope {
     const m = root.layoutMonitors.find(x => x.name === name);
     return m && typeof m.vrr === "number" ? m.vrr : -1;
   }
+  // Output names come from Hyprland (outside data): always through luaStr().
   function setVrr(name, mode) {
-    if (/^[A-Za-z0-9_-]+$/.test(name) && [0, 1, 2].includes(mode)) root.dispatch(`set_vrr("${name}", ${mode})`);
+    if ([0, 1, 2].includes(mode)) root.dispatch(`set_vrr(${luaStr(name)}, ${mode})`);
   }
 
   function setColor(name, wide) {
-    if (/^[A-Za-z0-9_-]+$/.test(name)) root.dispatch(`set_color("${name}", ${wide})`);
+    root.dispatch(`set_color(${luaStr(name)}, ${!!wide})`);
   }
 
-  // Output names come from Hyprland: only plain ones go into the Lua call.
   function setHdr(name, on, nits, saturation) {
-    if (!/^[A-Za-z0-9_-]+$/.test(name)) return;
-    const num = x => x === undefined ? "nil" : String(Math.round(x * 100) / 100);
-    root.dispatch(`set_hdr("${name}", ${on}, ${num(nits)}, ${num(saturation)})`);
+    const n = x => x === undefined ? "nil" : root.num(Math.round(x * 100) / 100);
+    root.dispatch(`set_hdr(${luaStr(name)}, ${!!on}, ${n(nits)}, ${n(saturation)})`);
   }
 
   // Small caption above a row of buttons.
@@ -333,7 +345,7 @@ Scope {
                   checked: true
                   showToggle: false
                   action: mon.modelData.picked ? "Default scale" : ""
-                  onActionClicked: root.dispatch(`set_scale("${mon.modelData.name}", nil)`)
+                  onActionClicked: root.dispatch(`set_scale(${root.luaStr(mon.modelData.name)}, nil)`)
                 }
 
                 Caption {
@@ -350,7 +362,7 @@ Scope {
                   visible: mon.modelData.rates.length > 1
                   options: mon.modelData.rates.map(r => ({ label: root.rateLabel(r, mon.modelData.rates), value: r }))
                   current: mon.modelData.refresh
-                  onChosen: value => root.dispatch(`set_refresh("${mon.modelData.name}", ${value})`)
+                  onChosen: value => root.dispatch(`set_refresh(${root.luaStr(mon.modelData.name)}, ${root.num(value)})`)
                 }
 
                 Caption {
@@ -359,7 +371,7 @@ Scope {
                 Segmented {
                   options: mon.modelData.scales.map(s => ({ label: root.scaleLabel(s), value: s }))
                   current: mon.modelData.scale
-                  onChosen: value => root.dispatch(`set_scale("${mon.modelData.name}", ${value})`)
+                  onChosen: value => root.dispatch(`set_scale(${root.luaStr(mon.modelData.name)}, ${root.num(value)})`)
                 }
 
                 Caption {
