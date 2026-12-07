@@ -9,8 +9,6 @@
 
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
 import "ui"
@@ -140,267 +138,240 @@ Scope {
     return s.cleanup === "" ? "manual" : "";
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    id: panel
+    open: root.open
+    namespace: "snapshots-panel"
+    dim: 0.6
+    placement: "center"
+    cardWidth: 720
+    onCloseRequested: Panels.snapshots = false
+    onShown: item => item.reset()
+    onKeyPressed: event => {
+      const n = root.snapshots.length;
+      if (event.key === Qt.Key_Escape) {
+        if (!root.confirm) return;
+        root.confirm = false;
+      } else if (root.confirm) {
+        return;
+      } else if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
+        if (n) root.selected = Math.min(n - 1, root.selected + 1);
+      } else if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
+        if (n) root.selected = Math.max(0, root.selected - 1);
+      } else if (event.key === Qt.Key_N) {
+        if (root.available) panel.item.startCreating();
+      } else if (event.key === Qt.Key_Delete) {
+        root.remove();
+      } else if (event.key === Qt.Key_R) {
+        if (root.current) root.confirm = true;
+      } else {
+        return;
+      }
+      event.accepted = true;
+    }
 
-    PanelWindow {
-      required property var modelData
+    ColumnLayout {
+      id: content
+      spacing: 6
 
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: Qt.alpha(Theme.bgDarker, 0.6)
-
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "snapshots-panel"
-
-      onVisibleChanged: if (visible) {
-        keys.forceActiveFocus();
-        listView.positionViewAtBeginning();
+      function reset() { listView.positionViewAtBeginning(); }
+      // The description field for a new snapshot, with the keyboard in it.
+      function startCreating() {
+        root.creating = true;
+        description.text = "";
+        description.forceActiveFocus();
       }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: Panels.snapshots = false
+      SectionHeader {
+        icon: "󰁯"
+        title: "Snapshots of /"
+        checked: true
+        showToggle: false
+        action: root.available && !root.creating ? "New snapshot" : ""
+        onActionClicked: content.startCreating()
       }
 
-      Item {
-        id: keys
-        anchors.fill: parent
-        focus: true
-        Keys.onPressed: event => {
-          const n = root.snapshots.length;
-          if (event.key === Qt.Key_Escape) {
-            if (root.confirm) root.confirm = false;
-            else Panels.snapshots = false;
-          } else if (root.confirm) {
-            return;
-          } else if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
-            if (n) root.selected = Math.min(n - 1, root.selected + 1);
-          } else if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
-            if (n) root.selected = Math.max(0, root.selected - 1);
-          } else if (event.key === Qt.Key_N) {
-            if (root.available) { root.creating = true; description.text = ""; description.forceActiveFocus(); }
-          } else if (event.key === Qt.Key_Delete) {
-            root.remove();
-          } else if (event.key === Qt.Key_R) {
-            if (root.current) root.confirm = true;
-          } else {
-            return;
-          }
-          event.accepted = true;
+      // New snapshot: description, Enter creates.
+      Rectangle {
+        visible: root.creating
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        implicitHeight: 30
+        color: Theme.bgLight
+        border.color: description.activeFocus ? Theme.accent : Theme.muted
+        border.width: 1
+
+        TextInput {
+          id: description
+          anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+          verticalAlignment: TextInput.AlignVCenter
+          color: Theme.fgBright
+          selectionColor: Theme.selection
+          font.family: Theme.font
+          font.pixelSize: 12
+          maximumLength: 120
+          clip: true
+          Keys.onReturnPressed: { root.create(text); panel.focusKeys(); }
+          Keys.onEnterPressed: { root.create(text); panel.focusKeys(); }
+          Keys.onEscapePressed: { root.creating = false; panel.focusKeys(); }
+        }
+        Text {
+          textFormat: Text.PlainText
+          visible: description.text === ""
+          anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+          text: "Description, Enter to create (kept until you delete it)"
+          color: Theme.fgDark
+          font.family: Theme.font
+          font.pixelSize: 12
         }
       }
 
-      Rectangle {
-        anchors.centerIn: parent
-        width: Math.min(720, parent.width - 40)
-        height: Math.min(content.implicitHeight + 24, parent.height * 0.85)
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+      Text {
+        textFormat: Text.PlainText
+        visible: !root.loading && (root.error !== "" || !root.available || root.snapshots.length === 0)
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        wrapMode: Text.WordWrap
+        text: !root.available
+            ? "Snapshots need / on Btrfs with snapper set up (bin/install-packages.sh, bin/install-system.sh)." + (root.error ? "\n" + root.error : "")
+            : root.error !== "" ? root.error : "No snapshots yet."
+        color: root.error !== "" ? Theme.red : Theme.fgDark
+        font.family: Theme.font
+        font.pixelSize: 12
+      }
 
-        MouseArea { anchors.fill: parent } // clicks inside don't close
+      ListView {
+        id: listView
+        visible: root.snapshots.length > 0
+        Layout.fillWidth: true
+        Layout.preferredHeight: Math.min(contentHeight, 420)
+        clip: true
+        model: root.snapshots
+        currentIndex: root.selected
+        boundsBehavior: Flickable.StopAtBounds
+        highlightMoveDuration: 0
 
-        ColumnLayout {
-          id: content
-          anchors { fill: parent; margins: 12 }
-          spacing: 6
+        delegate: Rectangle {
+          id: row
+          required property var modelData
+          required property int index
+          width: ListView.view.width
+          implicitHeight: 30
+          color: index === root.selected ? Theme.selection : area.containsMouse ? Theme.bgLight : "transparent"
 
-          SectionHeader {
-            icon: "󰁯"
-            title: "Snapshots of /"
-            checked: true
-            showToggle: false
-            action: root.available && !root.creating ? "New snapshot" : ""
-            onActionClicked: { root.creating = true; description.text = ""; description.forceActiveFocus(); }
-          }
+          RowLayout {
+            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+            spacing: 12
 
-          // New snapshot: description, Enter creates.
-          Rectangle {
-            visible: root.creating
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            implicitHeight: 30
-            color: Theme.bgLight
-            border.color: description.activeFocus ? Theme.accent : Theme.muted
-            border.width: 1
-
-            TextInput {
-              id: description
-              anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-              verticalAlignment: TextInput.AlignVCenter
-              color: Theme.fgBright
-              selectionColor: Theme.selection
+            Text {
+              textFormat: Text.PlainText
+              text: "#" + row.modelData.number
+              color: row.modelData.important ? Theme.accent : Theme.fg
               font.family: Theme.font
               font.pixelSize: 12
-              maximumLength: 120
-              clip: true
-              Keys.onReturnPressed: { root.create(text); keys.forceActiveFocus(); }
-              Keys.onEnterPressed: { root.create(text); keys.forceActiveFocus(); }
-              Keys.onEscapePressed: { root.creating = false; keys.forceActiveFocus(); }
+              Layout.preferredWidth: 44
             }
             Text {
               textFormat: Text.PlainText
-              visible: description.text === ""
-              anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-              text: "Description, Enter to create (kept until you delete it)"
+              text: row.modelData.date
               color: Theme.fgDark
               font.family: Theme.font
               font.pixelSize: 12
+              Layout.preferredWidth: 130
+            }
+            Text {
+              textFormat: Text.PlainText
+              text: root.label(row.modelData)
+              color: row.modelData.type === "pre" ? Theme.yellow : row.modelData.type === "post" ? Theme.green : Theme.magenta
+              font.family: Theme.font
+              font.pixelSize: 12
+              Layout.preferredWidth: 52
+            }
+            Text {
+              textFormat: Text.PlainText
+              text: row.modelData.description
+              color: index === root.selected ? Theme.fgBright : Theme.fg
+              font.family: Theme.font
+              font.pixelSize: 12
+              elide: Text.ElideRight
+              Layout.fillWidth: true
             }
           }
 
-          Text {
-            textFormat: Text.PlainText
-            visible: !root.loading && (root.error !== "" || !root.available || root.snapshots.length === 0)
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            wrapMode: Text.WordWrap
-            text: !root.available
-                ? "Snapshots need / on Btrfs with snapper set up (bin/install-packages.sh, bin/install-system.sh)." + (root.error ? "\n" + root.error : "")
-                : root.error !== "" ? root.error : "No snapshots yet."
-            color: root.error !== "" ? Theme.red : Theme.fgDark
-            font.family: Theme.font
-            font.pixelSize: 12
-          }
-
-          ListView {
-            id: listView
-            visible: root.snapshots.length > 0
-            Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(contentHeight, 420)
-            clip: true
-            model: root.snapshots
-            currentIndex: root.selected
-            boundsBehavior: Flickable.StopAtBounds
-            highlightMoveDuration: 0
-
-            delegate: Rectangle {
-              id: row
-              required property var modelData
-              required property int index
-              width: ListView.view.width
-              implicitHeight: 30
-              color: index === root.selected ? Theme.selection : area.containsMouse ? Theme.bgLight : "transparent"
-
-              RowLayout {
-                anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                spacing: 12
-
-                Text {
-                  textFormat: Text.PlainText
-                  text: "#" + row.modelData.number
-                  color: row.modelData.important ? Theme.accent : Theme.fg
-                  font.family: Theme.font
-                  font.pixelSize: 12
-                  Layout.preferredWidth: 44
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  text: row.modelData.date
-                  color: Theme.fgDark
-                  font.family: Theme.font
-                  font.pixelSize: 12
-                  Layout.preferredWidth: 130
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  text: root.label(row.modelData)
-                  color: row.modelData.type === "pre" ? Theme.yellow : row.modelData.type === "post" ? Theme.green : Theme.magenta
-                  font.family: Theme.font
-                  font.pixelSize: 12
-                  Layout.preferredWidth: 52
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  text: row.modelData.description
-                  color: index === root.selected ? Theme.fgBright : Theme.fg
-                  font.family: Theme.font
-                  font.pixelSize: 12
-                  elide: Text.ElideRight
-                  Layout.fillWidth: true
-                }
-              }
-
-              MouseArea {
-                id: area
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: { root.selected = row.index; root.confirm = false; keys.forceActiveFocus(); }
-              }
-            }
-          }
-
-          Divider {}
-
-          // Rollback confirmation.
-          Text {
-            textFormat: Text.PlainText
-            visible: root.confirm && root.current !== null
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            wrapMode: Text.WordWrap
-            text: root.current
-                ? `Roll / back to #${root.current.number} (${root.current.date})? It takes effect after a reboot. `
-                  + "The current state is kept as a snapshot, so this can be undone. /home and logs are not touched."
-                : ""
-            color: Theme.yellow
-            font.family: Theme.font
-            font.pixelSize: 12
-          }
-
-          RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            spacing: 6
-
-            Button {
-              visible: root.confirm
-              text: "Roll back and reboot"
-              primary: true
-              onClicked: root.rollbackTo(true)
-            }
-            Button {
-              visible: root.confirm
-              text: "Roll back, reboot later"
-              onClicked: root.rollbackTo(false)
-            }
-            Button {
-              visible: root.confirm
-              text: "Cancel"
-              onClicked: root.confirm = false
-            }
-
-            Button {
-              visible: !root.confirm && root.current !== null
-              text: "Roll back to #" + (root.current?.number ?? "") + "…"
-              onClicked: root.confirm = true
-            }
-            Button {
-              visible: !root.confirm && root.current !== null
-              text: "Delete #" + (root.current?.number ?? "")
-              onClicked: root.remove()
-            }
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            text: "↑↓ choose   N new   Del delete   R roll back   Esc close"
-            color: Theme.fgDark
-            font.family: Theme.font
-            font.pixelSize: 11
+          MouseArea {
+            id: area
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: { root.selected = row.index; root.confirm = false; panel.focusKeys(); }
           }
         }
+      }
+
+      Divider {}
+
+      // Rollback confirmation.
+      Text {
+        textFormat: Text.PlainText
+        visible: root.confirm && root.current !== null
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        wrapMode: Text.WordWrap
+        text: root.current
+            ? `Roll / back to #${root.current.number} (${root.current.date})? It takes effect after a reboot. `
+              + "The current state is kept as a snapshot, so this can be undone. /home and logs are not touched."
+            : ""
+        color: Theme.yellow
+        font.family: Theme.font
+        font.pixelSize: 12
+      }
+
+      RowLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        spacing: 6
+
+        Button {
+          visible: root.confirm
+          text: "Roll back and reboot"
+          primary: true
+          onClicked: root.rollbackTo(true)
+        }
+        Button {
+          visible: root.confirm
+          text: "Roll back, reboot later"
+          onClicked: root.rollbackTo(false)
+        }
+        Button {
+          visible: root.confirm
+          text: "Cancel"
+          onClicked: root.confirm = false
+        }
+
+        Button {
+          visible: !root.confirm && root.current !== null
+          text: "Roll back to #" + (root.current?.number ?? "") + "…"
+          onClicked: root.confirm = true
+        }
+        Button {
+          visible: !root.confirm && root.current !== null
+          text: "Delete #" + (root.current?.number ?? "")
+          onClicked: root.remove()
+        }
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        text: "↑↓ choose   N new   Del delete   R roll back   Esc close"
+        color: Theme.fgDark
+        font.family: Theme.font
+        font.pixelSize: 11
       }
     }
   }

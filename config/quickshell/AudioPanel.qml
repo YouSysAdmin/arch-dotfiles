@@ -9,8 +9,6 @@
 // delegate looks its node up instead.
 
 import Quickshell
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import Quickshell.Services.Pipewire
 import QtQuick
 import QtQuick.Layouts
@@ -137,150 +135,106 @@ Scope {
     }
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open
+    namespace: "audio-panel"
+    cardWidth: 400
+    scrollable: true
+    onCloseRequested: Panels.audio = false
 
-    PanelWindow {
-      required property var modelData
+    ColumnLayout {
+      spacing: 2
 
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: "transparent"
-
-      WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "audio-panel"
-
-      onVisibleChanged: if (visible) keys.forceActiveFocus()
-
-      Item {
-        id: keys
-        anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: Panels.audio = false
+      // ---- Output ----
+      SectionHeader {
+        icon: "󰓃"
+        title: "Output"
+        showToggle: false
+        action: root.deviceLabel(root.sink)
+      }
+      VolumeRow {
+        node: root.sink
+        icon: "󰕾"
+        mutedIcon: "󰝟"
+      }
+      DeviceList {
+        devices: root.sinks
+        current: root.sink
+        icon: "󰓃"
+        onChosen: node => Pipewire.preferredDefaultAudioSink = node
       }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: Panels.audio = false
+      Divider { topMargin: 6 }
+
+      // ---- Input ----
+      SectionHeader {
+        icon: "󰍬"
+        title: "Input"
+        showToggle: false
+        action: root.deviceLabel(root.source)
+      }
+      VolumeRow {
+        visible: root.source !== null
+        node: root.source
+        icon: "󰍬"
+        mutedIcon: "󰍭"
+      }
+      DeviceList {
+        devices: root.sources
+        current: root.source
+        icon: "󰍬"
+        onChosen: node => Pipewire.preferredDefaultAudioSource = node
       }
 
-      Rectangle {
-        anchors { top: parent.top; right: parent.right; topMargin: Theme.barHeight + 6; rightMargin: 8 }
-        width: 400
-        height: Math.min(content.implicitHeight + 24, parent.height - Theme.barHeight - 40)
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+      // ---- Apps ----
+      Divider { visible: root.streams.length > 0; topMargin: 6 }
 
-        MouseArea { anchors.fill: parent } // keep clicks inside from closing the panel
+      SectionHeader {
+        visible: root.streams.length > 0
+        icon: "󰎆"
+        title: "Apps"
+        showToggle: false
+      }
 
-        Flickable {
-          anchors { fill: parent; margins: 12 }
-          contentHeight: content.implicitHeight
-          clip: true
-          boundsBehavior: Flickable.StopAtBounds
+      Repeater {
+        model: root.rows(root.streams)
 
-          ColumnLayout {
-            id: content
-            width: parent.width
-            spacing: 2
+        ColumnLayout {
+          id: app
+          required property var modelData
+          readonly property var node: root.find(modelData)
+          Layout.fillWidth: true
+          spacing: 0
 
-            // ---- Output ----
-            SectionHeader {
-              icon: "󰓃"
-              title: "Output"
-              showToggle: false
-              action: root.deviceLabel(root.sink)
-            }
-            VolumeRow {
-              node: root.sink
-              icon: "󰕾"
-              mutedIcon: "󰝟"
-            }
-            DeviceList {
-              devices: root.sinks
-              current: root.sink
-              icon: "󰓃"
-              onChosen: node => Pipewire.preferredDefaultAudioSink = node
-            }
-
-            Divider { topMargin: 6 }
-
-            // ---- Input ----
-            SectionHeader {
-              icon: "󰍬"
-              title: "Input"
-              showToggle: false
-              action: root.deviceLabel(root.source)
-            }
-            VolumeRow {
-              visible: root.source !== null
-              node: root.source
-              icon: "󰍬"
-              mutedIcon: "󰍭"
-            }
-            DeviceList {
-              devices: root.sources
-              current: root.source
-              icon: "󰍬"
-              onChosen: node => Pipewire.preferredDefaultAudioSource = node
-            }
-
-            // ---- Apps ----
-            Divider { visible: root.streams.length > 0; topMargin: 6 }
-
-            SectionHeader {
-              visible: root.streams.length > 0
-              icon: "󰎆"
-              title: "Apps"
-              showToggle: false
-            }
-
-            Repeater {
-              model: root.rows(root.streams)
-
-              ColumnLayout {
-                id: app
-                required property var modelData
-                readonly property var node: root.find(modelData)
-                Layout.fillWidth: true
-                spacing: 0
-
-                Text {
-                  textFormat: Text.PlainText
-                  text: root.streamLabel(app.node)
-                  color: Theme.fg
-                  font.family: Theme.font
-                  font.pixelSize: 12
-                  elide: Text.ElideRight
-                  Layout.fillWidth: true
-                  Layout.leftMargin: 38
-                  Layout.rightMargin: 10
-                }
-                VolumeRow {
-                  node: app.node
-                  icon: "󰕾"
-                  mutedIcon: "󰝟"
-                }
-              }
-            }
-
-            // ---- Footer ----
-            Divider { topMargin: 6 }
-
-            PanelRow {
-              icon: "󰒓"
-              text: "Advanced audio settings (wiremix)"
-              dim: true
-              onClicked: {
-                Panels.audio = false;
-                Quickshell.execDetached(["uwsm-app", "--", "tui-float", "wiremix"]);
-              }
-            }
+          Text {
+            textFormat: Text.PlainText
+            text: root.streamLabel(app.node)
+            color: Theme.fg
+            font.family: Theme.font
+            font.pixelSize: 12
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+            Layout.leftMargin: 38
+            Layout.rightMargin: 10
           }
+          VolumeRow {
+            node: app.node
+            icon: "󰕾"
+            mutedIcon: "󰝟"
+          }
+        }
+      }
+
+      // ---- Footer ----
+      Divider { topMargin: 6 }
+
+      PanelRow {
+        icon: "󰒓"
+        text: "Advanced audio settings (wiremix)"
+        dim: true
+        onClicked: {
+          Panels.audio = false;
+          Quickshell.execDetached(["uwsm-app", "--", "tui-float", "wiremix"]);
         }
       }
     }

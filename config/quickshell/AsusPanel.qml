@@ -11,8 +11,6 @@
 // The battery charge limit stays in the battery panel.
 
 import Quickshell
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
 import "ui"
@@ -220,182 +218,140 @@ Scope {
     }
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open
+    namespace: "asus-panel"
+    dim: 0.6
+    placement: "center"
+    cardWidth: 640
+    scrollable: true
+    onCloseRequested: Panels.asus = false
 
-    PanelWindow {
-      required property var modelData
+    ColumnLayout {
+      spacing: 6
 
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: Qt.alpha(Theme.bgDarker, 0.6)
-
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "asus-panel"
-
-      onVisibleChanged: if (visible) keys.forceActiveFocus()
-
-      Item {
-        id: keys
-        anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: Panels.asus = false
+      // ---- Profiles ----
+      SectionHeader {
+        visible: root.profiles.length > 0
+        icon: "󰓅"
+        title: "Performance profile"
+        checked: true
+        showToggle: false
+      }
+      Caption { visible: root.profiles.length > 0; text: "On AC power" }
+      Segmented {
+        visible: root.profiles.length > 0
+        options: root.profileOptions
+        current: root.acProfile
+        onChosen: value => root.run(["profile", "set", "-a", value])
+      }
+      Caption { visible: root.profiles.length > 0; text: "On battery" }
+      Segmented {
+        visible: root.profiles.length > 0
+        options: root.profileOptions
+        current: root.batteryProfile
+        onChosen: value => root.run(["profile", "set", "-b", value])
       }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: Panels.asus = false
+      // ---- Keyboard ----
+      Divider { visible: root.ledLevel !== "" }
+      SectionHeader {
+        visible: root.ledLevel !== ""
+        icon: "󰌌"
+        title: "Keyboard backlight"
+        checked: true
+        showToggle: false
+      }
+      Segmented {
+        visible: root.ledLevel !== ""
+        options: [
+          { label: "Off", value: "off" },
+          { label: "Low", value: "low" },
+          { label: "Medium", value: "med" },
+          { label: "High", value: "high" },
+        ]
+        current: root.ledLevel
+        onChosen: value => root.run(["leds", "set", value])
+      }
+      Caption { visible: root.effects.length > 0; text: "Effect" }
+      Segmented {
+        visible: root.effects.length > 0
+        options: root.effects.map(m => ({ label: root.effectLabels[m], value: m }))
+        current: root.effect
+        onChosen: value => root.setEffect(value)
       }
 
-      Rectangle {
-        anchors.centerIn: parent
-        width: Math.min(640, parent.width - 40)
-        height: Math.min(content.implicitHeight + 24, parent.height * 0.85)
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+      // Color for Static / Breathe / Pulse. Keyboard LEDs wash out pastel
+      // colors (a theme's red turns pink), so these are full-strength:
+      // the theme accent's hue at full saturation, then plain colors, or any hex.
+      Caption { visible: root.colorEffects.includes(root.effect); text: "Color" }
+      RowLayout {
+        visible: root.colorEffects.includes(root.effect)
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        spacing: 6
 
-        MouseArea { anchors.fill: parent } // clicks inside don't close
-
-        Flickable {
-          anchors { fill: parent; margins: 12 }
-          contentHeight: content.implicitHeight
-          clip: true
-          boundsBehavior: Flickable.StopAtBounds
-
-          ColumnLayout {
-            id: content
-            width: parent.width
-            spacing: 6
-
-            // ---- Profiles ----
-            SectionHeader {
-              visible: root.profiles.length > 0
-              icon: "󰓅"
-              title: "Performance profile"
-              checked: true
-              showToggle: false
+        Repeater {
+          model: [Qt.hsva(Theme.accent.hsvHue < 0 ? 0 : Theme.accent.hsvHue, 1, 1, 1), "#ff0000", "#ff5000", "#ffc000", "#00ff00", "#00ffff", "#0000ff", "#ff00ff", "#ffffff"]
+          Rectangle {
+            required property var modelData
+            readonly property string hex: root.hex(modelData)
+            implicitWidth: 28
+            implicitHeight: 28
+            color: modelData
+            border.width: hex === root.ledColor ? 3 : 1
+            border.color: hex === root.ledColor ? Theme.fgBright : Theme.muted
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.setEffect(root.effect, parent.hex)
             }
-            Caption { visible: root.profiles.length > 0; text: "On AC power" }
-            Segmented {
-              visible: root.profiles.length > 0
-              options: root.profileOptions
-              current: root.acProfile
-              onChosen: value => root.run(["profile", "set", "-a", value])
-            }
-            Caption { visible: root.profiles.length > 0; text: "On battery" }
-            Segmented {
-              visible: root.profiles.length > 0
-              options: root.profileOptions
-              current: root.batteryProfile
-              onChosen: value => root.run(["profile", "set", "-b", value])
-            }
-
-            // ---- Keyboard ----
-            Divider { visible: root.ledLevel !== "" }
-            SectionHeader {
-              visible: root.ledLevel !== ""
-              icon: "󰌌"
-              title: "Keyboard backlight"
-              checked: true
-              showToggle: false
-            }
-            Segmented {
-              visible: root.ledLevel !== ""
-              options: [
-                { label: "Off", value: "off" },
-                { label: "Low", value: "low" },
-                { label: "Medium", value: "med" },
-                { label: "High", value: "high" },
-              ]
-              current: root.ledLevel
-              onChosen: value => root.run(["leds", "set", value])
-            }
-            Caption { visible: root.effects.length > 0; text: "Effect" }
-            Segmented {
-              visible: root.effects.length > 0
-              options: root.effects.map(m => ({ label: root.effectLabels[m], value: m }))
-              current: root.effect
-              onChosen: value => root.setEffect(value)
-            }
-
-            // Color for Static / Breathe / Pulse. Keyboard LEDs wash out pastel
-            // colors (a theme's red turns pink), so these are full-strength:
-            // the theme accent's hue at full saturation, then plain colors, or any hex.
-            Caption { visible: root.colorEffects.includes(root.effect); text: "Color" }
-            RowLayout {
-              visible: root.colorEffects.includes(root.effect)
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              spacing: 6
-
-              Repeater {
-                model: [Qt.hsva(Theme.accent.hsvHue < 0 ? 0 : Theme.accent.hsvHue, 1, 1, 1), "#ff0000", "#ff5000", "#ffc000", "#00ff00", "#00ffff", "#0000ff", "#ff00ff", "#ffffff"]
-                Rectangle {
-                  required property var modelData
-                  readonly property string hex: root.hex(modelData)
-                  implicitWidth: 28
-                  implicitHeight: 28
-                  color: modelData
-                  border.width: hex === root.ledColor ? 3 : 1
-                  border.color: hex === root.ledColor ? Theme.fgBright : Theme.muted
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.setEffect(root.effect, parent.hex)
-                  }
-                }
-              }
-
-              Item { Layout.fillWidth: true }
-
-              Text {
-                textFormat: Text.PlainText
-                text: "#"
-                color: Theme.fgDark
-                font.family: Theme.font
-                font.pixelSize: 13
-              }
-              InputField {
-                implicitWidth: 90
-                implicitHeight: 28
-                text: root.ledColor
-                maximumLength: 6
-                validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{0,6}/ }
-                onAccepted: if (text.length === 6) root.setEffect(root.effect, text.toLowerCase())
-                onEscaped: Panels.asus = false
-              }
-              Rectangle {
-                implicitWidth: 28
-                implicitHeight: 28
-                color: "#" + (root.ledColor || "000000")
-                border.width: 1
-                border.color: Theme.muted
-              }
-            }
-
-            // ---- Firmware ----
-            Divider { visible: root.attributes.length > 0 }
-            SectionHeader {
-              visible: root.attributes.length > 0
-              icon: "󰻠"
-              title: "Firmware"
-              checked: true
-              showToggle: false
-            }
-            Repeater {
-              model: root.attributes
-              Attribute {}
-            }
-
-            Item { implicitHeight: 2 }
           }
         }
+
+        Item { Layout.fillWidth: true }
+
+        Text {
+          textFormat: Text.PlainText
+          text: "#"
+          color: Theme.fgDark
+          font.family: Theme.font
+          font.pixelSize: 13
+        }
+        InputField {
+          implicitWidth: 90
+          implicitHeight: 28
+          text: root.ledColor
+          maximumLength: 6
+          validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{0,6}/ }
+          onAccepted: if (text.length === 6) root.setEffect(root.effect, text.toLowerCase())
+          onEscaped: Panels.asus = false
+        }
+        Rectangle {
+          implicitWidth: 28
+          implicitHeight: 28
+          color: "#" + (root.ledColor || "000000")
+          border.width: 1
+          border.color: Theme.muted
+        }
       }
+
+      // ---- Firmware ----
+      Divider { visible: root.attributes.length > 0 }
+      SectionHeader {
+        visible: root.attributes.length > 0
+        icon: "󰻠"
+        title: "Firmware"
+        checked: true
+        showToggle: false
+      }
+      Repeater {
+        model: root.attributes
+        Attribute {}
+      }
+
+      Item { implicitHeight: 2 }
     }
   }
 }

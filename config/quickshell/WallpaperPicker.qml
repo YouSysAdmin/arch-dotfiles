@@ -8,10 +8,9 @@
 
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQuick
 import Qt.labs.folderlistmodel
+import "ui"
 
 Scope {
   id: root
@@ -90,24 +89,23 @@ Scope {
         || (root.current !== "" && filePath.split("/").pop() === root.current.split("/").pop());
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open
+    namespace: "wallpaper-picker"
+    dim: 0.7
+    placement: "center"
+    padding: 0
+    onCloseRequested: root.open = false
+    onShown: item => item.reset()
 
-    PanelWindow {
-      id: win
-      required property var modelData
+    Item {
+      id: content
+      readonly property var win: QsWindow.window
+      implicitWidth: (win?.width ?? 0) * 0.9
+      implicitHeight: 360
 
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: Qt.alpha(Theme.bgDarker, 0.7)
-
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "wallpaper-picker"
-
-      onVisibleChanged: if (visible) {
+      // The keyboard in the strip, on the wallpaper in use.
+      function reset() {
         list.currentIndex = root.indexOf(root.current);
         list.positionViewAtIndex(list.currentIndex, ListView.Center);
         list.forceActiveFocus();
@@ -116,143 +114,126 @@ Scope {
       Connections {
         target: root
         function onCurrentLoaded() {
-          if (!win.visible) return;
+          if (!content.win?.visible) return;
           list.currentIndex = root.indexOf(root.current);
           list.positionViewAtIndex(list.currentIndex, ListView.Center);
         }
       }
 
-      // Click outside the strip closes the picker.
-      MouseArea {
-        anchors.fill: parent
-        onClicked: root.open = false
+      ListView {
+        id: list
+
+        readonly property int itemWidth: 440
+
+        anchors { fill: parent; margins: 20; bottomMargin: 44 }
+        orientation: ListView.Horizontal
+        spacing: 16
+        clip: true
+        model: files
+        focus: true
+        keyNavigationEnabled: true
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        preferredHighlightBegin: (width - itemWidth) / 2
+        preferredHighlightEnd: (width + itemWidth) / 2
+        highlightMoveDuration: 150
+
+        Keys.onReturnPressed: root.apply(files.get(currentIndex, "filePath"))
+        Keys.onEnterPressed: root.apply(files.get(currentIndex, "filePath"))
+        Keys.onEscapePressed: root.open = false
+        Keys.onPressed: event => {
+          if (event.key === Qt.Key_R && files.count > 0) {
+            root.apply(files.get(Math.floor(Math.random() * files.count), "filePath"));
+          } else if (event.key === Qt.Key_H) {
+            decrementCurrentIndex();
+          } else if (event.key === Qt.Key_L) {
+            incrementCurrentIndex();
+          }
+        }
+
+        // Mouse wheel / touchpad: one step per notch, touchpad deltas add up.
+        property real wheelAccum: 0
+        WheelHandler {
+          onWheel: event => {
+            const d = event.angleDelta.x !== 0 ? -event.angleDelta.x : event.angleDelta.y;
+            list.wheelAccum += d;
+            while (list.wheelAccum >= 120) { list.decrementCurrentIndex(); list.wheelAccum -= 120; }
+            while (list.wheelAccum <= -120) { list.incrementCurrentIndex(); list.wheelAccum += 120; }
+          }
+        }
+
+        delegate: Item {
+          id: cell
+          required property int index
+          required property string filePath
+          readonly property bool selected: ListView.isCurrentItem
+
+          width: list.itemWidth
+          height: list.height
+          scale: selected ? 1.0 : 0.9
+          opacity: selected ? 1.0 : 0.6
+          Behavior on scale { NumberAnimation { duration: 150 } }
+          Behavior on opacity { NumberAnimation { duration: 150 } }
+
+          Rectangle {
+            anchors.fill: parent
+            color: Theme.bgLight
+            border.width: 3
+            border.color: cell.selected ? Theme.accent : "transparent"
+
+            Image {
+              anchors { fill: parent; margins: 3 }
+              source: "file://" + cell.filePath
+              sourceSize.width: list.itemWidth
+              fillMode: Image.PreserveAspectCrop
+              asynchronous: true
+              cache: true
+            }
+
+            // Mark the wallpaper that is set now.
+            Rectangle {
+              visible: root.isCurrent(cell.filePath)
+              anchors { right: parent.right; bottom: parent.bottom; margins: 10 }
+              width: 26; height: 26; radius: 13
+              color: Theme.accent
+              Text {
+                textFormat: Text.PlainText
+                anchors.centerIn: parent
+                text: "󰄬"
+                color: Theme.bg
+                font.family: Theme.font
+                font.pixelSize: 15
+              }
+            }
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              if (cell.selected) root.apply(cell.filePath);
+              else list.currentIndex = cell.index;
+            }
+          }
+        }
       }
 
-      Rectangle {
+      Text {
+        textFormat: Text.PlainText
+        visible: files.count === 0
         anchors.centerIn: parent
-        width: parent.width * 0.9
-        height: 360
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+        text: `No wallpapers yet: put images in ${root.dir}`
+        color: Theme.fg
+        font.family: Theme.font
+        font.pixelSize: 14
+      }
 
-        MouseArea { anchors.fill: parent } // keep clicks on the panel from closing it
-
-        ListView {
-          id: list
-
-          readonly property int itemWidth: 440
-
-          anchors { fill: parent; margins: 20; bottomMargin: 44 }
-          orientation: ListView.Horizontal
-          spacing: 16
-          clip: true
-          model: files
-          focus: true
-          keyNavigationEnabled: true
-          highlightRangeMode: ListView.StrictlyEnforceRange
-          preferredHighlightBegin: (width - itemWidth) / 2
-          preferredHighlightEnd: (width + itemWidth) / 2
-          highlightMoveDuration: 150
-
-          Keys.onReturnPressed: root.apply(files.get(currentIndex, "filePath"))
-          Keys.onEnterPressed: root.apply(files.get(currentIndex, "filePath"))
-          Keys.onEscapePressed: root.open = false
-          Keys.onPressed: event => {
-            if (event.key === Qt.Key_R && files.count > 0) {
-              root.apply(files.get(Math.floor(Math.random() * files.count), "filePath"));
-            } else if (event.key === Qt.Key_H) {
-              decrementCurrentIndex();
-            } else if (event.key === Qt.Key_L) {
-              incrementCurrentIndex();
-            }
-          }
-
-          // Mouse wheel / touchpad: one step per notch, touchpad deltas add up.
-          property real wheelAccum: 0
-          WheelHandler {
-            onWheel: event => {
-              const d = event.angleDelta.x !== 0 ? -event.angleDelta.x : event.angleDelta.y;
-              list.wheelAccum += d;
-              while (list.wheelAccum >= 120) { list.decrementCurrentIndex(); list.wheelAccum -= 120; }
-              while (list.wheelAccum <= -120) { list.incrementCurrentIndex(); list.wheelAccum += 120; }
-            }
-          }
-
-          delegate: Item {
-            id: cell
-            required property int index
-            required property string filePath
-            readonly property bool selected: ListView.isCurrentItem
-
-            width: list.itemWidth
-            height: list.height
-            scale: selected ? 1.0 : 0.9
-            opacity: selected ? 1.0 : 0.6
-            Behavior on scale { NumberAnimation { duration: 150 } }
-            Behavior on opacity { NumberAnimation { duration: 150 } }
-
-            Rectangle {
-              anchors.fill: parent
-              color: Theme.bgLight
-              border.width: 3
-              border.color: cell.selected ? Theme.accent : "transparent"
-
-              Image {
-                anchors { fill: parent; margins: 3 }
-                source: "file://" + cell.filePath
-                sourceSize.width: list.itemWidth
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: true
-              }
-
-              // Mark the wallpaper that is set now.
-              Rectangle {
-                visible: root.isCurrent(cell.filePath)
-                anchors { right: parent.right; bottom: parent.bottom; margins: 10 }
-                width: 26; height: 26; radius: 13
-                color: Theme.accent
-                Text {
-                  textFormat: Text.PlainText
-                  anchors.centerIn: parent
-                  text: "󰄬"
-                  color: Theme.bg
-                  font.family: Theme.font
-                  font.pixelSize: 15
-                }
-              }
-            }
-
-            MouseArea {
-              anchors.fill: parent
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                if (cell.selected) root.apply(cell.filePath);
-                else list.currentIndex = cell.index;
-              }
-            }
-          }
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          visible: files.count === 0
-          anchors.centerIn: parent
-          text: `No wallpapers yet: put images in ${root.dir}`
-          color: Theme.fg
-          font.family: Theme.font
-          font.pixelSize: 14
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          anchors { bottom: parent.bottom; bottomMargin: 14; horizontalCenter: parent.horizontalCenter }
-          text: "←/→ choose    Enter set    R random    Esc close"
-          color: Theme.fgDark
-          font.family: Theme.font
-          font.pixelSize: 12
-        }
+      Text {
+        textFormat: Text.PlainText
+        anchors { bottom: parent.bottom; bottomMargin: 14; horizontalCenter: parent.horizontalCenter }
+        text: "←/→ choose    Enter set    R random    Esc close"
+        color: Theme.fgDark
+        font.family: Theme.font
+        font.pixelSize: 12
       }
     }
   }

@@ -9,12 +9,11 @@
 
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQml
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "ui"
 
 Scope {
   id: root
@@ -125,36 +124,35 @@ Scope {
 
   onOpenChanged: if (!open) saveNow()
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open
+    namespace: "notes-panel"
+    anchorX: Panels.notesX
+    // Full: the screen under the bar, more than other panels get.
+    maxHeight: Infinity
+    borderColor: root.dotColor(root.current)
+    onCloseRequested: Panels.notes = false
+    onShown: item => item.load()
 
-    PanelWindow {
-      id: win
-      required property var modelData
-
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: "transparent"
-
-      WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "notes-panel"
+    Item {
+      id: content
+      readonly property var win: QsWindow.window
+      // Full: over the screen under the bar (8 px from its edges).
+      implicitWidth: root.full ? (win?.width ?? 0) - 16 - 24 : root.panelWidth - 24
+      implicitHeight: root.full ? (win?.height ?? 0) - Theme.barHeight - 14 - 24 : root.panelHeight - 24
 
       function load() {
         editor.text = root.textOf(root.current);
         editor.cursorPosition = editor.length;
         editor.forceActiveFocus();
       }
-      onVisibleChanged: if (visible) load()
 
       Connections {
         target: root
-        function onCurrentChanged() { if (win.visible) win.load(); }
+        function onCurrentChanged() { if (content.win?.visible) content.load(); }
         // A change on disk to the note on screen (not while typing in it).
         function onContentsChanged() {
-          if (win.visible && !root.dirty[root.current] && editor.text !== root.textOf(root.current)) {
+          if (content.win?.visible && !root.dirty[root.current] && editor.text !== root.textOf(root.current)) {
             const pos = editor.cursorPosition;
             editor.text = root.textOf(root.current);
             editor.cursorPosition = Math.min(pos, editor.length);
@@ -162,181 +160,163 @@ Scope {
         }
       }
 
-      MouseArea {
+      ColumnLayout {
         anchors.fill: parent
-        onClicked: Panels.notes = false
-      }
+        spacing: 8
 
-      Rectangle {
-        id: card
-        y: Theme.barHeight + 6
-        x: root.full ? 8 : Math.max(8, Math.min((Panels.notesX > 0 ? Panels.notesX : win.width) - width / 2, win.width - width - 8))
-        width: root.full ? win.width - 16 : root.panelWidth
-        height: root.full ? win.height - Theme.barHeight - 14 : root.panelHeight
-        color: Theme.bg
-        border.color: root.dotColor(root.current)
-        border.width: 2
+        // One dot per note: bright when it has text, a ring around the open one.
+        RowLayout {
+          Layout.alignment: Qt.AlignHCenter
+          spacing: 6
 
-        MouseArea { anchors.fill: parent } // keep clicks inside from closing the panel
+          Repeater {
+            model: root.count
 
-        ColumnLayout {
-          anchors { fill: parent; margins: 12 }
-          spacing: 8
-
-          // One dot per note: bright when it has text, a ring around the open one.
-          RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 6
-
-            Repeater {
-              model: root.count
+            Rectangle {
+              id: dot
+              required property int index
+              readonly property bool filled: root.textOf(index).trim() !== ""
+              implicitWidth: 22
+              implicitHeight: 22
+              radius: 11
+              color: "transparent"
+              border.width: index === root.current ? 2 : 0
+              border.color: root.dotColor(index)
 
               Rectangle {
-                id: dot
-                required property int index
-                readonly property bool filled: root.textOf(index).trim() !== ""
-                implicitWidth: 22
-                implicitHeight: 22
-                radius: 11
-                color: "transparent"
-                border.width: index === root.current ? 2 : 0
-                border.color: root.dotColor(index)
-
-                Rectangle {
-                  anchors.centerIn: parent
-                  width: 12
-                  height: 12
-                  radius: 6
-                  color: root.dotColor(dot.index)
-                  opacity: dot.filled || dot.index === root.current ? 1 : 0.3
-                }
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.show(dot.index)
-                }
+                anchors.centerIn: parent
+                width: 12
+                height: 12
+                radius: 6
+                color: root.dotColor(dot.index)
+                opacity: dot.filled || dot.index === root.current ? 1 : 0.3
+              }
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.show(dot.index)
               }
             }
           }
+        }
 
-          ScrollView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            // Full screen: a column of readable width in the middle.
-            Layout.maximumWidth: root.full ? 960 : -1
-            Layout.alignment: Qt.AlignHCenter
-            clip: true
+        ScrollView {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          // Full screen: a column of readable width in the middle.
+          Layout.maximumWidth: root.full ? 960 : -1
+          Layout.alignment: Qt.AlignHCenter
+          clip: true
 
-            TextArea {
-              id: editor
-              textFormat: TextEdit.PlainText
-              wrapMode: TextEdit.Wrap
-              color: Theme.fg
-              selectionColor: Theme.selection
-              selectedTextColor: Theme.fgBright
-              placeholderText: "Note " + (root.current + 1)
-              placeholderTextColor: Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: root.full ? 15 : 13
-              background: null
-              padding: 2
+          TextArea {
+            id: editor
+            textFormat: TextEdit.PlainText
+            wrapMode: TextEdit.Wrap
+            color: Theme.fg
+            selectionColor: Theme.selection
+            selectedTextColor: Theme.fgBright
+            placeholderText: "Note " + (root.current + 1)
+            placeholderTextColor: Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: root.full ? 15 : 13
+            background: null
+            padding: 2
 
-              onTextChanged: {
-                if (!activeFocus || text === root.textOf(root.current)) return;
-                const d = Object.assign({}, root.dirty);
-                d[root.current] = true;
-                root.dirty = d;
-                root.setContent(root.current, text);
-                saveTimer.restart();
-              }
+            onTextChanged: {
+              if (!activeFocus || text === root.textOf(root.current)) return;
+              const d = Object.assign({}, root.dirty);
+              d[root.current] = true;
+              root.dirty = d;
+              root.setContent(root.current, text);
+              saveTimer.restart();
+            }
 
-              Keys.onPressed: event => {
-                if (event.key === Qt.Key_Escape) {
-                  Panels.notes = false;
-                  event.accepted = true;
-                } else if (event.key === Qt.Key_F11) {
-                  root.toggleFull();
-                  event.accepted = true;
-                } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
-                  root.show(event.key - Qt.Key_1);
-                  event.accepted = true;
-                }
+            Keys.onPressed: event => {
+              if (event.key === Qt.Key_Escape) {
+                Panels.notes = false;
+                event.accepted = true;
+              } else if (event.key === Qt.Key_F11) {
+                root.toggleFull();
+                event.accepted = true;
+              } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
+                root.show(event.key - Qt.Key_1);
+                event.accepted = true;
               }
             }
           }
+        }
 
-          // Words, characters, copy all.
-          RowLayout {
+        // Words, characters, copy all.
+        RowLayout {
+          Layout.fillWidth: true
+
+          Text {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
-
-            Text {
-              textFormat: Text.PlainText
-              Layout.fillWidth: true
-              readonly property string t: root.textOf(root.current)
-              text: `${t.trim() === "" ? 0 : t.trim().split(/\s+/).length} words · ${t.length} chars`
-              color: Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 11
-            }
-            Text {
-              textFormat: Text.PlainText
-              Layout.rightMargin: 10
-              text: root.full ? "󰊔 Small" : "󰊓 Full"
-              color: fullArea.containsMouse ? Theme.accent : Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 11
-              MouseArea {
-                id: fullArea
-                anchors.fill: parent
-                anchors.margins: -4
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  root.toggleFull();
-                  editor.forceActiveFocus();
-                }
+            readonly property string t: root.textOf(root.current)
+            text: `${t.trim() === "" ? 0 : t.trim().split(/\s+/).length} words · ${t.length} chars`
+            color: Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: 11
+          }
+          Text {
+            textFormat: Text.PlainText
+            Layout.rightMargin: 10
+            text: root.full ? "󰊔 Small" : "󰊓 Full"
+            color: fullArea.containsMouse ? Theme.accent : Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: 11
+            MouseArea {
+              id: fullArea
+              anchors.fill: parent
+              anchors.margins: -4
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                root.toggleFull();
+                editor.forceActiveFocus();
               }
             }
-            Text {
-              textFormat: Text.PlainText
-              Layout.rightMargin: 10
-              text: "󰏫 Edit"
-              color: editArea.containsMouse ? Theme.accent : Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 11
-              MouseArea {
-                id: editArea
-                anchors.fill: parent
-                anchors.margins: -4
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.edit()
+          }
+          Text {
+            textFormat: Text.PlainText
+            Layout.rightMargin: 10
+            text: "󰏫 Edit"
+            color: editArea.containsMouse ? Theme.accent : Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: 11
+            MouseArea {
+              id: editArea
+              anchors.fill: parent
+              anchors.margins: -4
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.edit()
+            }
+          }
+          Text {
+            textFormat: Text.PlainText
+            text: copied.running ? "Copied" : "󰆏 Copy"
+            color: copyArea.containsMouse ? Theme.accent : Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: 11
+            MouseArea {
+              id: copyArea
+              anchors.fill: parent
+              anchors.margins: -4
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                const pos = editor.cursorPosition;
+                editor.selectAll();
+                editor.copy();
+                editor.deselect();
+                editor.cursorPosition = pos;
+                editor.forceActiveFocus();
+                copied.restart();
               }
             }
-            Text {
-              textFormat: Text.PlainText
-              text: copied.running ? "Copied" : "󰆏 Copy"
-              color: copyArea.containsMouse ? Theme.accent : Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 11
-              MouseArea {
-                id: copyArea
-                anchors.fill: parent
-                anchors.margins: -4
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  const pos = editor.cursorPosition;
-                  editor.selectAll();
-                  editor.copy();
-                  editor.deselect();
-                  editor.cursorPosition = pos;
-                  editor.forceActiveFocus();
-                  copied.restart();
-                }
-              }
-              Timer { id: copied; interval: 1200 }
-            }
+            Timer { id: copied; interval: 1200 }
           }
         }
       }

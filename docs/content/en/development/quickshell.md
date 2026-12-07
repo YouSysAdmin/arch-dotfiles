@@ -66,6 +66,16 @@ replaces the file): restart the service then.
   `run()` while it runs isn't dropped: it runs again once the current one exits. Use it instead of
   a bare `Process` that is started from more than one place.
 
+- **Panel windows:** `ui/PopupPanel` is the window around every panel: one per screen, shown on
+  the focused monitor, a card under the bar (`placement` "right" or "top", `anchorX` for a bar
+  icon's x), in the middle ("center") or a fifth down ("upper"), with `dim` for a dimmed screen
+  (overlay layer). Esc and a click outside emit `closeRequested`. Other keys go to `keyPressed`
+  (set `event.accepted` for the handled ones). The content is a component, built once per screen,
+  so its ids aren't reachable from outside: `onShown: item => item.reset()` calls a function on
+  it, `focusKeys()` takes the keyboard back off a text field, and the content sizes itself to the
+  screen with `QsWindow.window`. TrayMenu (right-click outside closes it too) and PowerMenu (no
+  card) keep their own windows.
+
 - **Singletons for helpers:** `Util` (`state()`, `runtime()`, `bin()` paths, `iconUrl()`,
   `copy()` to the clipboard, `validUrl()` for outside URLs, `list()`), `Binds` (`hyprctl binds`
   with the modifiers decoded).

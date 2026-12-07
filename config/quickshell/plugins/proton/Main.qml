@@ -6,8 +6,6 @@
 
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
 import qs
@@ -126,414 +124,375 @@ Scope {
     Quickshell.execDetached(["notify-send", "-a", "Proton VPN", "-t", "2000", "--", `Copied ${what}`, String(value)]);
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open
+    namespace: "proton-panel"
+    cardWidth: 400
+    scrollable: true
+    onCloseRequested: root.open = false
+    onShown: item => {
+      root.query = "";
+      item.reset();
+    }
 
-    PanelWindow {
-      required property var modelData
+    ColumnLayout {
+      spacing: 2
 
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: "transparent"
-
-      WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "proton-panel"
-
-      onVisibleChanged: if (visible) {
-        root.query = "";
+      // On opening: an empty search, with the keyboard in it when there are countries.
+      function reset() {
         search.text = "";
         if (vpn.loggedIn && vpn.countries.length > 0) search.focusInput();
-        else keys.forceActiveFocus();
       }
 
-      Item {
-        id: keys
-        anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: root.open = false
+      PluginTabs { owner: root }
+
+      // ---- Header: on/off and status ----
+      SectionHeader {
+        icon: vpn.connected ? "󰕥" : "󰒙"
+        title: "Proton VPN"
+        checked: vpn.active || vpn.busy === "connect"
+        showToggle: vpn.available && vpn.loggedIn
+        action: vpn.started ? "Refresh" : "…"
+        onActionClicked: vpn.restart()
+        onToggled: vpn.toggleConnection()
       }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: root.open = false
+      PanelRow {
+        icon: vpn.connected ? "󰄬" : vpn.state === "error" ? "󰅙" : "󰅖"
+        text: vpn.connected && vpn.server ? vpn.server.name : vpn.statusText
+        detail: vpn.vpnIp
+        active: vpn.connected
+        dim: !vpn.connected
+        clickable: vpn.vpnIp !== ""
+        onClicked: root.copy(vpn.vpnIp, "VPN IP")
       }
 
-      Rectangle {
-        anchors { top: parent.top; right: parent.right; topMargin: Theme.barHeight + 6; rightMargin: 8 }
-        width: 400
-        height: Math.min(content.implicitHeight + 24, parent.height - Theme.barHeight - 40)
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+      // Where, how, how long.
+      PanelRow {
+        visible: vpn.connected && vpn.server !== null
+        icon: "󰍎"
+        text: {
+          const s = vpn.server;
+          if (!s) return "";
+          const place = [s.city, s.countryName].filter(x => x).join(", ");
+          return s.entryCountry && s.entryCountry !== s.country ? `${place} via ${s.entryCountry}` : place;
+        }
+        detail: vpn.server && vpn.server.load >= 0 ? `${vpn.server.load}% load` : ""
+        dim: true
+        clickable: false
+      }
+      PanelRow {
+        visible: vpn.connected
+        icon: "󰖟"
+        text: vpn.protocol
+        detail: root.elapsed()
+        dim: true
+        clickable: false
+      }
+      PanelRow {
+        visible: vpn.connected && vpn.forwardedPort > 0
+        icon: "󰈀"
+        text: "Forwarded port"
+        detail: String(vpn.forwardedPort)
+        onClicked: root.copy(vpn.forwardedPort, "port")
+      }
+      PanelRow {
+        visible: vpn.reconnectNeeded
+        icon: "󰑓"
+        text: "Reconnect to apply the new settings"
+        active: true
+        onClicked: vpn.reconnect()
+      }
 
-        MouseArea { anchors.fill: parent } // keep clicks inside from closing the panel
+      // Not usable yet: missing libraries, signed out.
+      PanelRow {
+        visible: vpn.started && !vpn.available
+        icon: "󰏗"
+        text: "Install proton-vpn-cli"
+        detail: "sudo pacman -S proton-vpn-cli"
+        clickable: false
+      }
+      PanelRow {
+        visible: vpn.available && !vpn.loggedIn
+        icon: "󰍂"
+        text: vpn.busy === "signin" ? "Signing in…" : "Sign in to Proton VPN"
+        detail: "opens a terminal"
+        active: true
+        onClicked: vpn.signIn()
+      }
 
-        Flickable {
-          anchors { fill: parent; margins: 12 }
-          contentHeight: content.implicitHeight
-          clip: true
-          boundsBehavior: Flickable.StopAtBounds
+      Text {
+        textFormat: Text.PlainText
+        visible: text !== ""
+        text: vpn.lastError || vpn.initError || (vpn.state === "error" ? vpn.stateError : "")
+        color: Theme.red
+        wrapMode: Text.WordWrap
+        font.family: Theme.font
+        font.pixelSize: 12
+        Layout.fillWidth: true
+        Layout.leftMargin: 38
+        Layout.rightMargin: 10
+      }
 
+      // ---- Quick connect ----
+      RowLayout {
+        visible: vpn.loggedIn
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        Layout.topMargin: 6
+        spacing: 6
+
+        Button {
+          text: "Fastest"
+          primary: !vpn.active
+          onClicked: vpn.connectFastest()
+        }
+        Button {
+          visible: vpn.paid
+          text: "P2P"
+          onClicked: vpn.connectTo({ type: "fastest", feature: "p2p" })
+        }
+        Button {
+          visible: vpn.paid
+          text: "Secure Core"
+          onClicked: vpn.connectTo({ type: "fastest", feature: "secure-core" })
+        }
+      }
+      PanelRow {
+        visible: vpn.loggedIn && vpn.paid && vpn.lastTarget !== null && !vpn.active
+        icon: "󰑏"
+        text: "Last: " + root.targetLabel(vpn.lastTarget)
+        onClicked: vpn.reconnect()
+      }
+
+      // ---- Protection: kill switch and NetShield up front, the rest under "More" ----
+      Divider {
+        visible: root.hasSettings
+        topMargin: 6
+      }
+      SectionHeader {
+        visible: root.hasSettings
+        icon: "󰒃"
+        title: "Protection"
+        showToggle: false
+        action: root.showSettings ? "Less" : "More"
+        onActionClicked: root.showSettings = !root.showSettings
+      }
+
+      ColumnLayout {
+        visible: root.hasSettings
+        Layout.fillWidth: true
+        spacing: 2
+
+        SettingLabel { text: "Kill switch: no internet outside the VPN"; Layout.topMargin: 0 }
+        Segmented {
+          Layout.leftMargin: 10
+          options: [{ label: "Off", value: 0 }, { label: "While connected", value: 1 }, { label: "Always", value: 2 }]
+          current: vpn.vpnSettings.killswitch
+          onChosen: value => vpn.setOption("killswitch", value)
+        }
+        Text {
+          textFormat: Text.PlainText
+          visible: vpn.vpnSettings.killswitch === 2
+          text: "Blocks the internet even while disconnected, until turned off."
+          color: Theme.yellow
+          wrapMode: Text.WordWrap
+          font.family: Theme.font
+          font.pixelSize: 11
+          Layout.fillWidth: true
+          Layout.leftMargin: 10
+          Layout.rightMargin: 10
+        }
+
+        SettingLabel { text: "NetShield: block at DNS"; visible: vpn.paid }
+        Segmented {
+          visible: vpn.paid
+          Layout.leftMargin: 10
+          options: [{ label: "Off", value: 0 }, { label: "Malware", value: 1 }, { label: "+ Ads, trackers", value: 2 }]
+          current: vpn.vpnSettings.netshield
+          onChosen: value => vpn.setOption("netshield", value)
+        }
+      }
+
+      ColumnLayout {
+        visible: root.hasSettings && root.showSettings
+        Layout.fillWidth: true
+        Layout.topMargin: 4
+        spacing: 2
+
+        PanelRow {
+          icon: "󰖟"
+          text: "Protocol"
+          detail: ((vpn.protocols.find(p => p.key === vpn.vpnSettings.protocol) || {}).label || vpn.vpnSettings.protocol || "") + (root.showProtocols ? "  󰅃" : "  󰅀")
+          onClicked: root.showProtocols = !root.showProtocols
+        }
+        Repeater {
+          model: root.showProtocols ? vpn.protocols : []
+          PanelRow {
+            required property var modelData
+            Layout.leftMargin: 18
+            icon: modelData.key === vpn.vpnSettings.protocol ? "󰄬" : ""
+            text: modelData.label
+            active: modelData.key === vpn.vpnSettings.protocol
+            onClicked: { vpn.setOption("protocol", modelData.key); root.showProtocols = false; }
+          }
+        }
+
+        SettingToggle { visible: vpn.paid; text: "Port forwarding"; hint: "for torrents, P2P servers"; key: "portForwarding" }
+        SettingToggle { visible: vpn.paid; text: "VPN Accelerator"; hint: "faster on long distances"; key: "vpnAccelerator" }
+        SettingToggle { visible: vpn.paid; text: "Moderate NAT"; hint: "for games, calls"; key: "moderateNat" }
+        SettingToggle { text: "IPv6"; hint: "through the VPN"; key: "ipv6" }
+      }
+
+      // ---- Countries ----
+      Divider {
+        visible: vpn.loggedIn && vpn.countries.length > 0
+        topMargin: 6
+      }
+      SectionHeader {
+        visible: vpn.loggedIn && vpn.countries.length > 0
+        icon: "󰇧"
+        title: `Countries (${vpn.countries.length})`
+        showToggle: false
+      }
+
+      InputField {
+        id: search
+        visible: vpn.loggedIn && vpn.countries.length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        Layout.bottomMargin: 4
+        icon: "󰍉"
+        placeholder: "Search countries and cities"
+        onTextChanged: {
+          root.query = text;
+          root.expanded = root.filteredCountries.length === 1 ? root.filteredCountries[0].code : "";
+        }
+        onEscaped: {
+          if (text !== "") text = "";
+          else root.open = false;
+        }
+        // Enter connects to the first match.
+        onAccepted: {
+          const c = root.filteredCountries[0];
+          if (!c || c.locked) return;
+          const q = root.query.trim().toLowerCase();
+          const city = c.cities.find(ci => q && ci.name.toLowerCase().includes(q) && !c.name.toLowerCase().includes(q));
+          vpn.connectTo(city ? { type: "city", country: c.code, city: city.name } : { type: "country", country: c.code });
+        }
+      }
+
+      PanelRow {
+        visible: vpn.loggedIn && vpn.countries.length > 0 && root.filteredCountries.length === 0
+        icon: "󰍉"
+        text: "No countries match"
+        dim: true
+        clickable: false
+      }
+
+      Repeater {
+        model: vpn.loggedIn ? root.filteredCountries : []
+
+        ColumnLayout {
+          id: country
+          required property var modelData
+          readonly property bool isOpen: root.expanded === modelData.code
+          readonly property bool here: vpn.active && vpn.server !== null && vpn.server.country === modelData.code
+          Layout.fillWidth: true
+          spacing: 2
+
+          PanelRow {
+            icon: country.isOpen ? "󰅀" : "󰅂"
+            text: country.modelData.name
+            detail: [root.featureIcons([country.modelData.p2p ? "p2p" : "", country.modelData.secureCore ? "secure-core" : ""]),
+                     root.loadText(country.modelData.load, country.modelData.locked)].filter(x => x).join("  ")
+            active: country.here
+            dim: country.modelData.locked
+            onClicked: root.toggleCountry(country.modelData.code)
+          }
+
+          // Open country: fastest, features, cities, then every server.
           ColumnLayout {
-            id: content
-            width: parent.width
+            visible: country.isOpen
+            Layout.fillWidth: true
+            Layout.leftMargin: 18
             spacing: 2
 
-            PluginTabs { owner: root }
-
-            // ---- Header: on/off and status ----
-            SectionHeader {
-              icon: vpn.connected ? "󰕥" : "󰒙"
-              title: "Proton VPN"
-              checked: vpn.active || vpn.busy === "connect"
-              showToggle: vpn.available && vpn.loggedIn
-              action: vpn.started ? "Refresh" : "…"
-              onActionClicked: vpn.restart()
-              onToggled: vpn.toggleConnection()
-            }
-
             PanelRow {
-              icon: vpn.connected ? "󰄬" : vpn.state === "error" ? "󰅙" : "󰅖"
-              text: vpn.connected && vpn.server ? vpn.server.name : vpn.statusText
-              detail: vpn.vpnIp
-              active: vpn.connected
-              dim: !vpn.connected
-              clickable: vpn.vpnIp !== ""
-              onClicked: root.copy(vpn.vpnIp, "VPN IP")
-            }
-
-            // Where, how, how long.
-            PanelRow {
-              visible: vpn.connected && vpn.server !== null
-              icon: "󰍎"
-              text: {
-                const s = vpn.server;
-                if (!s) return "";
-                const place = [s.city, s.countryName].filter(x => x).join(", ");
-                return s.entryCountry && s.entryCountry !== s.country ? `${place} via ${s.entryCountry}` : place;
-              }
-              detail: vpn.server && vpn.server.load >= 0 ? `${vpn.server.load}% load` : ""
-              dim: true
-              clickable: false
+              icon: "󱐋"
+              text: "Fastest in " + country.modelData.name
+              dim: country.modelData.locked
+              clickable: !country.modelData.locked
+              onClicked: vpn.connectTo({ type: "country", country: country.modelData.code })
             }
             PanelRow {
-              visible: vpn.connected
-              icon: "󰖟"
-              text: vpn.protocol
-              detail: root.elapsed()
-              dim: true
-              clickable: false
+              visible: country.modelData.p2p && vpn.paid
+              icon: "󰁥"
+              text: "Fastest P2P"
+              onClicked: vpn.connectTo({ type: "country", country: country.modelData.code, feature: "p2p" })
             }
             PanelRow {
-              visible: vpn.connected && vpn.forwardedPort > 0
-              icon: "󰈀"
-              text: "Forwarded port"
-              detail: String(vpn.forwardedPort)
-              onClicked: root.copy(vpn.forwardedPort, "port")
+              visible: country.modelData.secureCore && vpn.paid
+              icon: "󰒘"
+              text: "Secure Core"
+              onClicked: vpn.connectTo({ type: "country", country: country.modelData.code, feature: "secure-core" })
             }
-            PanelRow {
-              visible: vpn.reconnectNeeded
-              icon: "󰑓"
-              text: "Reconnect to apply the new settings"
-              active: true
-              onClicked: vpn.reconnect()
-            }
-
-            // Not usable yet: missing libraries, signed out.
-            PanelRow {
-              visible: vpn.started && !vpn.available
-              icon: "󰏗"
-              text: "Install proton-vpn-cli"
-              detail: "sudo pacman -S proton-vpn-cli"
-              clickable: false
-            }
-            PanelRow {
-              visible: vpn.available && !vpn.loggedIn
-              icon: "󰍂"
-              text: vpn.busy === "signin" ? "Signing in…" : "Sign in to Proton VPN"
-              detail: "opens a terminal"
-              active: true
-              onClicked: vpn.signIn()
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              visible: text !== ""
-              text: vpn.lastError || vpn.initError || (vpn.state === "error" ? vpn.stateError : "")
-              color: Theme.red
-              wrapMode: Text.WordWrap
-              font.family: Theme.font
-              font.pixelSize: 12
-              Layout.fillWidth: true
-              Layout.leftMargin: 38
-              Layout.rightMargin: 10
-            }
-
-            // ---- Quick connect ----
-            RowLayout {
-              visible: vpn.loggedIn
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              Layout.topMargin: 6
-              spacing: 6
-
-              Button {
-                text: "Fastest"
-                primary: !vpn.active
-                onClicked: vpn.connectFastest()
-              }
-              Button {
-                visible: vpn.paid
-                text: "P2P"
-                onClicked: vpn.connectTo({ type: "fastest", feature: "p2p" })
-              }
-              Button {
-                visible: vpn.paid
-                text: "Secure Core"
-                onClicked: vpn.connectTo({ type: "fastest", feature: "secure-core" })
-              }
-            }
-            PanelRow {
-              visible: vpn.loggedIn && vpn.paid && vpn.lastTarget !== null && !vpn.active
-              icon: "󰑏"
-              text: "Last: " + root.targetLabel(vpn.lastTarget)
-              onClicked: vpn.reconnect()
-            }
-
-            // ---- Protection: kill switch and NetShield up front, the rest under "More" ----
-            Divider {
-              visible: root.hasSettings
-              topMargin: 6
-            }
-            SectionHeader {
-              visible: root.hasSettings
-              icon: "󰒃"
-              title: "Protection"
-              showToggle: false
-              action: root.showSettings ? "Less" : "More"
-              onActionClicked: root.showSettings = !root.showSettings
-            }
-
-            ColumnLayout {
-              visible: root.hasSettings
-              Layout.fillWidth: true
-              spacing: 2
-
-              SettingLabel { text: "Kill switch: no internet outside the VPN"; Layout.topMargin: 0 }
-              Segmented {
-                Layout.leftMargin: 10
-                options: [{ label: "Off", value: 0 }, { label: "While connected", value: 1 }, { label: "Always", value: 2 }]
-                current: vpn.vpnSettings.killswitch
-                onChosen: value => vpn.setOption("killswitch", value)
-              }
-              Text {
-                textFormat: Text.PlainText
-                visible: vpn.vpnSettings.killswitch === 2
-                text: "Blocks the internet even while disconnected, until turned off."
-                color: Theme.yellow
-                wrapMode: Text.WordWrap
-                font.family: Theme.font
-                font.pixelSize: 11
-                Layout.fillWidth: true
-                Layout.leftMargin: 10
-                Layout.rightMargin: 10
-              }
-
-              SettingLabel { text: "NetShield: block at DNS"; visible: vpn.paid }
-              Segmented {
-                visible: vpn.paid
-                Layout.leftMargin: 10
-                options: [{ label: "Off", value: 0 }, { label: "Malware", value: 1 }, { label: "+ Ads, trackers", value: 2 }]
-                current: vpn.vpnSettings.netshield
-                onChosen: value => vpn.setOption("netshield", value)
-              }
-            }
-
-            ColumnLayout {
-              visible: root.hasSettings && root.showSettings
-              Layout.fillWidth: true
-              Layout.topMargin: 4
-              spacing: 2
-
-              PanelRow {
-                icon: "󰖟"
-                text: "Protocol"
-                detail: ((vpn.protocols.find(p => p.key === vpn.vpnSettings.protocol) || {}).label || vpn.vpnSettings.protocol || "") + (root.showProtocols ? "  󰅃" : "  󰅀")
-                onClicked: root.showProtocols = !root.showProtocols
-              }
-              Repeater {
-                model: root.showProtocols ? vpn.protocols : []
-                PanelRow {
-                  required property var modelData
-                  Layout.leftMargin: 18
-                  icon: modelData.key === vpn.vpnSettings.protocol ? "󰄬" : ""
-                  text: modelData.label
-                  active: modelData.key === vpn.vpnSettings.protocol
-                  onClicked: { vpn.setOption("protocol", modelData.key); root.showProtocols = false; }
-                }
-              }
-
-              SettingToggle { visible: vpn.paid; text: "Port forwarding"; hint: "for torrents, P2P servers"; key: "portForwarding" }
-              SettingToggle { visible: vpn.paid; text: "VPN Accelerator"; hint: "faster on long distances"; key: "vpnAccelerator" }
-              SettingToggle { visible: vpn.paid; text: "Moderate NAT"; hint: "for games, calls"; key: "moderateNat" }
-              SettingToggle { text: "IPv6"; hint: "through the VPN"; key: "ipv6" }
-            }
-
-            // ---- Countries ----
-            Divider {
-              visible: vpn.loggedIn && vpn.countries.length > 0
-              topMargin: 6
-            }
-            SectionHeader {
-              visible: vpn.loggedIn && vpn.countries.length > 0
-              icon: "󰇧"
-              title: `Countries (${vpn.countries.length})`
-              showToggle: false
-            }
-
-            InputField {
-              id: search
-              visible: vpn.loggedIn && vpn.countries.length > 0
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              Layout.bottomMargin: 4
-              icon: "󰍉"
-              placeholder: "Search countries and cities"
-              onTextChanged: {
-                root.query = text;
-                root.expanded = root.filteredCountries.length === 1 ? root.filteredCountries[0].code : "";
-              }
-              onEscaped: {
-                if (text !== "") text = "";
-                else root.open = false;
-              }
-              // Enter connects to the first match.
-              onAccepted: {
-                const c = root.filteredCountries[0];
-                if (!c || c.locked) return;
-                const q = root.query.trim().toLowerCase();
-                const city = c.cities.find(ci => q && ci.name.toLowerCase().includes(q) && !c.name.toLowerCase().includes(q));
-                vpn.connectTo(city ? { type: "city", country: c.code, city: city.name } : { type: "country", country: c.code });
-              }
-            }
-
-            PanelRow {
-              visible: vpn.loggedIn && vpn.countries.length > 0 && root.filteredCountries.length === 0
-              icon: "󰍉"
-              text: "No countries match"
-              dim: true
-              clickable: false
-            }
-
             Repeater {
-              model: vpn.loggedIn ? root.filteredCountries : []
-
-              ColumnLayout {
-                id: country
+              model: country.isOpen && country.modelData.cities.length > 1 ? country.modelData.cities : []
+              PanelRow {
                 required property var modelData
-                readonly property bool isOpen: root.expanded === modelData.code
-                readonly property bool here: vpn.active && vpn.server !== null && vpn.server.country === modelData.code
-                Layout.fillWidth: true
-                spacing: 2
-
-                PanelRow {
-                  icon: country.isOpen ? "󰅀" : "󰅂"
-                  text: country.modelData.name
-                  detail: [root.featureIcons([country.modelData.p2p ? "p2p" : "", country.modelData.secureCore ? "secure-core" : ""]),
-                           root.loadText(country.modelData.load, country.modelData.locked)].filter(x => x).join("  ")
-                  active: country.here
-                  dim: country.modelData.locked
-                  onClicked: root.toggleCountry(country.modelData.code)
-                }
-
-                // Open country: fastest, features, cities, then every server.
-                ColumnLayout {
-                  visible: country.isOpen
-                  Layout.fillWidth: true
-                  Layout.leftMargin: 18
-                  spacing: 2
-
-                  PanelRow {
-                    icon: "󱐋"
-                    text: "Fastest in " + country.modelData.name
-                    dim: country.modelData.locked
-                    clickable: !country.modelData.locked
-                    onClicked: vpn.connectTo({ type: "country", country: country.modelData.code })
-                  }
-                  PanelRow {
-                    visible: country.modelData.p2p && vpn.paid
-                    icon: "󰁥"
-                    text: "Fastest P2P"
-                    onClicked: vpn.connectTo({ type: "country", country: country.modelData.code, feature: "p2p" })
-                  }
-                  PanelRow {
-                    visible: country.modelData.secureCore && vpn.paid
-                    icon: "󰒘"
-                    text: "Secure Core"
-                    onClicked: vpn.connectTo({ type: "country", country: country.modelData.code, feature: "secure-core" })
-                  }
-                  Repeater {
-                    model: country.isOpen && country.modelData.cities.length > 1 ? country.modelData.cities : []
-                    PanelRow {
-                      required property var modelData
-                      icon: "󰄚"
-                      text: modelData.name
-                      detail: root.loadText(modelData.load, modelData.locked)
-                      active: vpn.active && vpn.server !== null && vpn.server.city === modelData.name
-                      dim: modelData.locked
-                      clickable: !modelData.locked
-                      onClicked: vpn.connectTo({ type: "city", country: country.modelData.code, city: modelData.name })
-                    }
-                  }
-                  PanelRow {
-                    visible: vpn.paid
-                    icon: root.showServers ? "󰅀" : "󰅂"
-                    text: `Servers (${country.modelData.servers})`
-                    dim: true
-                    onClicked: {
-                      root.showServers = !root.showServers;
-                      if (root.showServers) vpn.loadServers(country.modelData.code);
-                    }
-                  }
-                  Repeater {
-                    model: country.isOpen && root.showServers && vpn.serversCountry === country.modelData.code ? vpn.servers : []
-                    PanelRow {
-                      required property var modelData
-                      icon: modelData.features.includes("secure-core") ? "󰒘" : "󰒋"
-                      text: modelData.features.includes("secure-core")
-                        ? `${modelData.name} (via ${modelData.entryCountry})` : `${modelData.name}  ${modelData.city}`
-                      detail: [root.featureIcons(modelData.features.filter(f => f !== "secure-core")),
-                               modelData.enabled ? root.loadText(modelData.load, modelData.locked) : "󰣽"].filter(x => x).join("  ")
-                      active: vpn.active && vpn.server !== null && vpn.server.name === modelData.name
-                      dim: !modelData.enabled || modelData.locked
-                      clickable: modelData.enabled && !modelData.locked
-                      onClicked: vpn.connectTo({ type: "server", name: modelData.name })
-                    }
-                  }
-                }
+                icon: "󰄚"
+                text: modelData.name
+                detail: root.loadText(modelData.load, modelData.locked)
+                active: vpn.active && vpn.server !== null && vpn.server.city === modelData.name
+                dim: modelData.locked
+                clickable: !modelData.locked
+                onClicked: vpn.connectTo({ type: "city", country: country.modelData.code, city: modelData.name })
               }
             }
-
-            // ---- Account ----
-            Divider {
-              visible: vpn.loggedIn
-              topMargin: 6
-            }
             PanelRow {
-              visible: vpn.loggedIn
-              icon: "󰀄"
-              text: vpn.account + (vpn.paid ? "" : "  ·  Free plan")
-              detail: vpn.busy === "signout" ? "…" : "Sign out"
+              visible: vpn.paid
+              icon: root.showServers ? "󰅀" : "󰅂"
+              text: `Servers (${country.modelData.servers})`
               dim: true
-              onClicked: vpn.signOut()
+              onClicked: {
+                root.showServers = !root.showServers;
+                if (root.showServers) vpn.loadServers(country.modelData.code);
+              }
+            }
+            Repeater {
+              model: country.isOpen && root.showServers && vpn.serversCountry === country.modelData.code ? vpn.servers : []
+              PanelRow {
+                required property var modelData
+                icon: modelData.features.includes("secure-core") ? "󰒘" : "󰒋"
+                text: modelData.features.includes("secure-core")
+                  ? `${modelData.name} (via ${modelData.entryCountry})` : `${modelData.name}  ${modelData.city}`
+                detail: [root.featureIcons(modelData.features.filter(f => f !== "secure-core")),
+                         modelData.enabled ? root.loadText(modelData.load, modelData.locked) : "󰣽"].filter(x => x).join("  ")
+                active: vpn.active && vpn.server !== null && vpn.server.name === modelData.name
+                dim: !modelData.enabled || modelData.locked
+                clickable: modelData.enabled && !modelData.locked
+                onClicked: vpn.connectTo({ type: "server", name: modelData.name })
+              }
             }
           }
         }
+      }
+
+      // ---- Account ----
+      Divider {
+        visible: vpn.loggedIn
+        topMargin: 6
+      }
+      PanelRow {
+        visible: vpn.loggedIn
+        icon: "󰀄"
+        text: vpn.account + (vpn.paid ? "" : "  ·  Free plan")
+        detail: vpn.busy === "signout" ? "…" : "Sign out"
+        dim: true
+        onClicked: vpn.signOut()
       }
     }
   }

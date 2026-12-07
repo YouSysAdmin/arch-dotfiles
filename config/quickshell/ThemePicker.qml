@@ -10,10 +10,9 @@
 
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
+import "ui"
 
 Scope {
   id: root
@@ -111,189 +110,173 @@ Scope {
     if (root.requested !== root.original) root.set(root.original, root.originalSelected);
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open
+    namespace: "theme-picker"
+    dim: 0.7
+    placement: "center"
+    padding: 0
+    onCloseRequested: root.revert()
+    onShown: item => {
+      item.reset();
+      root.ready = true;
+    }
 
-    PanelWindow {
-      required property var modelData
+    Item {
+      implicitWidth: (QsWindow.window?.width ?? 0) * 0.9
+      implicitHeight: 260
 
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: Qt.alpha(Theme.bgDarker, 0.7)
-
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "theme-picker"
-
-      onVisibleChanged: if (visible) {
+      // On opening: the keyboard in the strip, on the theme in use (the first).
+      function reset() {
         list.currentIndex = 0;
         list.positionViewAtIndex(0, ListView.Center);
         list.forceActiveFocus();
-        root.ready = true;
       }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: root.revert()
-      }
+      ListView {
+        id: list
 
-      Rectangle {
-        anchors.centerIn: parent
-        width: parent.width * 0.9
-        height: 260
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+        readonly property int itemWidth: 280
 
-        MouseArea { anchors.fill: parent } // keep clicks on the panel from closing it
+        anchors { fill: parent; margins: 20; bottomMargin: 44 }
+        orientation: ListView.Horizontal
+        spacing: 16
+        clip: true
+        model: root.ids
+        focus: true
+        keyNavigationEnabled: true
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        preferredHighlightBegin: (width - itemWidth) / 2
+        preferredHighlightEnd: (width + itemWidth) / 2
+        highlightMoveDuration: 150
 
-        ListView {
-          id: list
+        onCurrentIndexChanged: root.previewAt(currentIndex)
 
-          readonly property int itemWidth: 280
+        Keys.onReturnPressed: root.keep(root.ids[currentIndex])
+        Keys.onEnterPressed: root.keep(root.ids[currentIndex])
+        Keys.onEscapePressed: root.revert()
+        Keys.onPressed: event => {
+          if (event.key === Qt.Key_H) decrementCurrentIndex();
+          else if (event.key === Qt.Key_L) incrementCurrentIndex();
+        }
 
-          anchors { fill: parent; margins: 20; bottomMargin: 44 }
-          orientation: ListView.Horizontal
-          spacing: 16
-          clip: true
-          model: root.ids
-          focus: true
-          keyNavigationEnabled: true
-          highlightRangeMode: ListView.StrictlyEnforceRange
-          preferredHighlightBegin: (width - itemWidth) / 2
-          preferredHighlightEnd: (width + itemWidth) / 2
-          highlightMoveDuration: 150
-
-          onCurrentIndexChanged: root.previewAt(currentIndex)
-
-          Keys.onReturnPressed: root.keep(root.ids[currentIndex])
-          Keys.onEnterPressed: root.keep(root.ids[currentIndex])
-          Keys.onEscapePressed: root.revert()
-          Keys.onPressed: event => {
-            if (event.key === Qt.Key_H) decrementCurrentIndex();
-            else if (event.key === Qt.Key_L) incrementCurrentIndex();
+        property real wheelAccum: 0
+        WheelHandler {
+          onWheel: event => {
+            const d = event.angleDelta.x !== 0 ? -event.angleDelta.x : event.angleDelta.y;
+            list.wheelAccum += d;
+            while (list.wheelAccum >= 120) { list.decrementCurrentIndex(); list.wheelAccum -= 120; }
+            while (list.wheelAccum <= -120) { list.incrementCurrentIndex(); list.wheelAccum += 120; }
           }
+        }
 
-          property real wheelAccum: 0
-          WheelHandler {
-            onWheel: event => {
-              const d = event.angleDelta.x !== 0 ? -event.angleDelta.x : event.angleDelta.y;
-              list.wheelAccum += d;
-              while (list.wheelAccum >= 120) { list.decrementCurrentIndex(); list.wheelAccum -= 120; }
-              while (list.wheelAccum <= -120) { list.incrementCurrentIndex(); list.wheelAccum += 120; }
-            }
-          }
+        delegate: Item {
+          id: cell
+          required property string modelData
+          required property int index
+          readonly property var theme: root.themes[modelData]
+          readonly property var c: theme.colors
+          readonly property bool selected: ListView.isCurrentItem
 
-          delegate: Item {
-            id: cell
-            required property string modelData
-            required property int index
-            readonly property var theme: root.themes[modelData]
-            readonly property var c: theme.colors
-            readonly property bool selected: ListView.isCurrentItem
+          width: list.itemWidth
+          height: list.height
+          scale: selected ? 1.0 : 0.9
+          opacity: selected ? 1.0 : 0.65
+          Behavior on scale { NumberAnimation { duration: 150 } }
+          Behavior on opacity { NumberAnimation { duration: 150 } }
 
-            width: list.itemWidth
-            height: list.height
-            scale: selected ? 1.0 : 0.9
-            opacity: selected ? 1.0 : 0.65
-            Behavior on scale { NumberAnimation { duration: 150 } }
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+          // The card itself is a little preview of the theme.
+          Rectangle {
+            anchors.fill: parent
+            color: cell.c.bg
+            border.width: cell.selected ? 3 : 1
+            border.color: cell.selected ? cell.c.accent : cell.c.muted
 
-            // The card itself is a little preview of the theme.
-            Rectangle {
-              anchors.fill: parent
-              color: cell.c.bg
-              border.width: cell.selected ? 3 : 1
-              border.color: cell.selected ? cell.c.accent : cell.c.muted
+            ColumnLayout {
+              anchors { fill: parent; margins: 16 }
+              spacing: 8
 
-              ColumnLayout {
-                anchors { fill: parent; margins: 16 }
-                spacing: 8
-
-                RowLayout {
-                  Layout.fillWidth: true
-                  Text {
-                    textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    text: cell.theme.name
-                    color: cell.c.fg_bright
-                    font.family: Theme.font
-                    font.pixelSize: 16
-                    font.bold: true
-                    elide: Text.ElideRight
-                  }
-                  Text {
-                    textFormat: Text.PlainText
-                    visible: cell.modelData === root.current
-                    text: "󰄬"
-                    color: cell.c.accent
-                    font.family: Theme.font
-                    font.pixelSize: 16
-                  }
-                }
-
+              RowLayout {
+                Layout.fillWidth: true
                 Text {
                   textFormat: Text.PlainText
-                  text: cell.theme.mode === "light" ? "Light" : "Dark"
-                  color: cell.c.fg_dark
+                  Layout.fillWidth: true
+                  text: cell.theme.name
+                  color: cell.c.fg_bright
+                  font.family: Theme.font
+                  font.pixelSize: 16
+                  font.bold: true
+                  elide: Text.ElideRight
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  visible: cell.modelData === root.current
+                  text: "󰄬"
+                  color: cell.c.accent
+                  font.family: Theme.font
+                  font.pixelSize: 16
+                }
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                text: cell.theme.mode === "light" ? "Light" : "Dark"
+                color: cell.c.fg_dark
+                font.family: Theme.font
+                font.pixelSize: 12
+              }
+
+              // Mock selection and text lines.
+              Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 26
+                color: cell.c.selection
+                Text {
+                  textFormat: Text.PlainText
+                  anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                  text: "Selected line"
+                  color: cell.c.fg
                   font.family: Theme.font
                   font.pixelSize: 12
                 }
-
-                // Mock selection and text lines.
-                Rectangle {
-                  Layout.fillWidth: true
-                  implicitHeight: 26
-                  color: cell.c.selection
-                  Text {
-                    textFormat: Text.PlainText
-                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                    text: "Selected line"
-                    color: cell.c.fg
-                    font.family: Theme.font
-                    font.pixelSize: 12
-                  }
-                }
-
-                Item { Layout.fillHeight: true }
-
-                RowLayout {
-                  Layout.fillWidth: true
-                  spacing: 4
-                  Repeater {
-                    model: ["accent", "red", "orange", "yellow", "green", "cyan", "blue", "magenta"]
-                    Rectangle {
-                      required property string modelData
-                      Layout.fillWidth: true
-                      implicitHeight: 18
-                      color: cell.c[modelData]
-                    }
-                  }
-                }
               }
-            }
 
-            MouseArea {
-              anchors.fill: parent
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                if (cell.selected) root.keep(cell.modelData);
-                else list.currentIndex = cell.index;
+              Item { Layout.fillHeight: true }
+
+              RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Repeater {
+                  model: ["accent", "red", "orange", "yellow", "green", "cyan", "blue", "magenta"]
+                  Rectangle {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 18
+                    color: cell.c[modelData]
+                  }
+                }
               }
             }
           }
-        }
 
-        Text {
-          textFormat: Text.PlainText
-          anchors { bottom: parent.bottom; bottomMargin: 14; horizontalCenter: parent.horizontalCenter }
-          text: "←/→ preview    Enter keep    Esc back to the previous theme"
-          color: Theme.fgDark
-          font.family: Theme.font
-          font.pixelSize: 12
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              if (cell.selected) root.keep(cell.modelData);
+              else list.currentIndex = cell.index;
+            }
+          }
         }
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        anchors { bottom: parent.bottom; bottomMargin: 14; horizontalCenter: parent.horizontalCenter }
+        text: "←/→ preview    Enter keep    Esc back to the previous theme"
+        color: Theme.fgDark
+        font.family: Theme.font
+        font.pixelSize: 12
       }
     }
   }

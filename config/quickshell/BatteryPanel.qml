@@ -8,8 +8,6 @@
 //                  The switch happens at the next reboot (gpu-mode.service), so it asks first.
 
 import Quickshell
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import Quickshell.Services.UPower
 import QtQuick
 import QtQuick.Layouts
@@ -154,235 +152,197 @@ Scope {
     }
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open
+    namespace: "battery-panel"
+    cardWidth: 360
+    onCloseRequested: Panels.battery = false
 
-    PanelWindow {
-      required property var modelData
+    ColumnLayout {
+      spacing: 6
 
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: "transparent"
+      // ---- Status ----
+      RowLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        spacing: 14
 
-      WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "battery-panel"
-
-      onVisibleChanged: if (visible) keys.forceActiveFocus()
-
-      Item {
-        id: keys
-        anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: Panels.battery = false
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: Panels.battery = false
-      }
-
-      Rectangle {
-        anchors { top: parent.top; right: parent.right; topMargin: Theme.barHeight + 6; rightMargin: 8 }
-        width: 360
-        height: content.implicitHeight + 24
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
-
-        MouseArea { anchors.fill: parent } // keep clicks inside from closing the panel
+        Text {
+          textFormat: Text.PlainText
+          text: root.icon
+          color: root.percent <= 10 && UPower.onBattery ? Theme.red
+               : root.percent <= 20 && UPower.onBattery ? Theme.yellow : Theme.accent
+          font.family: Theme.font
+          font.pixelSize: 34
+        }
 
         ColumnLayout {
-          id: content
-          anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
-          spacing: 6
-
-          // ---- Status ----
-          RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            spacing: 14
-
-            Text {
-              textFormat: Text.PlainText
-              text: root.icon
-              color: root.percent <= 10 && UPower.onBattery ? Theme.red
-                   : root.percent <= 20 && UPower.onBattery ? Theme.yellow : Theme.accent
-              font.family: Theme.font
-              font.pixelSize: 34
-            }
-
-            ColumnLayout {
-              spacing: 2
-              Text {
-                textFormat: Text.PlainText
-                text: root.percent + "%"
-                color: Theme.fgBright
-                font.family: Theme.font
-                font.pixelSize: 22
-                font.bold: true
-              }
-              Text {
-                textFormat: Text.PlainText
-                text: root.status
-                color: Theme.fg
-                font.family: Theme.font
-                font.pixelSize: 12
-              }
-            }
-          }
-
-          Detail {
-            label: "Power draw"
-            value: (root.dev?.changeRate ?? 0) > 0.05 ? `${root.dev.changeRate.toFixed(1)} W` : ""
-          }
-          Detail {
-            label: "Capacity"
-            value: (root.dev?.energyCapacity ?? 0) > 0 ? `${root.dev.energy.toFixed(1)} / ${root.dev.energyCapacity.toFixed(1)} Wh` : ""
-          }
-          Detail {
-            label: "Health"
-            value: root.health > 0 ? `${root.health}%` : ""
-          }
-
-          // ---- Power profile ----
-          Divider {}
-
-          SectionHeader {
-            icon: "󰓅"
-            title: "Power profile"
-            showToggle: false
-            action: "Automatic…"
-            onActionClicked: {
-              Panels.battery = false;
-              Panels.settingsPage = "power";
-              Panels.settings = true;
-            }
-          }
-          Segmented {
-            options: [
-              { label: "Power saver", value: PowerProfile.PowerSaver },
-              { label: "Balanced", value: PowerProfile.Balanced },
-              { label: "Performance", value: PowerProfile.Performance },
-            ]
-            current: PowerProfiles.profile
-            onChosen: value => PowerProfiles.profile = value
-          }
-          // What PowerWatch.qml switches on its own (settings.lua `power`).
+          spacing: 2
           Text {
-            readonly property var cfg: Settings.get("power", {})
-            readonly property var names: ({ "power-saver": "Power saver", balanced: "Balanced", performance: "Performance" })
-            visible: text !== ""
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            Layout.topMargin: 4
             textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            text: [
-              Number(cfg.saver_below) > 0 ? `Power saver below ${Number(cfg.saver_below)}% on battery` : "",
-              names[cfg.on_battery] ? `${names[cfg.on_battery]} when unplugged` : "",
-              names[cfg.on_ac] ? `${names[cfg.on_ac]} when plugged in` : "",
-            ].filter(s => s).join(" · ")
-            color: Theme.fgDark
+            text: root.percent + "%"
+            color: Theme.fgBright
             font.family: Theme.font
-            font.pixelSize: 11
+            font.pixelSize: 22
+            font.bold: true
           }
-
-          // ---- Charge limit (ASUS) ----
-          Divider { visible: root.chargeLimit > 0 }
-
-          SectionHeader {
-            visible: root.chargeLimit > 0
-            icon: "󰂄"
-            title: "Charge limit"
-            showToggle: false
-            action: root.chargeLimit < 100 ? "Charge to 100% once" : ""
-            onActionClicked: Quickshell.execDetached(["asusctl", "battery", "oneshot"])
-          }
-          Segmented {
-            visible: root.chargeLimit > 0
-            options: [
-              { label: "60%", value: 60 },
-              { label: "80%", value: 80 },
-              { label: "100%", value: 100 },
-            ]
-            current: root.chargeLimit
-            onChosen: value => root.limit(value)
-          }
-
-          // ---- Graphics (GPU mode) ----
-          Divider { visible: root.gpuMode !== "" }
-
-          SectionHeader {
-            visible: root.gpuMode !== ""
-            icon: "󰢮"
-            title: "Graphics"
-            showToggle: false
-            action: root.gpuPending !== "" && root.gpuConfirm === "" ? "Cancel switch" : ""
-            onActionClicked: root.gpuRequest("cancel", false)
-          }
-          Segmented {
-            visible: root.gpuMode !== ""
-            options: [
-              { label: "Integrated", value: "integrated" },
-              { label: "Hybrid", value: "hybrid" },
-            ]
-            // Show where it is heading: the pending or about-to-be-confirmed mode.
-            current: root.gpuConfirm || root.gpuPending || root.gpuMode
-            onChosen: value => {
-              if (value === root.gpuMode) {
-                root.gpuConfirm = "";
-                if (root.gpuPending !== "") root.gpuRequest("cancel", false);
-              } else if (value !== root.gpuPending) {
-                root.gpuConfirm = value;
-              }
-            }
-          }
-
           Text {
             textFormat: Text.PlainText
-            visible: root.gpuMode !== "" && (root.gpuConfirm !== "" || root.gpuPending !== "")
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            wrapMode: Text.WordWrap
-            text: root.gpuConfirm !== ""
-                ? `${root.gpuLabel(root.gpuConfirm)} mode (NVIDIA ${root.gpuConfirm === "integrated" ? "off" : "on"}) takes effect after a reboot.`
-                : `Switches to ${root.gpuLabel(root.gpuPending)} at the next reboot.`
-            color: root.gpuConfirm !== "" ? Theme.fg : Theme.yellow
+            text: root.status
+            color: Theme.fg
             font.family: Theme.font
             font.pixelSize: 12
           }
-
-          RowLayout {
-            visible: root.gpuConfirm !== ""
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            spacing: 6
-
-            Button {
-              text: "Reboot now"
-              primary: true
-              onClicked: root.gpuRequest(root.gpuConfirm, true)
-            }
-            Button {
-              text: "Later"
-              onClicked: root.gpuRequest(root.gpuConfirm, false)
-            }
-            Button {
-              text: "Cancel"
-              onClicked: root.gpuConfirm = ""
-            }
-          }
-
-          Item { implicitHeight: 2 }
         }
       }
+
+      Detail {
+        label: "Power draw"
+        value: (root.dev?.changeRate ?? 0) > 0.05 ? `${root.dev.changeRate.toFixed(1)} W` : ""
+      }
+      Detail {
+        label: "Capacity"
+        value: (root.dev?.energyCapacity ?? 0) > 0 ? `${root.dev.energy.toFixed(1)} / ${root.dev.energyCapacity.toFixed(1)} Wh` : ""
+      }
+      Detail {
+        label: "Health"
+        value: root.health > 0 ? `${root.health}%` : ""
+      }
+
+      // ---- Power profile ----
+      Divider {}
+
+      SectionHeader {
+        icon: "󰓅"
+        title: "Power profile"
+        showToggle: false
+        action: "Automatic…"
+        onActionClicked: {
+          Panels.battery = false;
+          Panels.settingsPage = "power";
+          Panels.settings = true;
+        }
+      }
+      Segmented {
+        options: [
+          { label: "Power saver", value: PowerProfile.PowerSaver },
+          { label: "Balanced", value: PowerProfile.Balanced },
+          { label: "Performance", value: PowerProfile.Performance },
+        ]
+        current: PowerProfiles.profile
+        onChosen: value => PowerProfiles.profile = value
+      }
+      // What PowerWatch.qml switches on its own (settings.lua `power`).
+      Text {
+        readonly property var cfg: Settings.get("power", {})
+        readonly property var names: ({ "power-saver": "Power saver", balanced: "Balanced", performance: "Performance" })
+        visible: text !== ""
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        Layout.topMargin: 4
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        text: [
+          Number(cfg.saver_below) > 0 ? `Power saver below ${Number(cfg.saver_below)}% on battery` : "",
+          names[cfg.on_battery] ? `${names[cfg.on_battery]} when unplugged` : "",
+          names[cfg.on_ac] ? `${names[cfg.on_ac]} when plugged in` : "",
+        ].filter(s => s).join(" · ")
+        color: Theme.fgDark
+        font.family: Theme.font
+        font.pixelSize: 11
+      }
+
+      // ---- Charge limit (ASUS) ----
+      Divider { visible: root.chargeLimit > 0 }
+
+      SectionHeader {
+        visible: root.chargeLimit > 0
+        icon: "󰂄"
+        title: "Charge limit"
+        showToggle: false
+        action: root.chargeLimit < 100 ? "Charge to 100% once" : ""
+        onActionClicked: Quickshell.execDetached(["asusctl", "battery", "oneshot"])
+      }
+      Segmented {
+        visible: root.chargeLimit > 0
+        options: [
+          { label: "60%", value: 60 },
+          { label: "80%", value: 80 },
+          { label: "100%", value: 100 },
+        ]
+        current: root.chargeLimit
+        onChosen: value => root.limit(value)
+      }
+
+      // ---- Graphics (GPU mode) ----
+      Divider { visible: root.gpuMode !== "" }
+
+      SectionHeader {
+        visible: root.gpuMode !== ""
+        icon: "󰢮"
+        title: "Graphics"
+        showToggle: false
+        action: root.gpuPending !== "" && root.gpuConfirm === "" ? "Cancel switch" : ""
+        onActionClicked: root.gpuRequest("cancel", false)
+      }
+      Segmented {
+        visible: root.gpuMode !== ""
+        options: [
+          { label: "Integrated", value: "integrated" },
+          { label: "Hybrid", value: "hybrid" },
+        ]
+        // Show where it is heading: the pending or about-to-be-confirmed mode.
+        current: root.gpuConfirm || root.gpuPending || root.gpuMode
+        onChosen: value => {
+          if (value === root.gpuMode) {
+            root.gpuConfirm = "";
+            if (root.gpuPending !== "") root.gpuRequest("cancel", false);
+          } else if (value !== root.gpuPending) {
+            root.gpuConfirm = value;
+          }
+        }
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        visible: root.gpuMode !== "" && (root.gpuConfirm !== "" || root.gpuPending !== "")
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        wrapMode: Text.WordWrap
+        text: root.gpuConfirm !== ""
+            ? `${root.gpuLabel(root.gpuConfirm)} mode (NVIDIA ${root.gpuConfirm === "integrated" ? "off" : "on"}) takes effect after a reboot.`
+            : `Switches to ${root.gpuLabel(root.gpuPending)} at the next reboot.`
+        color: root.gpuConfirm !== "" ? Theme.fg : Theme.yellow
+        font.family: Theme.font
+        font.pixelSize: 12
+      }
+
+      RowLayout {
+        visible: root.gpuConfirm !== ""
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        spacing: 6
+
+        Button {
+          text: "Reboot now"
+          primary: true
+          onClicked: root.gpuRequest(root.gpuConfirm, true)
+        }
+        Button {
+          text: "Later"
+          onClicked: root.gpuRequest(root.gpuConfirm, false)
+        }
+        Button {
+          text: "Cancel"
+          onClicked: root.gpuConfirm = ""
+        }
+      }
+
+      Item { implicitHeight: 2 }
     }
   }
 }

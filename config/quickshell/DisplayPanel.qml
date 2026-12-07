@@ -21,7 +21,6 @@
 
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
 import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
@@ -192,240 +191,196 @@ Scope {
     root.dispatch(`set_hdr(${luaStr(name)}, ${!!on}, ${n(nits)}, ${n(saturation)})`);
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open
+    namespace: "display-panel"
+    cardWidth: 360
+    scrollable: true
+    onCloseRequested: Panels.display = false
 
-    PanelWindow {
-      required property var modelData
+    ColumnLayout {
+      spacing: 6
 
-      screen: modelData
-      visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: "transparent"
-
-      WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "display-panel"
-
-      onVisibleChanged: if (visible) keys.forceActiveFocus()
-
-      Item {
-        id: keys
-        anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: Panels.display = false
+      SectionHeader {
+        icon: "󰖔"
+        title: "Night light"
+        checked: Nightlight.active
+        action: Nightlight.manualValid && Nightlight.schedule ? "Back to schedule" : ""
+        onActionClicked: Nightlight.clear()
+        onToggled: Nightlight.toggle()
       }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: Panels.display = false
+      Caption {
+        Layout.topMargin: -4
+        text: (Nightlight.schedule
+            ? `${root.hhmm(Nightlight.startMin)}–${root.hhmm(Nightlight.stopMin)}`
+            : "Not scheduled") + `  ·  ${Nightlight.temperature} K  ·  SUPER+CTRL+M`
       }
+      Divider {}
 
-      Rectangle {
-        anchors { top: parent.top; right: parent.right; topMargin: Theme.barHeight + 6; rightMargin: 8 }
-        width: 360
-        height: Math.min(content.implicitHeight + 24, parent.height - Theme.barHeight - 40)
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+      // Arrangement, with more than one monitor.
+      ColumnLayout {
+        visible: root.multi
+        Layout.fillWidth: true
+        spacing: 6
 
-        MouseArea { anchors.fill: parent } // keep clicks inside from closing the panel
+        SectionHeader {
+          icon: "󰍺"
+          title: "Arrangement"
+          checked: true
+          showToggle: false
+        }
+        Caption {
+          Layout.topMargin: -4
+          text: "Remembered for these monitors"
+        }
+        Segmented {
+          options: [{ label: "Extend", value: "extend" }, { label: "Mirror", value: "mirror" }]
+              .concat(root.hasInternal ? [{ label: "External", value: "external" }, { label: "Laptop", value: "internal" }] : [])
+          current: root.layout.mode
+          onChosen: value => root.setLayout(value)
+        }
 
-        Flickable {
-          anchors { fill: parent; margins: 12 }
-          contentHeight: content.implicitHeight
-          clip: true
-          boundsBehavior: Flickable.StopAtBounds
-
+        // In extend: where each other monitor sits, next to the main one.
+        Repeater {
+          model: root.layout.mode === "extend" ? root.layoutMonitors.filter(m => m.name !== root.layout.main) : []
           ColumnLayout {
-            id: content
-            width: parent.width
-            spacing: 6
-
-            SectionHeader {
-              icon: "󰖔"
-              title: "Night light"
-              checked: Nightlight.active
-              action: Nightlight.manualValid && Nightlight.schedule ? "Back to schedule" : ""
-              onActionClicked: Nightlight.clear()
-              onToggled: Nightlight.toggle()
-            }
+            id: other
+            required property var modelData
+            Layout.fillWidth: true
+            spacing: 4
             Caption {
-              Layout.topMargin: -4
-              text: (Nightlight.schedule
-                  ? `${root.hhmm(Nightlight.startMin)}–${root.hhmm(Nightlight.stopMin)}`
-                  : "Not scheduled") + `  ·  ${Nightlight.temperature} K  ·  SUPER+CTRL+M`
+              text: `${other.modelData.name} · ${other.modelData.id}`
+              elide: Text.ElideRight
             }
-            Divider {}
-
-            // Arrangement, with more than one monitor.
-            ColumnLayout {
-              visible: root.multi
-              Layout.fillWidth: true
-              spacing: 6
-
-              SectionHeader {
-                icon: "󰍺"
-                title: "Arrangement"
-                checked: true
-                showToggle: false
-              }
-              Caption {
-                Layout.topMargin: -4
-                text: "Remembered for these monitors"
-              }
-              Segmented {
-                options: [{ label: "Extend", value: "extend" }, { label: "Mirror", value: "mirror" }]
-                    .concat(root.hasInternal ? [{ label: "External", value: "external" }, { label: "Laptop", value: "internal" }] : [])
-                current: root.layout.mode
-                onChosen: value => root.setLayout(value)
-              }
-
-              // In extend: where each other monitor sits, next to the main one.
-              Repeater {
-                model: root.layout.mode === "extend" ? root.layoutMonitors.filter(m => m.name !== root.layout.main) : []
-                ColumnLayout {
-                  id: other
-                  required property var modelData
-                  Layout.fillWidth: true
-                  spacing: 4
-                  Caption {
-                    text: `${other.modelData.name} · ${other.modelData.id}`
-                    elide: Text.ElideRight
-                  }
-                  Segmented {
-                    options: [{ label: "Left", value: "left" }, { label: "Right", value: "right" },
-                              { label: "Above", value: "above" }, { label: "Below", value: "below" }]
-                    current: other.modelData.position
-                    onChosen: value => root.setLayout("extend", other.modelData.id, value)
-                  }
-                }
-              }
-
-              Divider {}
-            }
-
-            // One monitor at a time: pick which.
             Segmented {
-              visible: root.monitors.length > 1
-              options: root.monitors.map(m => ({ label: m.name, value: m.name }))
-              current: root.current
-              onChosen: value => root.selected = value
+              options: [{ label: "Left", value: "left" }, { label: "Right", value: "right" },
+                        { label: "Above", value: "above" }, { label: "Below", value: "below" }]
+              current: other.modelData.position
+              onChosen: value => root.setLayout("extend", other.modelData.id, value)
             }
+          }
+        }
 
-            Repeater {
-              model: root.monitors.filter(m => m.name === root.current)
+        Divider {}
+      }
 
-              ColumnLayout {
-                id: mon
-                required property var modelData
-                Layout.fillWidth: true
-                spacing: 6
+      // One monitor at a time: pick which.
+      Segmented {
+        visible: root.monitors.length > 1
+        options: root.monitors.map(m => ({ label: m.name, value: m.name }))
+        current: root.current
+        onChosen: value => root.selected = value
+      }
+
+      Repeater {
+        model: root.monitors.filter(m => m.name === root.current)
+
+        ColumnLayout {
+          id: mon
+          required property var modelData
+          Layout.fillWidth: true
+          spacing: 6
 
 
-                SectionHeader {
-                  icon: mon.modelData.name.startsWith("eDP") ? "󰌢" : "󰍹"
-                  title: mon.modelData.name
-                  checked: true
-                  showToggle: false
-                  action: mon.modelData.picked ? "Default scale" : ""
-                  onActionClicked: root.dispatch(`set_scale(${root.luaStr(mon.modelData.name)}, nil)`)
-                }
+          SectionHeader {
+            icon: mon.modelData.name.startsWith("eDP") ? "󰌢" : "󰍹"
+            title: mon.modelData.name
+            checked: true
+            showToggle: false
+            action: mon.modelData.picked ? "Default scale" : ""
+            onActionClicked: root.dispatch(`set_scale(${root.luaStr(mon.modelData.name)}, nil)`)
+          }
 
-                Caption {
-                  Layout.topMargin: -4
-                  text: `${mon.modelData.description}  ·  ${mon.modelData.mode}`
-                  elide: Text.ElideRight
-                }
+          Caption {
+            Layout.topMargin: -4
+            text: `${mon.modelData.description}  ·  ${mon.modelData.mode}`
+            elide: Text.ElideRight
+          }
 
-                Caption {
-                  visible: mon.modelData.rates.length > 1
-                  text: "Refresh rate"
-                }
-                Segmented {
-                  visible: mon.modelData.rates.length > 1
-                  options: mon.modelData.rates.map(r => ({ label: root.rateLabel(r, mon.modelData.rates), value: r }))
-                  current: mon.modelData.refresh
-                  onChosen: value => root.dispatch(`set_refresh(${root.luaStr(mon.modelData.name)}, ${root.num(value)})`)
-                }
+          Caption {
+            visible: mon.modelData.rates.length > 1
+            text: "Refresh rate"
+          }
+          Segmented {
+            visible: mon.modelData.rates.length > 1
+            options: mon.modelData.rates.map(r => ({ label: root.rateLabel(r, mon.modelData.rates), value: r }))
+            current: mon.modelData.refresh
+            onChosen: value => root.dispatch(`set_refresh(${root.luaStr(mon.modelData.name)}, ${root.num(value)})`)
+          }
 
-                Caption {
-                  text: "Scale"
-                }
-                Segmented {
-                  options: mon.modelData.scales.map(s => ({ label: root.scaleLabel(s), value: s }))
-                  current: mon.modelData.scale
-                  onChosen: value => root.dispatch(`set_scale(${root.luaStr(mon.modelData.name)}, ${root.num(value)})`)
-                }
+          Caption {
+            text: "Scale"
+          }
+          Segmented {
+            options: mon.modelData.scales.map(s => ({ label: root.scaleLabel(s), value: s }))
+            current: mon.modelData.scale
+            onChosen: value => root.dispatch(`set_scale(${root.luaStr(mon.modelData.name)}, ${root.num(value)})`)
+          }
 
-                Caption {
-                  visible: root.vrrOf(mon.modelData.name) >= 0
-                  text: "Variable refresh rate"
-                }
-                Segmented {
-                  visible: root.vrrOf(mon.modelData.name) >= 0
-                  options: [{ label: "Off", value: 0 }, { label: "Fullscreen", value: 2 }, { label: "Always", value: 1 }]
-                  current: root.vrrOf(mon.modelData.name)
-                  onChosen: value => root.setVrr(mon.modelData.name, value)
-                }
+          Caption {
+            visible: root.vrrOf(mon.modelData.name) >= 0
+            text: "Variable refresh rate"
+          }
+          Segmented {
+            visible: root.vrrOf(mon.modelData.name) >= 0
+            options: [{ label: "Off", value: 0 }, { label: "Fullscreen", value: 2 }, { label: "Always", value: 1 }]
+            current: root.vrrOf(mon.modelData.name)
+            onChosen: value => root.setVrr(mon.modelData.name, value)
+          }
 
-                Caption {
-                  visible: root.wideChoice(mon.modelData.name) && !mon.modelData.hdrOn
-                  text: "Colors"
-                }
-                Segmented {
-                  visible: root.wideChoice(mon.modelData.name) && !mon.modelData.hdrOn
-                  options: [{ label: "sRGB", value: false }, { label: "Wide (EDID)", value: true }]
-                  current: mon.modelData.edid
-                  onChosen: value => root.setColor(mon.modelData.name, value)
-                }
+          Caption {
+            visible: root.wideChoice(mon.modelData.name) && !mon.modelData.hdrOn
+            text: "Colors"
+          }
+          Segmented {
+            visible: root.wideChoice(mon.modelData.name) && !mon.modelData.hdrOn
+            options: [{ label: "sRGB", value: false }, { label: "Wide (EDID)", value: true }]
+            current: mon.modelData.edid
+            onChosen: value => root.setColor(mon.modelData.name, value)
+          }
 
-                Caption {
-                  visible: mon.modelData.hdr
-                  text: "HDR"
-                }
-                Segmented {
-                  visible: mon.modelData.hdr
-                  options: [{ label: "Off", value: false }, { label: "On", value: true }]
-                  current: mon.modelData.hdrOn
-                  onChosen: value => root.setHdr(mon.modelData.name, value)
-                }
-                SliderRow {
-                  visible: mon.modelData.hdr && mon.modelData.hdrOn
-                  label: "SDR white"
-                  value: mon.modelData.sdrNits
-                  min: 80
-                  max: 400
-                  step: 10
-                  decimals: 0
-                  onChosen: v => root.setHdr(mon.modelData.name, true, v, undefined)
-                }
-                SliderRow {
-                  visible: mon.modelData.hdr && mon.modelData.hdrOn
-                  label: "SDR saturation"
-                  value: mon.modelData.sdrSaturation
-                  min: 0.5
-                  max: 1.5
-                  onChosen: v => root.setHdr(mon.modelData.name, true, undefined, v)
-                }
-              }
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              visible: root.monitors.length === 0
-              Layout.leftMargin: 10
-              text: "No monitors found."
-              color: Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 12
-            }
-
-            Item { implicitHeight: 2 }
+          Caption {
+            visible: mon.modelData.hdr
+            text: "HDR"
+          }
+          Segmented {
+            visible: mon.modelData.hdr
+            options: [{ label: "Off", value: false }, { label: "On", value: true }]
+            current: mon.modelData.hdrOn
+            onChosen: value => root.setHdr(mon.modelData.name, value)
+          }
+          SliderRow {
+            visible: mon.modelData.hdr && mon.modelData.hdrOn
+            label: "SDR white"
+            value: mon.modelData.sdrNits
+            min: 80
+            max: 400
+            step: 10
+            decimals: 0
+            onChosen: v => root.setHdr(mon.modelData.name, true, v, undefined)
+          }
+          SliderRow {
+            visible: mon.modelData.hdr && mon.modelData.hdrOn
+            label: "SDR saturation"
+            value: mon.modelData.sdrSaturation
+            min: 0.5
+            max: 1.5
+            onChosen: v => root.setHdr(mon.modelData.name, true, undefined, v)
           }
         }
       }
+
+      Text {
+        textFormat: Text.PlainText
+        visible: root.monitors.length === 0
+        Layout.leftMargin: 10
+        text: "No monitors found."
+        color: Theme.fgDark
+        font.family: Theme.font
+        font.pixelSize: 12
+      }
+
+      Item { implicitHeight: 2 }
     }
   }
 }

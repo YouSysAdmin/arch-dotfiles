@@ -10,8 +10,6 @@
 
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
 import "ui"
@@ -463,352 +461,334 @@ Scope {
     }
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open && !root.authorizing
+    namespace: "settings-panel"
+    dim: 0.6
+    placement: "center"
+    cardWidth: 980
+    padding: 0
+    maxHeight: Infinity
+    onCloseRequested: Panels.settings = false
+    onShown: item => item.reset()
 
-    PanelWindow {
-      id: win
-      required property var modelData
+    Item {
+      implicitHeight: Math.min(680, (QsWindow.window?.height ?? 0) * 0.88)
 
-      screen: modelData
-      visible: root.open && !root.authorizing && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: Qt.alpha(Theme.bgDarker, 0.6)
-
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "settings-panel"
-
-      onVisibleChanged: if (visible) {
+      // On opening: an empty search with the keyboard in it, the page from the top.
+      function reset() {
         search.text = "";
         search.forceActiveFocus();
         flick.contentY = 0;
       }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: Panels.settings = false
-      }
-
+      // Sidebar: search, then the pages.
       Rectangle {
-        anchors.centerIn: parent
-        width: Math.min(980, parent.width - 40)
-        height: Math.min(680, parent.height * 0.88)
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+        id: sidebar
+        anchors { top: parent.top; bottom: parent.bottom; left: parent.left; margins: 2 }
+        width: 230
+        color: Theme.bgDarker
 
-        MouseArea { anchors.fill: parent } // clicks inside don't close
+        Item {
+          id: header
+          anchors { top: parent.top; left: parent.left; right: parent.right }
+          height: 52
 
-        // Sidebar: search, then the pages.
-        Rectangle {
-          id: sidebar
-          anchors { top: parent.top; bottom: parent.bottom; left: parent.left; margins: 2 }
-          width: 230
-          color: Theme.bgDarker
-
-          Item {
-            id: header
-            anchors { top: parent.top; left: parent.left; right: parent.right }
-            height: 52
-
-            Text {
-              textFormat: Text.PlainText
-              id: searchIcon
-              anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-              text: "󰍉"
-              color: Theme.accent
-              font.family: Theme.font
-              font.pixelSize: 16
-            }
-            TextInput {
-              id: search
-              anchors { left: searchIcon.right; right: parent.right; leftMargin: 10; rightMargin: 12; verticalCenter: parent.verticalCenter }
-              color: Theme.fgBright
-              selectionColor: Theme.selection
-              font.family: Theme.font
-              font.pixelSize: 13
-              clip: true
-              onTextChanged: { root.query = text; flick.contentY = 0; }
-              Keys.onPressed: event => {
-                if (event.key === Qt.Key_Escape) {
-                  if (text !== "") text = ""; else Panels.settings = false;
-                } else if (event.key === Qt.Key_Up && root.query === "") {
-                  root.step(-1); flick.contentY = 0;
-                } else if (event.key === Qt.Key_Down && root.query === "") {
-                  root.step(1); flick.contentY = 0;
-                } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
-                  const p = root.pages[event.key - Qt.Key_1];
-                  if (p) { text = ""; root.page = p.id; flick.contentY = 0; }
-                } else {
-                  return;
-                }
-                event.accepted = true;
+          Text {
+            textFormat: Text.PlainText
+            id: searchIcon
+            anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+            text: "󰍉"
+            color: Theme.accent
+            font.family: Theme.font
+            font.pixelSize: 16
+          }
+          TextInput {
+            id: search
+            anchors { left: searchIcon.right; right: parent.right; leftMargin: 10; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            color: Theme.fgBright
+            selectionColor: Theme.selection
+            font.family: Theme.font
+            font.pixelSize: 13
+            clip: true
+            onTextChanged: { root.query = text; flick.contentY = 0; }
+            Keys.onPressed: event => {
+              if (event.key === Qt.Key_Escape) {
+                if (text !== "") text = ""; else Panels.settings = false;
+              } else if (event.key === Qt.Key_Up && root.query === "") {
+                root.step(-1); flick.contentY = 0;
+              } else if (event.key === Qt.Key_Down && root.query === "") {
+                root.step(1); flick.contentY = 0;
+              } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
+                const p = root.pages[event.key - Qt.Key_1];
+                if (p) { text = ""; root.page = p.id; flick.contentY = 0; }
+              } else {
+                return;
               }
-            }
-            Text {
-              textFormat: Text.PlainText
-              visible: search.text === ""
-              anchors { left: search.left; verticalCenter: parent.verticalCenter }
-              text: "Search settings"
-              color: Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 13
-            }
-            Rectangle {
-              anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
-              height: 1
-              color: Theme.muted
+              event.accepted = true;
             }
           }
+          Text {
+            textFormat: Text.PlainText
+            visible: search.text === ""
+            anchors { left: search.left; verticalCenter: parent.verticalCenter }
+            text: "Search settings"
+            color: Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: 13
+          }
+          Rectangle {
+            anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+            height: 1
+            color: Theme.muted
+          }
+        }
 
-          Column {
-            anchors { top: header.bottom; left: parent.left; right: parent.right; topMargin: 8 }
-            spacing: 2
+        Column {
+          anchors { top: header.bottom; left: parent.left; right: parent.right; topMargin: 8 }
+          spacing: 2
 
-            Repeater {
-              model: root.pages
+          Repeater {
+            model: root.pages
+            Rectangle {
+              id: pageRow
+              required property var modelData
+              required property int index
+              readonly property bool current: root.query === "" && root.pageInfo.id === modelData.id
+              readonly property int hits: root.query === "" ? 0
+                  : root.groupsOf(modelData.id).reduce((n, sec) => n + sec.fields.filter(f => root.matches(sec, f)).length, 0)
+              width: parent.width
+              height: 34
+              color: current ? Theme.selection : rowArea.containsMouse ? Qt.alpha(Theme.selection, 0.5) : "transparent"
+              opacity: root.query !== "" && hits === 0 ? 0.4 : 1
+
               Rectangle {
-                id: pageRow
-                required property var modelData
-                required property int index
-                readonly property bool current: root.query === "" && root.pageInfo.id === modelData.id
-                readonly property int hits: root.query === "" ? 0
-                    : root.groupsOf(modelData.id).reduce((n, sec) => n + sec.fields.filter(f => root.matches(sec, f)).length, 0)
-                width: parent.width
-                height: 34
-                color: current ? Theme.selection : rowArea.containsMouse ? Qt.alpha(Theme.selection, 0.5) : "transparent"
-                opacity: root.query !== "" && hits === 0 ? 0.4 : 1
-
-                Rectangle {
-                  visible: pageRow.current
-                  anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                  width: 3
-                  color: Theme.accent
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  id: pageIcon
-                  anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-                  width: 20
-                  text: pageRow.modelData.icon
-                  color: pageRow.current ? Theme.accent : Theme.fgDark
-                  font.family: Theme.font
-                  font.pixelSize: 15
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  anchors { left: pageIcon.right; leftMargin: 10; right: mark.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                  text: pageRow.modelData.title
-                  color: pageRow.current ? Theme.fgBright : Theme.fg
-                  font.family: Theme.font
-                  font.pixelSize: 13
-                  font.bold: pageRow.current
-                  elide: Text.ElideRight
-                }
-                // Search: matches on this page. Otherwise: changed values.
-                Text {
-                  textFormat: Text.PlainText
-                  id: mark
-                  anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                  text: root.query !== "" ? (pageRow.hits > 0 ? String(pageRow.hits) : "")
-                      : root.pageModified(pageRow.modelData.id) ? "●" : ""
-                  color: root.query !== "" ? Theme.fgDark : Theme.accent
-                  font.family: Theme.font
-                  font.pixelSize: root.query !== "" ? 11 : 8
-                }
-                MouseArea {
-                  id: rowArea
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: {
-                    search.text = "";
-                    root.page = pageRow.modelData.id;
-                    flick.contentY = 0;
-                    search.forceActiveFocus();
-                  }
+                visible: pageRow.current
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                width: 3
+                color: Theme.accent
+              }
+              Text {
+                textFormat: Text.PlainText
+                id: pageIcon
+                anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+                width: 20
+                text: pageRow.modelData.icon
+                color: pageRow.current ? Theme.accent : Theme.fgDark
+                font.family: Theme.font
+                font.pixelSize: 15
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors { left: pageIcon.right; leftMargin: 10; right: mark.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                text: pageRow.modelData.title
+                color: pageRow.current ? Theme.fgBright : Theme.fg
+                font.family: Theme.font
+                font.pixelSize: 13
+                font.bold: pageRow.current
+                elide: Text.ElideRight
+              }
+              // Search: matches on this page. Otherwise: changed values.
+              Text {
+                textFormat: Text.PlainText
+                id: mark
+                anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                text: root.query !== "" ? (pageRow.hits > 0 ? String(pageRow.hits) : "")
+                    : root.pageModified(pageRow.modelData.id) ? "●" : ""
+                color: root.query !== "" ? Theme.fgDark : Theme.accent
+                font.family: Theme.font
+                font.pixelSize: root.query !== "" ? 11 : 8
+              }
+              MouseArea {
+                id: rowArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  search.text = "";
+                  root.page = pageRow.modelData.id;
+                  flick.contentY = 0;
+                  search.forceActiveFocus();
                 }
               }
             }
           }
         }
+      }
 
-        // The page, or search results from every page.
-        Flickable {
-          id: flick
-          anchors { top: parent.top; bottom: parent.bottom; left: sidebar.right; right: parent.right; margins: 14 }
-          contentHeight: body.implicitHeight
-          clip: true
-          boundsBehavior: Flickable.StopAtBounds
+      // The page, or search results from every page.
+      Flickable {
+        id: flick
+        anchors { top: parent.top; bottom: parent.bottom; left: sidebar.right; right: parent.right; margins: 14 }
+        contentHeight: body.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
-          ColumnLayout {
-            id: body
-            width: flick.width
-            spacing: 2
+        ColumnLayout {
+          id: body
+          width: flick.width
+          spacing: 2
 
-            // Page title.
-            RowLayout {
-              visible: root.query === ""
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.topMargin: 4
-              Layout.bottomMargin: 4
-              spacing: 10
-              Text {
-                textFormat: Text.PlainText
-                text: root.pageInfo.icon
-                color: Theme.accent
-                font.family: Theme.font
-                font.pixelSize: 20
-              }
-              Text {
-                textFormat: Text.PlainText
-                Layout.fillWidth: true
-                text: root.pageInfo.title
-                color: Theme.fgBright
-                font.family: Theme.font
-                font.pixelSize: 18
-                font.bold: true
-              }
+          // Page title.
+          RowLayout {
+            visible: root.query === ""
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            spacing: 10
+            Text {
+              textFormat: Text.PlainText
+              text: root.pageInfo.icon
+              color: Theme.accent
+              font.family: Theme.font
+              font.pixelSize: 20
             }
             Text {
               textFormat: Text.PlainText
-              visible: root.query !== ""
-              Layout.leftMargin: 10
-              Layout.topMargin: 4
-              text: "Results for “" + root.query.trim() + "”"
+              Layout.fillWidth: true
+              text: root.pageInfo.title
               color: Theme.fgBright
               font.family: Theme.font
-              font.pixelSize: 15
+              font.pixelSize: 18
+              font.bold: true
+            }
+          }
+          Text {
+            textFormat: Text.PlainText
+            visible: root.query !== ""
+            Layout.leftMargin: 10
+            Layout.topMargin: 4
+            text: "Results for “" + root.query.trim() + "”"
+            color: Theme.fgBright
+            font.family: Theme.font
+            font.pixelSize: 15
+            font.bold: true
+          }
+
+          Repeater {
+            model: root.errors
+            Text {
+              textFormat: Text.PlainText
+              required property var modelData
+              Layout.fillWidth: true
+              Layout.leftMargin: 10
+              text: modelData
+              color: Theme.red
+              font.family: Theme.font
+              font.pixelSize: 12
+              wrapMode: Text.WordWrap
+            }
+          }
+
+          // The page's other panels.
+          RowLayout {
+            readonly property var links: (root.pagePanels[root.pageInfo.id] || [])
+                .concat(root.pageInfo.id === "system" && root.hasSnapshots ? [{ label: "󰁯  Snapshots", panel: "snapshots" }] : [])
+            visible: root.query === "" && links.length > 0
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.topMargin: 4
+            spacing: 6
+            Repeater {
+              model: parent.links
+              Button {
+                required property var modelData
+                Layout.fillWidth: true
+                text: modelData.label
+                onClicked: {
+                  Panels.settings = false;
+                  if (modelData.panel === "wallpaper") Quickshell.execDetached(["qs", "ipc", "call", "wallpaper", "toggle"]);
+                  else Panels[modelData.panel] = true;
+                }
+              }
+            }
+          }
+
+          // System: the machine's state rather than settings.lua values.
+          ColumnLayout {
+            readonly property bool shown: root.query === "" ? root.pageInfo.id === "system"
+                : ["system", "sudo", "password", "passwordless"].some(w => w.includes(root.query.trim().toLowerCase()))
+            visible: shown
+            Layout.fillWidth: true
+            spacing: 2
+
+            Text {
+              textFormat: Text.PlainText
+              Layout.leftMargin: 10
+              Layout.topMargin: 8
+              Layout.bottomMargin: 2
+              text: root.query === "" ? "Security" : "System · Security"
+              color: Theme.accent
+              font.family: Theme.font
+              font.pixelSize: 12
               font.bold: true
             }
 
-            Repeater {
-              model: root.errors
-              Text {
-                textFormat: Text.PlainText
-                required property var modelData
-                Layout.fillWidth: true
-                Layout.leftMargin: 10
-                text: modelData
-                color: Theme.red
-                font.family: Theme.font
-                font.pixelSize: 12
-                wrapMode: Text.WordWrap
-              }
-            }
-
-            // The page's other panels.
             RowLayout {
-              readonly property var links: (root.pagePanels[root.pageInfo.id] || [])
-                  .concat(root.pageInfo.id === "system" && root.hasSnapshots ? [{ label: "󰁯  Snapshots", panel: "snapshots" }] : [])
-              visible: root.query === "" && links.length > 0
               Layout.fillWidth: true
               Layout.leftMargin: 10
               Layout.rightMargin: 10
               Layout.topMargin: 4
-              spacing: 6
-              Repeater {
-                model: parent.links
-                Button {
-                  required property var modelData
-                  Layout.fillWidth: true
-                  text: modelData.label
-                  onClicked: {
-                    Panels.settings = false;
-                    if (modelData.panel === "wallpaper") Quickshell.execDetached(["qs", "ipc", "call", "wallpaper", "toggle"]);
-                    else Panels[modelData.panel] = true;
-                  }
-                }
-              }
-            }
+              Layout.bottomMargin: 4
+              spacing: 16
 
-            // System: the machine's state rather than settings.lua values.
-            ColumnLayout {
-              readonly property bool shown: root.query === "" ? root.pageInfo.id === "system"
-                  : ["system", "sudo", "password", "passwordless"].some(w => w.includes(root.query.trim().toLowerCase()))
-              visible: shown
-              Layout.fillWidth: true
-              spacing: 2
-
-              Text {
-                textFormat: Text.PlainText
-                Layout.leftMargin: 10
-                Layout.topMargin: 8
-                Layout.bottomMargin: 2
-                text: root.query === "" ? "Security" : "System · Security"
-                color: Theme.accent
-                font.family: Theme.font
-                font.pixelSize: 12
-                font.bold: true
-              }
-
-              RowLayout {
+              ColumnLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: 10
-                Layout.rightMargin: 10
-                Layout.topMargin: 4
-                Layout.bottomMargin: 4
-                spacing: 16
-
-                ColumnLayout {
+                spacing: 1
+                Text {
+                  textFormat: Text.PlainText
                   Layout.fillWidth: true
-                  spacing: 1
-                  Text {
-                    textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    text: "Passwordless sudo"
-                    color: Theme.fg
-                    font.family: Theme.font
-                    font.pixelSize: 13
-                  }
-                  Text {
-                    textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    text: root.sudoError || "sudo without the password prompt. Turning it on asks for it once"
-                    color: root.sudoError ? Theme.red : Theme.fgDark
-                    font.family: Theme.font
-                    font.pixelSize: 11
-                    wrapMode: Text.WordWrap
-                  }
+                  text: "Passwordless sudo"
+                  color: Theme.fg
+                  font.family: Theme.font
+                  font.pixelSize: 13
                 }
-
-                Toggle {
-                  checked: root.sudoNoPasswd
-                  onToggled: if (!setSudo.running) root.setSudoNoPasswd(!root.sudoNoPasswd)
+                Text {
+                  textFormat: Text.PlainText
+                  Layout.fillWidth: true
+                  text: root.sudoError || "sudo without the password prompt. Turning it on asks for it once"
+                  color: root.sudoError ? Theme.red : Theme.fgDark
+                  font.family: Theme.font
+                  font.pixelSize: 11
+                  wrapMode: Text.WordWrap
                 }
               }
-            }
 
-            // Groups: the page's, or every matching one while searching.
-            Repeater {
-              model: root.query === "" ? root.groupsOf(root.pageInfo.id)
-                  : root.sections.filter(sec => sec.fields.some(f => root.matches(sec, f)))
-                      .map(sec => Object.assign({}, sec, {
-                        title: root.pageTitle(sec.page) + " · " + sec.title,
-                        fields: sec.fields.filter(f => root.matches(sec, f)),
-                      }))
-              FieldGroup {
-                required property var modelData
-                section: modelData
+              Toggle {
+                checked: root.sudoNoPasswd
+                onToggled: if (!setSudo.running) root.setSudoNoPasswd(!root.sudoNoPasswd)
               }
             }
-
-            Text {
-              textFormat: Text.PlainText
-              visible: root.query !== "" && !root.sections.some(sec => sec.fields.some(f => root.matches(sec, f)))
-              Layout.leftMargin: 10
-              Layout.topMargin: 8
-              text: "Nothing matches."
-              color: Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 12
-            }
-
-            Item { implicitHeight: 8 }
           }
+
+          // Groups: the page's, or every matching one while searching.
+          Repeater {
+            model: root.query === "" ? root.groupsOf(root.pageInfo.id)
+                : root.sections.filter(sec => sec.fields.some(f => root.matches(sec, f)))
+                    .map(sec => Object.assign({}, sec, {
+                      title: root.pageTitle(sec.page) + " · " + sec.title,
+                      fields: sec.fields.filter(f => root.matches(sec, f)),
+                    }))
+            FieldGroup {
+              required property var modelData
+              section: modelData
+            }
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            visible: root.query !== "" && !root.sections.some(sec => sec.fields.some(f => root.matches(sec, f)))
+            Layout.leftMargin: 10
+            Layout.topMargin: 8
+            text: "Nothing matches."
+            color: Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: 12
+          }
+
+          Item { implicitHeight: 8 }
         }
       }
     }

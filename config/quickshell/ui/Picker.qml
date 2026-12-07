@@ -7,8 +7,6 @@
 // comes first (e.g. most used apps).
 
 import Quickshell
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
 import ".."
@@ -66,208 +64,189 @@ Scope {
     return scored.map(x => x.item);
   }
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: picker.open
+    namespace: picker.namespace
+    dim: 0.6
+    placement: "upper"
+    cardWidth: picker.boxWidth
+    padding: 0
+    maxHeight: Infinity
+    onCloseRequested: picker.closeRequested()
+    onShown: item => item.reset()
 
-    PanelWindow {
-      required property var modelData
+    Item {
+      implicitHeight: search.height + listArea.height + 1
 
-      screen: modelData
-      visible: picker.open && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: Qt.alpha(Theme.bgDarker, 0.6)
-
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: picker.namespace
-
-      onVisibleChanged: if (visible) {
+      // On opening: an empty search with the keyboard in it, the first item chosen.
+      function reset() {
         input.text = "";
         list.currentIndex = 0;
         input.forceActiveFocus();
       }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: picker.closeRequested()
+      // Search field
+      Item {
+        id: search
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: 52
+
+        Text {
+          textFormat: Text.PlainText
+          id: searchIcon
+          anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+          text: "󰍉"
+          color: Theme.accent
+          font.family: Theme.font
+          font.pixelSize: 18
+        }
+
+        TextInput {
+          id: input
+          anchors { left: searchIcon.right; leftMargin: 12; right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+          color: Theme.fgBright
+          font.family: Theme.font
+          font.pixelSize: 16
+          clip: true
+          onTextChanged: {
+            picker.query = text;
+            list.currentIndex = 0;
+          }
+
+          Keys.onPressed: event => {
+            const ctrl = event.modifiers & Qt.ControlModifier;
+            if (event.key === Qt.Key_Escape) picker.closeRequested();
+            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+              if (picker.results.length > 0) picker.activated(picker.results[list.currentIndex]);
+            }
+            else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab || (ctrl && event.key === Qt.Key_J)) list.incrementCurrentIndex();
+            else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab || (ctrl && event.key === Qt.Key_K)) list.decrementCurrentIndex();
+            else if (event.key === Qt.Key_PageDown) list.currentIndex = Math.min(list.count - 1, list.currentIndex + picker.maxRows);
+            else if (event.key === Qt.Key_PageUp) list.currentIndex = Math.max(0, list.currentIndex - picker.maxRows);
+            else return;
+            event.accepted = true;
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            visible: input.text === ""
+            anchors.verticalCenter: parent.verticalCenter
+            text: picker.placeholder
+            color: Theme.fgDark
+            font: input.font
+          }
+        }
       }
 
       Rectangle {
-        id: box
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.2)
-        width: picker.boxWidth
-        height: search.height + listArea.height + 1
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+        id: divider
+        anchors { top: search.bottom; left: parent.left; right: parent.right; leftMargin: 2; rightMargin: 2 }
+        height: 1
+        color: Theme.muted
+      }
 
-        MouseArea { anchors.fill: parent } // clicks inside don't close
+      Item {
+        id: listArea
+        anchors { top: divider.bottom; left: parent.left; right: parent.right }
+        height: Math.max(1, Math.min(picker.results.length, picker.maxRows)) * picker.rowHeight + 12
 
-        // Search field
-        Item {
-          id: search
-          anchors { top: parent.top; left: parent.left; right: parent.right }
-          height: 52
-
-          Text {
-            textFormat: Text.PlainText
-            id: searchIcon
-            anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
-            text: "󰍉"
-            color: Theme.accent
-            font.family: Theme.font
-            font.pixelSize: 18
-          }
-
-          TextInput {
-            id: input
-            anchors { left: searchIcon.right; leftMargin: 12; right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
-            color: Theme.fgBright
-            font.family: Theme.font
-            font.pixelSize: 16
-            clip: true
-            onTextChanged: {
-              picker.query = text;
-              list.currentIndex = 0;
-            }
-
-            Keys.onPressed: event => {
-              const ctrl = event.modifiers & Qt.ControlModifier;
-              if (event.key === Qt.Key_Escape) picker.closeRequested();
-              else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                if (picker.results.length > 0) picker.activated(picker.results[list.currentIndex]);
-              }
-              else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab || (ctrl && event.key === Qt.Key_J)) list.incrementCurrentIndex();
-              else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab || (ctrl && event.key === Qt.Key_K)) list.decrementCurrentIndex();
-              else if (event.key === Qt.Key_PageDown) list.currentIndex = Math.min(list.count - 1, list.currentIndex + picker.maxRows);
-              else if (event.key === Qt.Key_PageUp) list.currentIndex = Math.max(0, list.currentIndex - picker.maxRows);
-              else return;
-              event.accepted = true;
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              visible: input.text === ""
-              anchors.verticalCenter: parent.verticalCenter
-              text: picker.placeholder
-              color: Theme.fgDark
-              font: input.font
-            }
-          }
+        Text {
+          textFormat: Text.PlainText
+          visible: picker.results.length === 0
+          anchors.centerIn: parent
+          text: "Nothing found"
+          color: Theme.fgDark
+          font.family: Theme.font
+          font.pixelSize: 13
         }
 
-        Rectangle {
-          id: divider
-          anchors { top: search.bottom; left: parent.left; right: parent.right; leftMargin: 2; rightMargin: 2 }
-          height: 1
-          color: Theme.muted
-        }
+        ListView {
+          id: list
+          anchors { fill: parent; margins: 6 }
+          clip: true
+          model: picker.results
+          boundsBehavior: Flickable.StopAtBounds
+          highlightMoveDuration: 0
 
-        Item {
-          id: listArea
-          anchors { top: divider.bottom; left: parent.left; right: parent.right }
-          height: Math.max(1, Math.min(picker.results.length, picker.maxRows)) * picker.rowHeight + 12
-
-          Text {
-            textFormat: Text.PlainText
-            visible: picker.results.length === 0
-            anchors.centerIn: parent
-            text: "Nothing found"
-            color: Theme.fgDark
-            font.family: Theme.font
-            font.pixelSize: 13
+          // When the items change under the selection (a detail updates, a
+          // launcher item asks to confirm), stay on the same item: Enter must
+          // never land on another one. Typing still goes back to the top.
+          property string selectedKey: ""
+          function keyOf(item) { return item ? String(item.entry?.id ?? item.text ?? "") : ""; }
+          onCurrentIndexChanged: selectedKey = keyOf(picker.results[currentIndex])
+          onModelChanged: {
+            const i = picker.results.findIndex(r => keyOf(r) === selectedKey);
+            currentIndex = i >= 0 ? i : 0;
           }
 
-          ListView {
-            id: list
-            anchors { fill: parent; margins: 6 }
-            clip: true
-            model: picker.results
-            boundsBehavior: Flickable.StopAtBounds
-            highlightMoveDuration: 0
+          delegate: Rectangle {
+            id: row
+            required property var modelData
+            required property int index
+            readonly property bool current: ListView.isCurrentItem
 
-            // When the items change under the selection (a detail updates, a
-            // launcher item asks to confirm), stay on the same item: Enter must
-            // never land on another one. Typing still goes back to the top.
-            property string selectedKey: ""
-            function keyOf(item) { return item ? String(item.entry?.id ?? item.text ?? "") : ""; }
-            onCurrentIndexChanged: selectedKey = keyOf(picker.results[currentIndex])
-            onModelChanged: {
-              const i = picker.results.findIndex(r => keyOf(r) === selectedKey);
-              currentIndex = i >= 0 ? i : 0;
-            }
+            width: list.width
+            height: picker.rowHeight
+            color: current ? Theme.selection : "transparent"
 
-            delegate: Rectangle {
-              id: row
-              required property var modelData
-              required property int index
-              readonly property bool current: ListView.isCurrentItem
+            RowLayout {
+              anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+              spacing: 12
 
-              width: list.width
-              height: picker.rowHeight
-              color: current ? Theme.selection : "transparent"
+              Item {
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 24
 
-              RowLayout {
-                anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-                spacing: 12
-
-                Item {
-                  Layout.preferredWidth: 24
-                  Layout.preferredHeight: 24
-
-                  Image {
-                    id: image
-                    anchors.fill: parent
-                    visible: status === Image.Ready
-                    source: row.modelData.image || ""
-                    sourceSize: Qt.size(48, 48)
-                    asynchronous: true
-                    fillMode: Image.PreserveAspectFit
-                  }
-
-                  Text {
-                    textFormat: Text.PlainText
-                    anchors.centerIn: parent
-                    visible: !image.visible
-                    text: row.modelData.icon || ""
-                    color: row.current ? Theme.accent : Theme.fg
-                    font.family: Theme.font
-                    font.pixelSize: 17
-                  }
+                Image {
+                  id: image
+                  anchors.fill: parent
+                  visible: status === Image.Ready
+                  source: row.modelData.image || ""
+                  sourceSize: Qt.size(48, 48)
+                  asynchronous: true
+                  fillMode: Image.PreserveAspectFit
                 }
 
                 Text {
                   textFormat: Text.PlainText
-                  Layout.fillWidth: true
-                  text: row.modelData.text || ""
-                  color: row.current ? Theme.fgBright : Theme.fg
+                  anchors.centerIn: parent
+                  visible: !image.visible
+                  text: row.modelData.icon || ""
+                  color: row.current ? Theme.accent : Theme.fg
                   font.family: Theme.font
-                  font.pixelSize: 14
-                  elide: Text.ElideRight
-                  maximumLineCount: 1
-                }
-
-                Text {
-                  textFormat: Text.PlainText
-                  visible: text !== ""
-                  Layout.maximumWidth: picker.boxWidth * 0.45
-                  text: row.modelData.detail || ""
-                  color: row.current ? Theme.accent : Theme.fgDark
-                  font.family: Theme.font
-                  font.pixelSize: 12
-                  elide: Text.ElideRight
+                  font.pixelSize: 17
                 }
               }
 
-              MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onEntered: list.currentIndex = row.index
-                onClicked: picker.activated(row.modelData)
+              Text {
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                text: row.modelData.text || ""
+                color: row.current ? Theme.fgBright : Theme.fg
+                font.family: Theme.font
+                font.pixelSize: 14
+                elide: Text.ElideRight
+                maximumLineCount: 1
               }
+
+              Text {
+                textFormat: Text.PlainText
+                visible: text !== ""
+                Layout.maximumWidth: picker.boxWidth * 0.45
+                text: row.modelData.detail || ""
+                color: row.current ? Theme.accent : Theme.fgDark
+                font.family: Theme.font
+                font.pixelSize: 12
+                elide: Text.ElideRight
+              }
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onEntered: list.currentIndex = row.index
+              onClicked: picker.activated(row.modelData)
             }
           }
         }

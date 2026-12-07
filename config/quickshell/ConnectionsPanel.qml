@@ -11,8 +11,6 @@
 
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import Quickshell.Bluetooth
 import QtQuick
 import QtQuick.Layouts
@@ -336,355 +334,320 @@ Scope {
   //////////////////////////////////////////////////////////////////////////////
   // Window
 
-  Variants {
-    model: Quickshell.screens
+  PopupPanel {
+    open: root.open && !(root.isNetwork && Dns.authorizing)
+    namespace: root.mode + "-panel"
+    onCloseRequested: root.close()
 
-    PanelWindow {
-      id: win
-      required property var modelData
-
-      screen: modelData
-      // Hidden while polkit asks for the password (DNS), so its window gets the keyboard.
-      visible: root.open && !(root.isNetwork && Dns.authorizing) && Hyprland.focusedMonitor?.name === modelData.name
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      color: "transparent"
-
-      WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: root.mode + "-panel"
-
-      onVisibleChanged: if (visible) keys.forceActiveFocus()
-
-      Item {
-        id: keys
-        anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: root.close()
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: root.close()
-      }
+    // The list, and the network panel's DNS column on its right.
+    Item {
+      readonly property bool dns: root.isNetwork && Dns.available
+      implicitWidth: 380 - 24 + (dns ? 340 : 0)
+      implicitHeight: Math.max(content.implicitHeight, dns ? dnsColumn.implicitHeight : 0)
 
       Rectangle {
-        anchors { top: parent.top; right: parent.right; topMargin: Theme.barHeight + 6; rightMargin: 8 }
-        // The network panel gets the DNS column on its right.
-        readonly property bool dns: root.isNetwork && Dns.available
-        width: 380 + (dns ? 340 : 0)
-        height: Math.min(Math.max(content.implicitHeight, dns ? dnsColumn.implicitHeight : 0) + 24,
-                         parent.height - Theme.barHeight - 40)
-        color: Theme.bg
-        border.color: Theme.accent
-        border.width: 2
+        visible: parent.dns
+        x: 380 - 12
+        anchors { top: parent.top; bottom: parent.bottom }
+        width: 1
+        color: Theme.muted
+      }
+      DnsColumn {
+        id: dnsColumn
+        visible: parent.dns
+        anchors { top: parent.top; right: parent.right }
+        width: 340 - 24
+      }
 
-        MouseArea { anchors.fill: parent } // keep clicks inside from closing the panel
+      Flickable {
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: 380 - 24
+        contentHeight: content.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
-        Rectangle {
-          visible: parent.dns
-          x: 380
-          anchors { top: parent.top; bottom: parent.bottom; margins: 12 }
-          width: 1
-          color: Theme.muted
-        }
-        DnsColumn {
-          id: dnsColumn
-          visible: parent.dns
-          anchors { top: parent.top; right: parent.right; margins: 12 }
-          width: 340 - 24
-        }
-
-        Flickable {
-          anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 12 }
-          width: 380 - 24
-          contentHeight: content.implicitHeight
-          clip: true
-          boundsBehavior: Flickable.StopAtBounds
+        ColumnLayout {
+          id: content
+          width: parent.width
+          spacing: 2
 
           ColumnLayout {
-            id: content
-            width: parent.width
-            spacing: 2
+          visible: root.isNetwork
+          Layout.fillWidth: true
+          spacing: 2
+
+          // ---- Addresses (click one to copy it) ----
+          SectionHeader {
+            visible: root.addresses.length > 0 || root.publicIp !== ""
+            icon: "󰩟"
+            title: "Addresses"
+            checked: true
+            showToggle: false
+          }
+
+          Repeater {
+            model: root.addresses
+
+            PanelRow {
+              required property var modelData
+              icon: "󰛳"
+              text: modelData.ip
+              detail: modelData.device
+              onClicked: Util.copy(modelData.ip)
+            }
+          }
+
+          PanelRow {
+            visible: root.publicIp !== ""
+            icon: "󰖟"
+            text: root.publicIp
+            detail: "Public"
+            clickable: root.publicIp !== "…"
+            onClicked: Util.copy(root.publicIp)
+          }
+
+          Divider {
+            visible: root.addresses.length > 0 || root.publicIp !== ""
+            topMargin: 8
+          }
+
+          // ---- Network ----
+          SectionHeader {
+            icon: root.wifiEnabled ? "󰖩" : "󰖪"
+            title: "Wi-Fi"
+            checked: root.wifiEnabled
+            action: root.wifiEnabled ? (rescan.running ? "Scanning…" : "Rescan") : ""
+            onActionClicked: rescan.run()
+            // rfkill, not just `nmcli radio`: systemd-rfkill saves the
+            // block across reboots for Wi-Fi and Bluetooth alike.
+            onToggled: Quickshell.execDetached(root.wifiEnabled
+              ? ["rfkill", "block", "wlan"]
+              : ["sh", "-c", "rfkill unblock wlan; nmcli radio wifi on"])
+          }
+
+          PanelRow {
+            visible: root.ethernet !== ""
+            icon: "󰈀"
+            text: root.ethernet
+            detail: "Wired"
+            active: true
+            clickable: false
+          }
+
+          Repeater {
+            model: root.wifiEnabled ? root.networks : []
 
             ColumnLayout {
-            visible: root.isNetwork
-            Layout.fillWidth: true
-            spacing: 2
-
-            // ---- Addresses (click one to copy it) ----
-            SectionHeader {
-              visible: root.addresses.length > 0 || root.publicIp !== ""
-              icon: "󰩟"
-              title: "Addresses"
-              checked: true
-              showToggle: false
-            }
-
-            Repeater {
-              model: root.addresses
-
-              PanelRow {
-                required property var modelData
-                icon: "󰛳"
-                text: modelData.ip
-                detail: modelData.device
-                onClicked: Util.copy(modelData.ip)
-              }
-            }
-
-            PanelRow {
-              visible: root.publicIp !== ""
-              icon: "󰖟"
-              text: root.publicIp
-              detail: "Public"
-              clickable: root.publicIp !== "…"
-              onClicked: Util.copy(root.publicIp)
-            }
-
-            Divider {
-              visible: root.addresses.length > 0 || root.publicIp !== ""
-              topMargin: 8
-            }
-
-            // ---- Network ----
-            SectionHeader {
-              icon: root.wifiEnabled ? "󰖩" : "󰖪"
-              title: "Wi-Fi"
-              checked: root.wifiEnabled
-              action: root.wifiEnabled ? (rescan.running ? "Scanning…" : "Rescan") : ""
-              onActionClicked: rescan.run()
-              // rfkill, not just `nmcli radio`: systemd-rfkill saves the
-              // block across reboots for Wi-Fi and Bluetooth alike.
-              onToggled: Quickshell.execDetached(root.wifiEnabled
-                ? ["rfkill", "block", "wlan"]
-                : ["sh", "-c", "rfkill unblock wlan; nmcli radio wifi on"])
-            }
-
-            PanelRow {
-              visible: root.ethernet !== ""
-              icon: "󰈀"
-              text: root.ethernet
-              detail: "Wired"
-              active: true
-              clickable: false
-            }
-
-            Repeater {
-              model: root.wifiEnabled ? root.networks : []
-
-              ColumnLayout {
-                id: netItem
-                required property var modelData
-                Layout.fillWidth: true
-                spacing: 0
-
-                PanelRow {
-                  icon: root.signalIcon(netItem.modelData.signal)
-                  text: netItem.modelData.ssid
-                  active: netItem.modelData.active
-                  detail: root.busy === netItem.modelData.ssid ? (action.connecting ? "Connecting… click to cancel" : "…")
-                      : root.failed === netItem.modelData.ssid ? root.failReason
-                      : netItem.modelData.active ? "Connected"
-                      : (netItem.modelData.saved ? "Saved " : "")
-                        + (netItem.modelData.enterprise && !netItem.modelData.saved ? "802.1X: Network settings " : "")
-                        + (netItem.modelData.secure ? "󰌾" : "")
-                  onClicked: root.activate(netItem.modelData)
-                }
-
-                // Password field for a new secured network (or a wrong saved password).
-                InputField {
-                  id: password
-                  visible: root.passwordFor === netItem.modelData.ssid
-                  Layout.fillWidth: true
-                  Layout.leftMargin: 38
-                  Layout.rightMargin: 10
-                  Layout.bottomMargin: 6
-                  secret: true
-                  placeholder: "Password, then Enter"
-                  onVisibleChanged: if (visible) { text = ""; focusInput(); }
-                  onAccepted: if (text !== "") root.connectWithPassword(netItem.modelData, text)
-                  onEscaped: root.passwordFor = ""
-                }
-              }
-            }
-
-            PanelRow {
-              visible: root.wifiEnabled && root.networks.length === 0
-              icon: "󰤮"
-              text: rescan.running ? "Scanning…" : "No networks found"
-              dim: true
-              clickable: false
-            }
-
-            // ---- A hidden network: its name, and a password unless it's open ----
-            PanelRow {
-              id: hiddenRow
-              visible: root.wifiEnabled
-              icon: "󰤫"
-              text: "Hidden network…"
-              dim: !root.hiddenOpen
-              readonly property string ssid: hiddenSsid.text
-              detail: root.busy !== "" && root.busy === ssid ? "Connecting… click to cancel"
-                  : root.failed !== "" && root.failed === ssid ? root.failReason : ""
-              onClicked: {
-                if (root.busy !== "" && root.busy === ssid) root.cancel();
-                else root.hiddenOpen = !root.hiddenOpen;
-              }
-            }
-            ColumnLayout {
-              visible: root.wifiEnabled && root.hiddenOpen
+              id: netItem
+              required property var modelData
               Layout.fillWidth: true
-              Layout.leftMargin: 38
-              Layout.rightMargin: 10
-              Layout.bottomMargin: 6
-              spacing: 4
-              onVisibleChanged: if (visible) { hiddenSsid.text = ""; hiddenPassword.text = ""; hiddenSsid.focusInput(); }
-
-              function connect() {
-                const ssid = hiddenSsid.text;
-                // wifi-connect checks the 32-byte limit.
-                if (ssid === "") return;
-                root.connect(ssid, "", hiddenPassword.text, true);
-              }
-              InputField {
-                id: hiddenSsid
-                Layout.fillWidth: true
-                placeholder: "Network name"
-                onAccepted: hiddenPassword.focusInput()
-                onEscaped: root.hiddenOpen = false
-              }
-              InputField {
-                id: hiddenPassword
-                Layout.fillWidth: true
-                secret: true
-                placeholder: "Password (empty if open), then Enter"
-                onAccepted: parent.connect()
-                onEscaped: root.hiddenOpen = false
-              }
-            }
-
-            }
-
-            // ---- Bluetooth ----
-            ColumnLayout {
-            visible: !root.isNetwork
-            Layout.fillWidth: true
-            spacing: 2
-
-            PanelRow {
-              visible: root.adapter === null
-              icon: "󰂲"
-              text: "No Bluetooth adapter."
-              dim: true
-              clickable: false
-            }
-
-            SectionHeader {
-              visible: root.adapter !== null
-              icon: root.btEnabled ? "󰂯" : "󰂲"
-              title: "Bluetooth"
-              checked: root.btEnabled
-              action: root.btEnabled ? (root.adapter?.discovering ? "Stop scan" : "Scan") : ""
-              onActionClicked: root.adapter.discovering = !root.adapter.discovering
-              // `bluetoothctl power off` doesn't survive a reboot (bluetoothd
-              // powers adapters on at start). An rfkill block does.
-              onToggled: Quickshell.execDetached(root.btEnabled
-                ? ["rfkill", "block", "bluetooth"]
-                : ["sh", "-c", "rfkill unblock bluetooth; sleep 1; bluetoothctl power on"])
-            }
-
-            Repeater {
-              model: root.btEnabled ? root.paired : []
-
-              ColumnLayout {
-                id: device
-                required property var modelData
-                // Its PipeWire card while it's connected as audio: mode and codec.
-                readonly property var audio: modelData.connected ? BtAudio.forDevice(modelData.address) : null
-                readonly property var codecs: !audio ? [] : audio.mode === "calls" ? audio.calls : audio.music
-                Layout.fillWidth: true
-                spacing: 4
-
-                PanelRow {
-                  icon: device.modelData.connected ? "󰂱" : "󰂯"
-                  text: device.modelData.name
-                  active: device.modelData.connected
-                  detail: device.modelData.pairing || root.pairingAddress === device.modelData.address ? "Pairing…"
-                      : device.modelData.connected
-                      ? (device.modelData.battery >= 0 ? `󰥉 ${device.modelData.battery}%  ` : "")
-                        + (device.audio && device.audio.codec ? device.audio.codec : "Connected")
-                        + (root.unpaired(device.modelData) ? "  · not paired: click to pair" : "")
-                      : root.unpaired(device.modelData) ? "Not paired: click to pair" : ""
-                  onClicked: root.unpaired(device.modelData) ? root.btPair(device.modelData) : root.btActivate(device.modelData)
-                }
-
-                // Music (A2DP) or calls (HSP/HFP: the microphone works, the sound is mono and narrow).
-                Segmented {
-                  visible: device.audio !== null && device.audio.music.length > 0 && device.audio.calls.length > 0
-                  Layout.leftMargin: 38
-                  options: [{ label: "󰝚  Music", value: "music" }, { label: "󰋎  Calls", value: "calls" }]
-                  current: device.audio ? device.audio.mode : ""
-                  onChosen: value => BtAudio.setMode(device.audio, value)
-                }
-                // Codecs for that mode, best first.
-                Segmented {
-                  visible: device.codecs.length > 1
-                  Layout.leftMargin: 38
-                  options: device.codecs.map(c => ({ label: c.codec || c.profile, value: c.profile }))
-                  current: device.audio ? device.audio.profile : ""
-                  onChosen: value => BtAudio.setProfile(device.audio, value)
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  visible: device.audio !== null && device.audio.calls.length > 0
-                  Layout.fillWidth: true
-                  Layout.leftMargin: 38
-                  Layout.rightMargin: 10
-                  Layout.bottomMargin: 4
-                  wrapMode: Text.Wrap
-                  text: device.audio && device.audio.mode === "calls"
-                      ? "Microphone on, sound in call quality. Music brings full quality back."
-                      : "Calls turns the headset's microphone on. Apps that open it switch on their own."
-                  color: Theme.fgDark
-                  font.family: Theme.font
-                  font.pixelSize: 11
-                }
-              }
-            }
-
-            PanelRow {
-              visible: root.btEnabled && root.paired.length === 0 && !(root.adapter?.discovering ?? false)
-              icon: "󰂲"
-              text: "No paired devices. Scan to add one."
-              dim: true
-              clickable: false
-            }
-
-            Repeater {
-              model: root.btEnabled && (root.adapter?.discovering ?? false) ? root.discovered : []
+              spacing: 0
 
               PanelRow {
-                required property var modelData
-                icon: "󰂰"
-                text: modelData.name
-                detail: modelData.pairing || root.pairingAddress === modelData.address ? "Pairing…" : "Pair"
-                onClicked: root.btPair(modelData)
+                icon: root.signalIcon(netItem.modelData.signal)
+                text: netItem.modelData.ssid
+                active: netItem.modelData.active
+                detail: root.busy === netItem.modelData.ssid ? (action.connecting ? "Connecting… click to cancel" : "…")
+                    : root.failed === netItem.modelData.ssid ? root.failReason
+                    : netItem.modelData.active ? "Connected"
+                    : (netItem.modelData.saved ? "Saved " : "")
+                      + (netItem.modelData.enterprise && !netItem.modelData.saved ? "802.1X: Network settings " : "")
+                      + (netItem.modelData.secure ? "󰌾" : "")
+                onClicked: root.activate(netItem.modelData)
+              }
+
+              // Password field for a new secured network (or a wrong saved password).
+              InputField {
+                id: password
+                visible: root.passwordFor === netItem.modelData.ssid
+                Layout.fillWidth: true
+                Layout.leftMargin: 38
+                Layout.rightMargin: 10
+                Layout.bottomMargin: 6
+                secret: true
+                placeholder: "Password, then Enter"
+                onVisibleChanged: if (visible) { text = ""; focusInput(); }
+                onAccepted: if (text !== "") root.connectWithPassword(netItem.modelData, text)
+                onEscaped: root.passwordFor = ""
               }
             }
+          }
 
+          PanelRow {
+            visible: root.wifiEnabled && root.networks.length === 0
+            icon: "󰤮"
+            text: rescan.running ? "Scanning…" : "No networks found"
+            dim: true
+            clickable: false
+          }
+
+          // ---- A hidden network: its name, and a password unless it's open ----
+          PanelRow {
+            id: hiddenRow
+            visible: root.wifiEnabled
+            icon: "󰤫"
+            text: "Hidden network…"
+            dim: !root.hiddenOpen
+            readonly property string ssid: hiddenSsid.text
+            detail: root.busy !== "" && root.busy === ssid ? "Connecting… click to cancel"
+                : root.failed !== "" && root.failed === ssid ? root.failReason : ""
+            onClicked: {
+              if (root.busy !== "" && root.busy === ssid) root.cancel();
+              else root.hiddenOpen = !root.hiddenOpen;
             }
+          }
+          ColumnLayout {
+            visible: root.wifiEnabled && root.hiddenOpen
+            Layout.fillWidth: true
+            Layout.leftMargin: 38
+            Layout.rightMargin: 10
+            Layout.bottomMargin: 6
+            spacing: 4
+            onVisibleChanged: if (visible) { hiddenSsid.text = ""; hiddenPassword.text = ""; hiddenSsid.focusInput(); }
 
-            // ---- Footer ----
-            Divider { visible: root.isNetwork; topMargin: 8 }
+            function connect() {
+              const ssid = hiddenSsid.text;
+              // wifi-connect checks the 32-byte limit.
+              if (ssid === "") return;
+              root.connect(ssid, "", hiddenPassword.text, true);
+            }
+            InputField {
+              id: hiddenSsid
+              Layout.fillWidth: true
+              placeholder: "Network name"
+              onAccepted: hiddenPassword.focusInput()
+              onEscaped: root.hiddenOpen = false
+            }
+            InputField {
+              id: hiddenPassword
+              Layout.fillWidth: true
+              secret: true
+              placeholder: "Password (empty if open), then Enter"
+              onAccepted: parent.connect()
+              onEscaped: root.hiddenOpen = false
+            }
+          }
+
+          }
+
+          // ---- Bluetooth ----
+          ColumnLayout {
+          visible: !root.isNetwork
+          Layout.fillWidth: true
+          spacing: 2
+
+          PanelRow {
+            visible: root.adapter === null
+            icon: "󰂲"
+            text: "No Bluetooth adapter."
+            dim: true
+            clickable: false
+          }
+
+          SectionHeader {
+            visible: root.adapter !== null
+            icon: root.btEnabled ? "󰂯" : "󰂲"
+            title: "Bluetooth"
+            checked: root.btEnabled
+            action: root.btEnabled ? (root.adapter?.discovering ? "Stop scan" : "Scan") : ""
+            onActionClicked: root.adapter.discovering = !root.adapter.discovering
+            // `bluetoothctl power off` doesn't survive a reboot (bluetoothd
+            // powers adapters on at start). An rfkill block does.
+            onToggled: Quickshell.execDetached(root.btEnabled
+              ? ["rfkill", "block", "bluetooth"]
+              : ["sh", "-c", "rfkill unblock bluetooth; sleep 1; bluetoothctl power on"])
+          }
+
+          Repeater {
+            model: root.btEnabled ? root.paired : []
+
+            ColumnLayout {
+              id: device
+              required property var modelData
+              // Its PipeWire card while it's connected as audio: mode and codec.
+              readonly property var audio: modelData.connected ? BtAudio.forDevice(modelData.address) : null
+              readonly property var codecs: !audio ? [] : audio.mode === "calls" ? audio.calls : audio.music
+              Layout.fillWidth: true
+              spacing: 4
+
+              PanelRow {
+                icon: device.modelData.connected ? "󰂱" : "󰂯"
+                text: device.modelData.name
+                active: device.modelData.connected
+                detail: device.modelData.pairing || root.pairingAddress === device.modelData.address ? "Pairing…"
+                    : device.modelData.connected
+                    ? (device.modelData.battery >= 0 ? `󰥉 ${device.modelData.battery}%  ` : "")
+                      + (device.audio && device.audio.codec ? device.audio.codec : "Connected")
+                      + (root.unpaired(device.modelData) ? "  · not paired: click to pair" : "")
+                    : root.unpaired(device.modelData) ? "Not paired: click to pair" : ""
+                onClicked: root.unpaired(device.modelData) ? root.btPair(device.modelData) : root.btActivate(device.modelData)
+              }
+
+              // Music (A2DP) or calls (HSP/HFP: the microphone works, the sound is mono and narrow).
+              Segmented {
+                visible: device.audio !== null && device.audio.music.length > 0 && device.audio.calls.length > 0
+                Layout.leftMargin: 38
+                options: [{ label: "󰝚  Music", value: "music" }, { label: "󰋎  Calls", value: "calls" }]
+                current: device.audio ? device.audio.mode : ""
+                onChosen: value => BtAudio.setMode(device.audio, value)
+              }
+              // Codecs for that mode, best first.
+              Segmented {
+                visible: device.codecs.length > 1
+                Layout.leftMargin: 38
+                options: device.codecs.map(c => ({ label: c.codec || c.profile, value: c.profile }))
+                current: device.audio ? device.audio.profile : ""
+                onChosen: value => BtAudio.setProfile(device.audio, value)
+              }
+              Text {
+                textFormat: Text.PlainText
+                visible: device.audio !== null && device.audio.calls.length > 0
+                Layout.fillWidth: true
+                Layout.leftMargin: 38
+                Layout.rightMargin: 10
+                Layout.bottomMargin: 4
+                wrapMode: Text.Wrap
+                text: device.audio && device.audio.mode === "calls"
+                    ? "Microphone on, sound in call quality. Music brings full quality back."
+                    : "Calls turns the headset's microphone on. Apps that open it switch on their own."
+                color: Theme.fgDark
+                font.family: Theme.font
+                font.pixelSize: 11
+              }
+            }
+          }
+
+          PanelRow {
+            visible: root.btEnabled && root.paired.length === 0 && !(root.adapter?.discovering ?? false)
+            icon: "󰂲"
+            text: "No paired devices. Scan to add one."
+            dim: true
+            clickable: false
+          }
+
+          Repeater {
+            model: root.btEnabled && (root.adapter?.discovering ?? false) ? root.discovered : []
 
             PanelRow {
-              visible: root.isNetwork
-              icon: "󰒓"
-              text: "Network settings (nmtui)"
-              dim: true
-              onClicked: root.openSettings()
+              required property var modelData
+              icon: "󰂰"
+              text: modelData.name
+              detail: modelData.pairing || root.pairingAddress === modelData.address ? "Pairing…" : "Pair"
+              onClicked: root.btPair(modelData)
             }
+          }
+
+          }
+
+          // ---- Footer ----
+          Divider { visible: root.isNetwork; topMargin: 8 }
+
+          PanelRow {
+            visible: root.isNetwork
+            icon: "󰒓"
+            text: "Network settings (nmtui)"
+            dim: true
+            onClicked: root.openSettings()
           }
         }
       }
