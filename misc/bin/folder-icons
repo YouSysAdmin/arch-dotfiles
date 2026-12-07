@@ -13,13 +13,12 @@
 # Papirus as it comes (no extra theme), anything else is one of --colors.
 
 set -euo pipefail
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
 
 src=/usr/share/icons
 name=Papirus-Accent
 out=${XDG_DATA_HOME:-$HOME/.local/share}/icons/$name
-conf=${XDG_STATE_HOME:-$HOME/.local/state}/hypr-theme/icons.conf
-
-die() { echo "folder-icons: $*" >&2; exit 1; }
+conf=$(state_dir)/hypr-theme/icons.conf
 
 # "name hex" per color: folder-<name>.svg's front (the 56x36 rect).
 colors() {

@@ -32,18 +32,14 @@ done
 
 # Kernel parameters from kernel-params/base and kernel-params/<profile>, added to
 # the default systemd-boot entry (not the fallback one, which stays a way back).
-entry=""
-if [[ -r /boot/loader/loader.conf ]] || sudo test -r /boot/loader/loader.conf; then
-  default=$(sudo awk '$1 == "default" { print $2 }' /boot/loader/loader.conf)
-  [[ -n $default ]] && entry="/boot/loader/entries/${default%.conf}.conf"
-fi
+entry=$(default_boot_entry) || entry=""
 for profile in base $(hardware_profiles); do
   params="$DOTFILES/kernel-params/$profile"
-  [[ -f $params && -n $entry ]] && sudo test -f "$entry" || continue
+  [[ -f $params && -n $entry ]] || continue
   for param in $(sed 's/#.*//' "$params"); do
-    if ! sudo grep -qE "^options .*(^| )${param//./\\.}( |$)" "$entry"; then
+    if ! has_kernel_param "$entry" "$param"; then
       log "Kernel parameter $param -> $entry"
-      sudo sed -i "s|^options .*|& $param|" "$entry"
+      add_kernel_param "$entry" "$param"
     fi
   done
 done
@@ -63,7 +59,7 @@ fi
 # home/zprofile then starts Hyprland. Takes effect at the next boot.
 dropin=/etc/systemd/system/getty@tty1.service.d/autologin.conf
 root_src=$(findmnt -nvo SOURCE /) # -v: without a Btrfs [/subvol] suffix
-if lsblk -s -no TYPE "$root_src" 2>/dev/null | grep -qx crypt; then
+if grep -qx crypt < <(lsblk -s -no TYPE "$root_src" 2>/dev/null); then
   log "Autologin on tty1 for $DOTFILES_USER (root is encrypted)"
   sudo install -d /etc/systemd/system/getty@tty1.service.d
   printf '%s\n' \

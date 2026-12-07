@@ -28,8 +28,8 @@ bin=$(dirname "$(realpath "$0")")
 repo=$(realpath "$bin/../..")
 # shellcheck source=/dev/null
 source "$repo/bin/lib.sh"
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
 
-die() { printf 'dotfiles: %s\n' "$*" >&2; exit 1; }
 ok() { printf '  \033[32mok\033[0m    %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m     %s\n' "$*"; }
 info() { printf '        %s\n' "$*"; }
@@ -37,11 +37,6 @@ info() { printf '        %s\n' "$*"; }
 # warning with the list on one line.
 report() {
   if [[ -z $1 ]]; then ok "$2"; else warn "$3: $(tr '\n' ' ' <<<"$1")${4:+($4)}"; fi
-}
-ask() {
-  local line
-  read -r -p "$1 [y/N] " line </dev/tty || line=""
-  [[ $line == [yY]* ]]
 }
 
 # The disk under /dev/mapper/cryptroot (the encrypted install), found without root.
@@ -116,12 +111,12 @@ fingerprint() {
   log "Fingerprint"
   need_packages fprintd
   # fprintd starts on demand (D-Bus). Without a device it says "No devices available".
-  if ! fprintd-list "$USER" 2>&1 | grep -q '^Fingerprints for user\|^found [1-9]'; then
+  if ! grep -q '^Fingerprints for user\|^found [1-9]' < <(fprintd-list "$USER" 2>&1); then
     fprintd-list "$USER" 2>&1 | sed 's/^/        /'
     die "no fingerprint reader that fprintd supports (https://fprint.freedesktop.org/supported-devices.html). sudo pacman -Rs fprintd undoes the install."
   fi
   [[ -e /usr/lib/security/pam_fprintd.so ]] || die "pam_fprintd.so is missing"
-  if fprintd-list "$USER" 2>/dev/null | grep -q ' - #'; then
+  if grep -q ' - #' < <(fprintd-list "$USER" 2>/dev/null); then
     ok "fingers already enrolled (fprintd-enroll adds another)"
   else
     echo "Enrolling your right index finger: touch the reader until it's done."
@@ -180,16 +175,6 @@ fido2() {
   echo "Test: sudo -k; sudo true"
 }
 
-# The default boot entry (loader.conf's `default`), as bin/install-system.sh finds it.
-boot_entry() {
-  local default
-  default=$(sudo awk '$1 == "default" { print $2 }' /boot/loader/loader.conf 2>/dev/null)
-  if [[ -z $default ]] || ! sudo test -f "/boot/loader/entries/${default%.conf}.conf"; then
-    die "no default systemd-boot entry in /boot/loader/loader.conf"
-  fi
-  echo "/boot/loader/entries/${default%.conf}.conf"
-}
-
 # The disk at boot: systemd-cryptsetup (sd-encrypt) tries the key first, then
 # asks for the password. Only the default entry gets the option: the fallback
 # entry keeps asking for the password alone.
@@ -198,12 +183,12 @@ disk_fido2() {
   # password. A key that isn't in at once won't be (a reboot brings it in).
   local dev entry pin=yes param=rd.luks.options=fido2-device=auto,token-timeout=1s
   dev=$(luks_device)
-  entry=$(boot_entry)
+  entry=$(default_boot_entry) || die "no default systemd-boot entry in /boot/loader/loader.conf"
   if [[ ${1:-} == off ]]; then
     log "Disk FIDO2: off"
     sudo systemd-cryptenroll --wipe-slot=fido2 "$dev"
     # Any rd.luks.options=fido2-device=auto..., also from an earlier version.
-    sudo sed -i -E '/^options /s/ rd\.luks\.options=fido2-device=auto[^ ]*//' "$entry"
+    remove_kernel_param "$entry" rd.luks.options=fido2-device=auto
     echo "Done: the disk asks for the password alone again."
     return
   fi
@@ -218,8 +203,8 @@ disk_fido2() {
   echo "Disk: $dev. You'll be asked for the disk password, then the key (PIN, touch)."
   echo "The password stays as a way in."
   sudo systemd-cryptenroll --fido2-device=auto --fido2-with-client-pin="$pin" "$dev"
-  sudo sed -i -E '/^options /s/ rd\.luks\.options=fido2-device=auto[^ ]*//' "$entry"
-  sudo sed -i "s|^options .*|& $param|" "$entry"
+  remove_kernel_param "$entry" rd.luks.options=fido2-device=auto
+  add_kernel_param "$entry" "$param"
   ok "$entry: $param"
   # sd-encrypt takes libfido2 into the initramfs when it's installed.
   sudo mkinitcpio -P
@@ -336,7 +321,7 @@ case $cmd in
     dev=$(luks_device)
     out=${1:-}
     if [[ -z $out ]]; then
-      dir=$("$bin/user-dir" DOCUMENTS)
+      dir=$(user_dir DOCUMENTS)
       mkdir -p "$dir"
       out="$dir/luks-header-$(cat /etc/hostname 2>/dev/null || echo host)-$(date +%Y%m%d).img"
     fi

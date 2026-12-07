@@ -18,8 +18,9 @@
 # call talks to the running mpv over its IPC socket instead of starting another.
 
 set -euo pipefail
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
 
-sock="${XDG_RUNTIME_DIR:-/tmp}/play-audio.sock"
+sock="$(runtime_dir)/play-audio.sock"
 
 # Send mpv commands (JSON arrays as separate arguments) to the running one.
 # Exit status 1 when there's none.
@@ -51,9 +52,10 @@ target() {
     *) [[ -e $1 ]] && realpath -- "$1" ;;
   esac
 }
-json() { python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@"; }
+# The arguments as a JSON array of strings.
+json() { jq -cn '$ARGS.positional' --args -- "$@"; }
 
-music() { "$(dirname "$(realpath "$0")")/user-dir" MUSIC; }
+music() { user_dir MUSIC; }
 playlists="$(music)/Playlists"
 # Playlist names: letters, digits, spaces and . _ - only, no leading dot.
 valid_name() { [[ $1 =~ ^[A-Za-z0-9_][A-Za-z0-9\ _.-]{0,63}$ ]]; }
@@ -71,14 +73,14 @@ case ${1:-} in
     done
     exit 0 ;;
   --playlist)
-    valid_name "${2:-}" || { echo "play-audio: bad playlist name" >&2; exit 1; }
+    valid_name "${2:-}" || die "bad playlist name"
     f="$playlists/$2.m3u"; [[ -f $f ]] || f="$playlists/$2.m3u8"
     [[ -f $f ]] || { notify-send -a Media "No playlist $2" "Nothing in $playlists."; exit 1; }
     set -- "$f" ;;
   --save)
     link=${2:-} name=${3:-Links}
     valid_link "$link" || { notify-send -a Media "Nothing to add" "Copy an http(s) link first."; exit 1; }
-    valid_name "$name" || { echo "play-audio: bad playlist name" >&2; exit 1; }
+    valid_name "$name" || die "bad playlist name"
     f="$playlists/$name.m3u"
     mkdir -p "$playlists"
     [[ -s $f ]] || printf '#EXTM3U\n' >"$f"

@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # Shared helpers for bin/install-*.sh (sourced, not executed).
 
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,4 +38,42 @@ feature_profiles() {
 
 has_profile() {
   [[ " $(hardware_profiles) $(feature_profiles) " == *" $1 "* ]]
+}
+
+# ---- systemd-boot: kernel parameters on the default entry ----
+# Only the default entry is edited: the fallback one stays a way back.
+
+# The default entry (loader.conf's `default`) as a path. False when there is none.
+default_boot_entry() {
+  local conf=/boot/loader/loader.conf default entry
+  [[ -r $conf ]] || sudo test -r "$conf" || return 1
+  default=$(sudo awk '$1 == "default" { print $2 }' "$conf" 2>/dev/null)
+  [[ -n $default ]] || return 1
+  entry="/boot/loader/entries/${default%.conf}.conf"
+  sudo test -f "$entry" || return 1
+  echo "$entry"
+}
+
+# A string as a literal in an extended regex (sed -E, grep -E).
+_ere_quote() { sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$1"; }
+# The delimiter for sed's s command around a parameter: one no parameter has.
+_sed_sep=$'\001'
+
+# has_kernel_param <entry> <param>: the entry's options have this exact word.
+has_kernel_param() {
+  sudo grep -qE "^options .*(^| )$(_ere_quote "$2")( |$)" "$1"
+}
+
+# add_kernel_param <entry> <param>: appended to the options line, once.
+add_kernel_param() {
+  local p=$2
+  has_kernel_param "$1" "$p" && return 0
+  p=${p//\\/\\\\}; p=${p//&/\\&}
+  sudo sed -i "s$_sed_sep^options .*$_sed_sep& $p$_sed_sep" "$1"
+}
+
+# remove_kernel_param <entry> <prefix>: every option starting with prefix goes,
+# e.g. "rd.luks.options=fido2-device=auto" also takes ",token-timeout=1s" with it.
+remove_kernel_param() {
+  sudo sed -i -E "/^options /s$_sed_sep $(_ere_quote "$2")[^ ]*$_sed_sep${_sed_sep}g" "$1"
 }

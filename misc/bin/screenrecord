@@ -15,22 +15,21 @@
 # for the bar (Quickshell).
 
 set -euo pipefail
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
 
 mode=${1:-region}
-runtime=${XDG_RUNTIME_DIR:-/tmp}
+runtime=$(runtime_dir)
 state="$runtime/screenrecord.json"
 settings="$runtime/hypr-settings.json"
-choices="${XDG_STATE_HOME:-$HOME/.local/state}/screenrecord.json"
-dir="$("$(dirname "$(realpath "$0")")/user-dir" VIDEOS)/Screencasts"
+choices="$(state_dir)/screenrecord.json"
+dir="$(user_dir VIDEOS)/Screencasts"
 
 # The recorder's pid, if one of ours is running.
 running_pid() {
   [[ -f $state ]] || return 1
   local pid
   pid=$(jq -r '.pid // empty' "$state" 2>/dev/null) || return 1
-  [[ $pid =~ ^[0-9]+$ ]] || return 1
-  # comm is cut to 15 characters.
-  [[ $(cat "/proc/$pid/comm" 2>/dev/null) == gpu-screen-reco* ]] || return 1
+  pid_is "$pid" gpu-screen-recorder || return 1
   printf '%s\n' "$pid"
 }
 
@@ -48,6 +47,12 @@ case $mode in
   region | output) ;;
   *) echo "usage: screenrecord [region|output|stop|status|folder]" >&2; exit 1 ;;
 esac
+
+# One start at a time: a second press while the first is still starting (picking
+# a region) would otherwise start a second recorder. Held until the recorder's
+# pid is in $state, so the next press finds it and stops it.
+exec 9>"$runtime/screenrecord.lock"
+flock -n 9 || exit 0
 
 # Already recording: this key stops it.
 if stop; then
@@ -96,11 +101,12 @@ if ((${#sources[@]})); then
 fi
 
 gpu-screen-recorder "${target[@]}" -f "$fps" -q "$quality" -k "$codec" \
-  -cursor yes -c mp4 -ac aac "${audio_args[@]}" -o "$file" &
+  -cursor yes -c mp4 -ac aac "${audio_args[@]}" -o "$file" 9>&- &
 pid=$!
 printf '{"pid":%d,"start":%d,"file":%s}\n' "$pid" "$(date +%s%3N)" \
   "$(jq -Rn --arg f "$file" '$f')" >"$state.tmp"
 mv "$state.tmp" "$state"
+exec 9>&-
 
 status=0
 wait "$pid" || status=$?

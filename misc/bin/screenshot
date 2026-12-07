@@ -4,8 +4,10 @@
 # to Screenshots in the Pictures directory (user-dirs.dirs, see
 # misc/bin/user-dir). `screenshot folder` opens that folder.
 
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
+
 mode=${1:-region}
-dir="$("$(dirname "$(realpath "$0")")/user-dir" PICTURES)/Screenshots"
+dir="$(user_dir PICTURES)/Screenshots"
 mkdir -p "$dir"
 [[ $mode == folder ]] && exec uwsm-app -- xdg-open "$dir"
 

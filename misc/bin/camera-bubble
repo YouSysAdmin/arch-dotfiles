@@ -22,6 +22,7 @@
 # corner rounding stops at 100 px, too little for a circle of most sizes.
 
 set -u
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
 
 device="" mirror=yes size=240 resolution=auto shape=square
 while (($#)); do
@@ -35,12 +36,13 @@ while (($#)); do
   esac
 done
 
-pidfile=${XDG_RUNTIME_DIR:-/tmp}/camera-bubble.pid
+runtime=$(runtime_dir)
+pidfile=$runtime/camera-bubble.pid
 
 # Already open: close it.
 if [[ -r $pidfile ]]; then
   pid=$(<"$pidfile")
-  if [[ $pid =~ ^[0-9]+$ ]] && [[ $(cat "/proc/$pid/comm" 2>/dev/null) == mpv ]]; then
+  if pid_is "$pid" mpv; then
     kill "$pid"
     exit 0
   fi
@@ -103,7 +105,7 @@ flip=""
 [[ $mirror == yes ]] && flip=hflip,
 
 # Circle: a mask with a soft 1.5 px edge, at the window's physical size.
-mask=${XDG_RUNTIME_DIR:-/tmp}/camera-bubble-mask-$need.png
+mask=$runtime/camera-bubble-mask-$need.png
 if [[ $shape == circle && $mask =~ ^[A-Za-z0-9/._-]+$ ]] && {
   [[ -s $mask ]] || ffmpeg -hide_banner -loglevel error -y -f lavfi \
     -i "color=c=black:s=${need}x${need},format=gray,geq=lum='255*clip((W/2-hypot(X-W/2+0.5,Y-H/2+0.5))/1.5,0,1)'" \

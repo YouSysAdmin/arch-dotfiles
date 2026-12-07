@@ -33,14 +33,13 @@
 # ~/.local/state/settings-backup/, then reloads Hyprland and the shell.
 
 set -euo pipefail
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
 
-state=${XDG_STATE_HOME:-$HOME/.local/state}
-config=${XDG_CONFIG_HOME:-$HOME/.config}
+state=$(state_dir)
+config=$(config_dir)
 localbin=$HOME/.local/bin
 bin=$(dirname "$(realpath "$0")")
 repo=$(realpath "$bin/../..")
-
-die() { echo "settings-backup: $*" >&2; exit 1; }
 
 # Temporary folders, removed on exit.
 temps=()
@@ -195,7 +194,7 @@ allowed() {
 }
 
 import_from() {
-  local archive=$1 yes=$2 tmp entry m n=0 target image line
+  local archive=$1 yes=$2 tmp entry m n=0 target image
   [[ -f $archive ]] || die "$archive: no such file"
   while read -r entry; do
     allowed "$entry" || die "$archive: unexpected entry '$entry', not importing"
@@ -221,8 +220,7 @@ import_from() {
   [[ -f $tmp/state/wallpaper.link ]] && echo "  wallpaper -> $(head -1 "$tmp/state/wallpaper.link")"
 
   if [[ $yes != 1 ]]; then
-    read -r -p "Import? [y/N] " line </dev/tty || line=""
-    [[ $line == [yY]* ]] || { echo "Nothing changed."; return 0; }
+    ask "Import?" || { echo "Nothing changed."; return 0; }
   fi
 
   # What's here now, in case you want it back.
@@ -284,7 +282,7 @@ case ${1:-} in
   export)
     out=${2:-}
     if [[ -z $out ]]; then
-      dir=$("$bin/user-dir" DOCUMENTS)
+      dir=$(user_dir DOCUMENTS)
       mkdir -p "$dir"
       out="$dir/settings-backup-$(date +%Y%m%d-%H%M).tar.gz"
     fi

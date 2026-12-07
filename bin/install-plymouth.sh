@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Plymouth boot splash and disk-password prompt in the colors of the current
 # theme (~/.local/state/hypr-theme/colors.sh, written by hypr/theme.lua,
-# Retro Stripes, the default, if Hyprland hasn't run yet).
+# the default theme from hypr/settings.lua if Hyprland hasn't run yet).
 #
 # Writes the "dotfiles" Plymouth theme, makes it the default and rebuilds the
 # initramfs when the theme or the mkinitcpio config changed. The theme is baked
@@ -16,12 +16,12 @@
 
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$DOTFILES/misc/lib/runtime.sh"
 
 command -v plymouth-set-default-theme >/dev/null || { log "Plymouth not installed, skipping"; exit 0; }
 
-BG='#111110' FG='#e8dec6' FG_DARK='#7d7258' FG_BRIGHT='#f6eddb' ACCENT='#e85237' RED='#da4e44'
-colors="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-theme/colors.sh"
-[[ -r $colors ]] && source "$colors"
+# Sets BG, FG, ACCENT, RED, ...
+theme_colors || die "can't read the default theme (config/hypr/settings.lua, config/hypr/themes)"
 
 # "#rrggbb" -> "r, g, b" as 0..1 floats for the Plymouth script.
 rgb() {
