@@ -144,7 +144,7 @@ boot_dirty=0
 sync
 
 say "Done: snapshot #$num is the root from the next boot on."
-echo "    The current root stays as ${old##*/} until the next rollback; to undo, roll back to #$before."
+echo "    The current root stays as ${old##*/} until the next rollback. To undo, roll back to #$before."
 if [[ -n $nested ]]; then
   echo "    Subvolumes inside the current root stay in ${old##*/}:"
   sed 's/^/      /' <<<"$nested"

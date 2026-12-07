@@ -12,6 +12,7 @@ lang=$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d '"' | head -1)
 [[ -n $lang ]] && LOCALES+=("$lang")
 read -ra extra <<<"${DOTFILES_LOCALES:-}"
 LOCALES+=("${extra[@]}")
+mapfile -t LOCALES < <(printf '%s\n' "${LOCALES[@]}" | awk '!seen[$0]++')
 
 log "Locales: ${LOCALES[*]}"
 for l in "${LOCALES[@]}"; do
