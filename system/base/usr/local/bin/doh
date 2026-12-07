@@ -205,6 +205,16 @@ reachable() {
   fi
 }
 
+# dnscrypt-proxy answers on 127.0.0.1:53 (waits up to 5 s).
+listening() {
+  local _
+  for _ in $(seq 50); do
+    grep -q '127.0.0.1:53 ' < <(ss -lnu 2>/dev/null) && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
 need_root() { [[ $EUID -eq 0 ]] || die "needs root (pkexec doh $*)"; }
 
 case ${1:-status} in
@@ -220,15 +230,18 @@ case ${1:-status} in
       preset "$provider" >/dev/null || die "unknown provider: $provider"
     fi
     write_toml "$provider" "$url"
-    printf 'enabled=1\nprovider=%s\nurl=%s\n' "$provider" "$url" >"$conf"
+    # Listening before NetworkManager points at it, and before doh.conf says
+    # enabled (resume would otherwise point DNS at a dead proxy).
+    if ! systemctl restart dnscrypt-proxy.service || ! listening; then
+      # Was it on with another provider: back to the network's DNS, not a dead proxy.
+      nm_network
+      systemctl disable --now dnscrypt-proxy.service doh-resolv.path >/dev/null 2>&1 || true
+      if [[ -f $conf ]]; then sed -i 's/^enabled=.*/enabled=0/' "$conf"; fi
+      die "dnscrypt-proxy didn't start (journalctl -u dnscrypt-proxy), DNS goes to the network's servers"
+    fi
     systemctl enable dnscrypt-proxy.service >/dev/null 2>&1
     systemctl enable --now doh-resolv.path >/dev/null 2>&1 || true
-    systemctl restart dnscrypt-proxy.service
-    # Listening before NetworkManager points at it.
-    for _ in $(seq 50); do
-      ss -lnu 2>/dev/null | grep -q '127.0.0.1:53 ' && break
-      sleep 0.1
-    done
+    printf 'enabled=1\nprovider=%s\nurl=%s\n' "$provider" "$url" >"$conf"
     rm -f "$paused"
     nm_local
     ;;
@@ -250,6 +263,7 @@ case ${1:-status} in
     # Paused, or the NetworkManager part missing (paused when the machine went down).
     [[ $(get enabled) == 1 && ( -e $paused || ! -e $nmconf ) ]] || exit 0
     reachable || exit 0
+    systemctl start dnscrypt-proxy.service >/dev/null 2>&1 && listening || exit 0
     rm -f "$paused"
     nm_local
     ;;
