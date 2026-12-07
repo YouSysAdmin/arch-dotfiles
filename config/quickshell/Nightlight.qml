@@ -8,7 +8,8 @@ pragma Singleton
 //
 // hyprsunset can't say whether it's neutral, so this is the source of truth:
 // it sends the state on every change and once a minute (also covering a
-// restarted hyprsunset, which starts neutral, see hypr/hyprsunset.conf).
+// restarted hyprsunset, which starts neutral: --identity in
+// systemd/user/hyprsunset.service.d/identity.conf).
 
 import Quickshell
 import Quickshell.Io
