@@ -2,6 +2,7 @@
 // Choosing an entry copies it back to the clipboard. Paste with SUPER+V.
 // Shift+Del deletes the chosen entry. Ctrl+Shift+Del (twice) or "Clear clipboard
 // history" (Enter twice) wipes the history and empties the clipboard itself.
+// Entries kept and emptying on time: shell.clipboard_* (misc/bin/clipboard-history).
 
 import Quickshell
 import Quickshell.Io
@@ -59,12 +60,11 @@ Scope {
     root.entries = root.entries.filter(e => e.line !== item.line);
   }
 
-  // The history and what's on the clipboard now (and the primary selection):
-  // emptied first, so the watcher has nothing to store again.
+  // The history and what's on the clipboard now (and the primary selection).
   function wipe() {
     root.confirmWipe = false;
     root.entries = [];
-    Quickshell.execDetached(["sh", "-c", "wl-copy --clear; wl-copy --primary --clear; cliphist wipe"]);
+    Quickshell.execDetached([Util.bin("clipboard-history"), "wipe"]);
   }
 
   function askWipe() {

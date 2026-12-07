@@ -264,6 +264,14 @@ local defaults = {
     -- countdown ends ("" for none; a notification shows either way).
     timer_presets = { 1, 5, 10, 25 },
     timer_sound = "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga",
+    -- Clipboard history (SUPER+CTRL+V, misc/bin/clipboard-history): entries kept,
+    -- and when it's emptied along with the clipboard itself. clipboard_clear:
+    -- "never", "logout" (when the session ends, so a shutdown too) or "shutdown"
+    -- (once per boot, kept over a logout). clipboard_clear_minutes: also emptied
+    -- this long after the last copy, 0 for never.
+    clipboard_max_items = 100,
+    clipboard_clear = "never",
+    clipboard_clear_minutes = 0,
     workspaces_shown = 5,         -- always shown, even when empty
     -- Music: the launcher's "Add link to playlist" puts the clipboard's link in
     -- <Music>/Playlists/<music_playlist>.m3u (misc/bin/play-audio).

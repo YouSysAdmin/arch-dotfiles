@@ -33,6 +33,7 @@ return {
     { id = "bar", title = "Bar", icon = "󰍜" },
     { id = "clock", title = "Clock and calendar", icon = "󰃭" },
     { id = "notes", title = "Notes and timer", icon = "󰠮" },
+    { id = "clipboard", title = "Clipboard", icon = "󰅍" },
     { id = "display", title = "Display", icon = "󰍹" },
     { id = "capture", title = "Screen capture", icon = "󰄀" },
     { id = "lock", title = "Lock screen", icon = "󰌾" },
@@ -126,6 +127,15 @@ return {
       { key = "notes_width", type = "number", label = "Width", min = 280, max = 900, step = 20 },
       { key = "notes_height", type = "number", label = "Height", min = 200, max = 800, step = 20 },
       { key = "notes_remote_images", type = "bool", label = "Remote images", note = "load https:// images in the view" },
+    },
+  },
+  {
+    page = "clipboard", id = "shell", title = "Clipboard history",
+    fields = {
+      { key = "clipboard_max_items", type = "number", label = "Entries kept", min = 10, max = 1000, step = 10 },
+      { key = "clipboard_clear", type = "choice", label = "Empty", note = "the history and the clipboard",
+        options = { { value = "never", label = "Never" }, { value = "logout", label = "At logout" }, { value = "shutdown", label = "At shutdown" } } },
+      { key = "clipboard_clear_minutes", type = "number", label = "Empty after (min)", note = "since the last copy, 0 turns it off", min = 0, max = 240, step = 5 },
     },
   },
   {

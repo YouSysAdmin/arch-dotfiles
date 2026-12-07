@@ -39,6 +39,7 @@ Also `initramfs` (rebuild), `gtk` (theme, icons, fonts again) and `shell` (resta
 | `play-audio <files>`      | Play music in the background, see [Media](/desktop/media/#music-in-the-background) |
 | `terminal-here <cmd>`     | Run a terminal in the focused terminal's directory (SUPER+Enter) |
 | `run-as-float <cmd>`      | Run a command in a floating terminal, see [Scripting](/customizing/scripting/#run-as-float) |
+| `clipboard-history wipe`  | Empty the clipboard history and the clipboard, see [Launcher](/desktop/launcher/#clipboard-history) |
 | `user-dir PICTURES`       | Your Pictures, Downloads, ... folder (from `user-dirs.dirs`)  |
 | `settings-backup export`  | Your settings in one archive, see [Updating](/getting-started/updating/#moving-to-a-new-install) |
 | `dk`                      | The default editor ([duck-editor](https://github.com/YouSysAdmin/duck-editor)) |

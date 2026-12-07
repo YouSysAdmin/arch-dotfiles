@@ -1,0 +1,19 @@
+# Clipboard history, started with the uwsm session. Replaces the unit cliphist
+# ships (same name, so `systemctl --user enable cliphist.service` picks this
+# one): misc/bin/clipboard-history adds the settings (entries kept, emptying at
+# logout, shutdown or after a while).
+[Unit]
+Description=Clipboard history (cliphist)
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/clipboard-history watch
+ExecStop=%h/.local/bin/clipboard-history stop
+Restart=on-failure
+Slice=background-graphical.slice
+
+[Install]
+WantedBy=graphical-session.target

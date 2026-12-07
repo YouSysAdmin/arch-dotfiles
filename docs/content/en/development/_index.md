@@ -30,7 +30,8 @@ config/hypr/            Hyprland (Lua): hyprland.lua requires the modules, setti
                         settings-schema.lua, theme.lua, themes/, hardware/, hyprlock, hypridle,
                         lib.lua (shared helpers: bind, xdg, read, atomic write, json, shq, ...)
 config/quickshell/      the shell: Bar.qml, panels, widgets/, ui/ (shared pieces), plugins/
-config/systemd/user/    quickshell.service, swayosd.service (OSD; theme.lua restarts it on a theme change)
+config/systemd/user/    quickshell.service, swayosd.service (OSD, theme.lua restarts it on a theme change),
+                        cliphist.service (replaces cliphist's own: misc/bin/clipboard-history)
 config/uwsm/            session environment (env, env-hyprland)
 config/git/             git config, global ignore, commit template
 config/mpv/             mpv (hardware decoding, yt-dlp at most 1080p, safe playlist handling)

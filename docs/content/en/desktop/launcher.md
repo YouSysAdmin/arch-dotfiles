@@ -32,6 +32,15 @@ an entry back, then paste with SUPER+V.
 - **Ctrl+Shift+Del** twice, or Enter twice on "Clear clipboard history" at the end of the list,
   deletes the whole history and empties the clipboard and the primary selection too.
 
+Settings → Clipboard (`clipboard_*` in settings.lua):
+
+- **Entries kept**: 100 by default. Older ones go at the next copy.
+- **Empty**: never, at logout (a shutdown ends the session too), or at shutdown (kept over a
+  logout). A crash or power loss that skips it empties at the next login.
+- **Empty after**: minutes since the last copy, 0 turns it off.
+
+Emptying always takes the clipboard itself too, not only the history.
+
 ## Minimized windows
 
 SUPER+M hides the active window, and an icon with their count shows after the workspaces. Click it

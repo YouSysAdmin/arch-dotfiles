@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Clipboard history (cliphist) as cliphist.service runs it, with the settings
+# from hypr/settings.lua:
+#   clipboard_max_items       entries kept
+#   clipboard_clear           "never", "logout" (when the session ends) or
+#                             "shutdown" (once per boot)
+#   clipboard_clear_minutes   empty it this long after the last copy (0: never)
+# Emptying takes the clipboard itself too, not only the history.
+#
+#   clipboard-history watch   store every copy, empty on time (the service)
+#   clipboard-history store   store one copy from stdin (wl-paste --watch runs it)
+#   clipboard-history stop    the service stops: logout or shutdown
+#   clipboard-history wipe    empty the history and the clipboard now
+set -euo pipefail
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/dotfiles.sh"
+
+stamp=$(df_runtime_dir)/clipboard-history.last
+boot_file=$(df_state_dir)/clipboard-history.boot
+
+number() {
+  local n
+  n=$(df_setting "$1" "$2")
+  [[ $n =~ ^[0-9]{1,6}$ ]] && printf '%s\n' "$n" || printf '%s\n' "$2"
+}
+
+mode() {
+  local m
+  m=$(df_setting clipboard_clear never)
+  case $m in
+    never | logout | shutdown) printf '%s\n' "$m" ;;
+    *) echo never ;;
+  esac
+}
+
+# The clipboard first, so the watcher has nothing left to store again. Without
+# a Wayland display (the session is ending) only the history.
+wipe() {
+  wl-copy --clear 2>/dev/null || true
+  wl-copy --primary --clear 2>/dev/null || true
+  cliphist wipe
+  rm -f "$stamp"
+}
+
+case ${1:-} in
+  store)
+    max=$(number clipboard_max_items 100)
+    ((max >= 1)) || max=100
+    # cliphist reads CLIPBOARD_STATE from wl-paste itself (skips "sensitive").
+    cliphist -max-items "$max" store
+    [[ ${CLIPBOARD_STATE:-data} != data ]] || touch "$stamp"
+    ;;
+  watch)
+    # A new session ("logout") or a new boot ("shutdown") starts empty, also
+    # when a crash or power loss skipped `stop`.
+    boot=$(cat /proc/sys/kernel/random/boot_id)
+    case $(mode) in
+      logout) wipe ;;
+      shutdown) [[ $(cat "$boot_file" 2>/dev/null) == "$boot" ]] || wipe ;;
+    esac
+    mkdir -p "$(dirname "$boot_file")"
+    printf '%s\n' "$boot" > "$boot_file"
+
+    wl-paste --watch "$0" store &
+    watcher=$!
+    # Run by hand (not in the service's cgroup): take the watcher along.
+    trap 'kill "$watcher" 2>/dev/null' EXIT
+    trap 'exit 143' TERM INT
+    while kill -0 "$watcher" 2>/dev/null; do
+      sleep 30 &
+      wait $! || true
+      minutes=$(number clipboard_clear_minutes 0)
+      if ((minutes > 0)) && [[ -e $stamp ]] &&
+          (($(date +%s) - $(stat -c %Y "$stamp") >= minutes * 60)); then
+        wipe
+      fi
+    done
+    # wl-paste ended (no display, ...): its status, so systemd restarts on a failure.
+    wait "$watcher"
+    ;;
+  stop)
+    case $(mode) in
+      logout) wipe ;;
+      shutdown) [[ $(systemctl is-system-running 2>/dev/null || true) != stopping ]] || wipe ;;
+    esac
+    ;;
+  wipe) wipe ;;
+  *)
+    sed -n '2,13s/^# \{0,1\}//p' "$0"
+    [[ ${1:-} == -h || ${1:-} == --help ]]
+    ;;
+esac
