@@ -2,7 +2,11 @@
 // keybindings menus.
 //   type to filter    Up/Down, Ctrl+J/K, Tab   move    Enter, click   choose    Esc   close
 //
-// Items: { text, detail, icon (glyph), image (url, preferred over icon), keywords }.
+// Items: { text, detail, icon (glyph), image (url, preferred over icon), keywords,
+// key (keeps the selection on it when items change, default: entry.id, then text) }.
+// keyPressed(event, item) comes first for every key in the search field: set
+// event.accepted to take it (e.g. Shift+Del to delete the chosen item). `hint`
+// shows under the list.
 // Matching is fuzzy. Ties keep the order of `items`, so callers decide what
 // comes first (e.g. most used apps).
 
@@ -21,7 +25,9 @@ Scope {
   property int maxRows: 10
   property int rowHeight: 40
   property int boxWidth: 640
+  property string hint: ""
   signal activated(var item)
+  signal keyPressed(var event, var item)
   signal closeRequested()
 
   property string query: ""
@@ -76,7 +82,7 @@ Scope {
     onShown: item => item.reset()
 
     Item {
-      implicitHeight: search.height + listArea.height + 1
+      implicitHeight: search.height + listArea.height + 1 + (hintText.visible ? hintText.height : 0)
 
       // On opening: an empty search with the keyboard in it, the first item chosen.
       function reset() {
@@ -114,6 +120,9 @@ Scope {
           }
 
           Keys.onPressed: event => {
+            event.accepted = false;
+            picker.keyPressed(event, picker.results[list.currentIndex]);
+            if (event.accepted) return;
             const ctrl = event.modifiers & Qt.ControlModifier;
             if (event.key === Qt.Key_Escape) picker.closeRequested();
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -172,11 +181,16 @@ Scope {
           // launcher item asks to confirm), stay on the same item: Enter must
           // never land on another one. Typing still goes back to the top.
           property string selectedKey: ""
-          function keyOf(item) { return item ? String(item.entry?.id ?? item.text ?? "") : ""; }
-          onCurrentIndexChanged: selectedKey = keyOf(picker.results[currentIndex])
+          // An item that went away (deleted): the one now in its place.
+          property int selectedIndex: 0
+          function keyOf(item) { return item ? String(item.key ?? item.entry?.id ?? item.text ?? "") : ""; }
+          onCurrentIndexChanged: {
+            selectedKey = keyOf(picker.results[currentIndex]);
+            selectedIndex = currentIndex;
+          }
           onModelChanged: {
             const i = picker.results.findIndex(r => keyOf(r) === selectedKey);
-            currentIndex = i >= 0 ? i : 0;
+            currentIndex = i >= 0 ? i : Math.max(0, Math.min(selectedIndex, picker.results.length - 1));
           }
 
           delegate: Rectangle {
@@ -250,6 +264,22 @@ Scope {
             }
           }
         }
+      }
+
+      Text {
+        id: hintText
+        textFormat: Text.PlainText
+        visible: picker.hint !== ""
+        anchors { top: listArea.bottom; left: parent.left; right: parent.right }
+        height: 28
+        leftPadding: 18
+        rightPadding: 18
+        verticalAlignment: Text.AlignVCenter
+        text: picker.hint
+        color: Theme.fgDark
+        font.family: Theme.font
+        font.pixelSize: 12
+        elide: Text.ElideRight
       }
     }
   }

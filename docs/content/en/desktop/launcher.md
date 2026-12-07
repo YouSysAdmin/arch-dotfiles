@@ -23,6 +23,15 @@ not disturb, night light, screenshots, clipboard history, keybindings and the pa
 
 See [Media](/desktop/media/).
 
+## Clipboard history
+
+SUPER+Ctrl+V lists what you copied (text and images, from cliphist), newest first. Enter copies
+an entry back, then paste with SUPER+V.
+
+- **Shift+Del** deletes the chosen entry. What's on the clipboard now stays.
+- **Ctrl+Shift+Del** twice, or Enter twice on "Clear clipboard history" at the end of the list,
+  deletes the whole history and empties the clipboard and the primary selection too.
+
 ## Minimized windows
 
 SUPER+M hides the active window, and an icon with their count shows after the workspaces. Click it

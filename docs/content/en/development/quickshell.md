@@ -60,7 +60,8 @@ replaces the file): restart the service then.
   `"plugins"`), and names in `disabled` never show. Disabled plugins are dropped from
   `Plugins.list` (`Plugins.all` keeps them for the settings panel), so their Main.qml isn't created.
 
-- **Shared pieces** in `ui/`: `Picker` (searchable list), `PanelRow`, `SectionHeader`, `Toggle`,
+- **Shared pieces** in `ui/`: `Picker` (searchable list, `keyPressed(event, item)` comes before
+  its own keys, `hint` is a line under the list, an item's `key` keeps the selection on it), `PanelRow`, `SectionHeader`, `Toggle`,
   `Slider`, `SliderRow`, `Segmented`, `Button`, `InputField`, `Divider`, `Label`, `Caption`,
   `TextAction` (a text link). `Command` runs a program and reports its output in `done`. A
   `run()` while it runs isn't dropped: it runs again once the current one exits. Use it instead of
