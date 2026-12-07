@@ -13,8 +13,8 @@
 #   2. A writable copy of snapshot N is made next to @.
 #   3. If the copy has another kernel than the one on the ESP (/boot isn't in
 #      the snapshots), its kernel goes to /boot and the initramfs is rebuilt
-#      with the copy's own mkinitcpio and config. On a failure here the ESP is
-#      restored and nothing else changes.
+#      with the copy's own mkinitcpio and config. On a failure before step 4 ends
+#      the ESP and @ are put back.
 #   4. @ is renamed to @.old (an earlier @.old is deleted first) and the copy
 #      becomes @.
 #
@@ -54,7 +54,25 @@ btrfs subvolume show "/.snapshots/$num/snapshot" >/dev/null 2>&1 || die "/.snaps
 
 top=$(mktemp -d /run/snapshot-rollback.XXXXXX)
 backup=""
+# Set while /boot holds the snapshot's kernels but @ is still the running
+# root: any exit before the swap puts /boot back.
+boot_dirty=0
+restore_boot() {
+  echo "snapshot-rollback: failed, restoring /boot. The root is unchanged." >&2
+  if cp -a "$backup"/. /boot/; then
+    boot_dirty=0
+  else
+    echo "snapshot-rollback: could not restore /boot. The old files are in $backup" >&2
+    backup=""
+  fi
+  [[ -e $new ]] && btrfs subvolume delete -R "$new" >/dev/null
+}
 cleanup() {
+  # Failed between the two renames: put the running root back as @.
+  if [[ -n ${old:-} && ! -e $top/$name && -e $old ]]; then
+    mv "$old" "$top/$name" || echo "snapshot-rollback: $top/$name is missing. ${old##*/} is the running root" >&2
+  fi
+  ((boot_dirty)) && restore_boot
   [[ -n $backup ]] && rm -rf "$backup"
   umount "$top" 2>/dev/null && rmdir "$top"
 }
@@ -92,18 +110,12 @@ for dir in "$new"/usr/lib/modules/*/; do
 done
 
 if ((${#changed[@]})); then
+  # mkinitcpio -P rebuilds every preset: back up all images, not only the changed kernels.
   backup=$(mktemp -d /var/tmp/snapshot-rollback-boot.XXXXXX)
-  for entry in "${changed[@]}"; do
-    base=${entry%%:*}
-    cp -a /boot/vmlinuz-"$base" /boot/initramfs-"$base"*.img "$backup"/ 2>/dev/null || true
-  done
-
-  restore_boot() {
-    echo "snapshot-rollback: initramfs failed; restoring /boot, nothing else changed" >&2
-    cp -a "$backup"/. /boot/
-    btrfs subvolume delete -R "$new" >/dev/null || true
-    exit 1
-  }
+  shopt -s nullglob
+  cp -a /boot/vmlinuz-* /boot/initramfs-*.img "$backup"/
+  shopt -u nullglob
+  boot_dirty=1
 
   for entry in "${changed[@]}"; do
     base=${entry%%:*} dir=${entry#*:}
@@ -117,7 +129,7 @@ if ((${#changed[@]})); then
     set -e
     for d in proc sys dev boot; do mount --rbind "/$d" "$1/$d"; done
     chroot "$1" mkinitcpio -P
-  ' _ "$new" || restore_boot
+  ' _ "$new"
 fi
 
 nested=$(btrfs subvolume list -o "$top/$name" | awk '{ print $NF }')
@@ -128,6 +140,7 @@ if [[ -e $old ]]; then
 fi
 mv "$top/$name" "$old"
 mv "$new" "$top/$name"
+boot_dirty=0
 sync
 
 say "Done: snapshot #$num is the root from the next boot on."
