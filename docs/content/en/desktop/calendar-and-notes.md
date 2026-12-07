@@ -49,5 +49,23 @@ them. **Edit** opens the note in your terminal editor (`apps.editor`, else `$EDI
 copies it. **Full** (or F11) spreads the notes over the screen, and they open that way until you
 go back with **Small**.
 
-How many, the folder and the size: `notes_*` in the Bar settings. `qs ipc call notes open 3`
-opens the third.
+### View
+
+**View** (or Ctrl+E) shows the note formatted: headings, bold and italic, lists, links, code and
+tables. **Write** (or Ctrl+E again) goes back to typing. The panel opens in the mode you left it in.
+The file is never rewritten for the view: what you typed stays as you typed it. HTML in a note
+shows as text, and links open in your browser or the file's app.
+
+- **Task boxes:** `- [ ] buy milk` and `- [x] done` (also with `*`, `+` or `1.`, indented too) show
+  as boxes. A click checks or unchecks one in the note itself.
+- **Images:** an image on a line of its own, `![a cat](img/cat.png)`, shows in the view, as wide as
+  the panel at most. The path can be relative to the notes folder (`img/cat.png`), absolute, or a
+  `file://` link. Only png, jpg, jpeg, webp, gif and avif. Others, and images inside a sentence,
+  show as links. Images from the web (`https://`) only load with **Remote images** on
+  (`notes_remote_images`): loading one tells its server you opened the note.
+- **Screenshots:** Ctrl+V while typing, with an image on the clipboard (a screenshot, a copied
+  picture), saves it to `img/` in the notes folder (`img/20261207-153000.png`) and puts
+  `![](img/20261207-153000.png)` on a line of its own. Text pastes as before.
+
+How many, the folder, the size and remote images: `notes_*` in Settings → Notes and timer.
+`qs ipc call notes open 3` opens the third.

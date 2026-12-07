@@ -252,10 +252,14 @@ local defaults = {
     calendar_agenda_days = 7,      -- the agenda beside the month: today and the next days
     -- Quick notes (the note icon, SUPER+SHIFT+S): this many notes (1-9), one file
     -- each (1.md, 2.md, ...) in notes_dir ("" = <Documents>/Notes), card size in px.
+    -- The view (Ctrl+E) shows images from the note's folder. With
+    -- notes_remote_images it also loads https:// ones (each view of the note
+    -- then fetches them, so a link in a pasted note can tell its owner it was read).
     notes_count = 7,
     notes_dir = "",
     notes_width = 440,
     notes_height = 340,
+    notes_remote_images = false,
     -- Timer (the timer icon): preset buttons in minutes, and the sound when a
     -- countdown ends ("" for none; a notification shows either way).
     timer_presets = { 1, 5, 10, 25 },

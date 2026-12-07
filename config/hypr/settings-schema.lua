@@ -125,6 +125,7 @@ return {
       { key = "notes_dir", type = "string", label = "Folder", note = "empty: Documents/Notes" },
       { key = "notes_width", type = "number", label = "Width", min = 280, max = 900, step = 20 },
       { key = "notes_height", type = "number", label = "Height", min = 200, max = 800, step = 20 },
+      { key = "notes_remote_images", type = "bool", label = "Remote images", note = "load https:// images in the view" },
     },
   },
   {

@@ -144,7 +144,21 @@ replaces the file): restart the service then.
   show up unless that note has unsaved typing), saved 700 ms after typing stops and on close.
   The folder is `shell.notes_path`, resolved in settings.lua from `notes_dir` or
   `user-dir DOCUMENTS`. The panel sits under the note icon (`Panels.notesX`, set by
-  `widgets/Notes.qml`); the open note is kept in `~/.local/state/quickshell-notes.json`.
+  `widgets/Notes.qml`). The open note, Full and View are kept in
+  `~/.local/state/quickshell-notes.json`. The view (Ctrl+E) is rendered from the editor's text by
+  `NoteMarkdown.js` (plain JS, testable without Qt), and the file is only written as typed.
+  `render()` splits the note into segments: Markdown, fenced code (shown as plain text) and images
+  alone on a line (an `Image`, `sourceSize.width` = the view's width in device pixels, no
+  `fillMode`, so Qt never scales one up while decoding). In the Markdown it puts a backslash before
+  every `<` and `![` (closing a code span around them), so md4c sees no HTML and loads no image.
+  Task items become links to `task:<line>`, which toggle that line in the source. Links (`[text](url)`
+  and bare URLs) become `<a>` tags that `render()` writes itself, with the theme's color as an
+  inline style: the Markdown importer colors links from the application palette and ignores
+  `linkColor`. These tags are the only raw HTML that gets through. Links go through
+  `linkTarget()` and `Util.validUrl` to `xdg-open` as one argv entry. Images: png, jpg, webp, gif,
+  avif, local (`file://`, absolute, relative to the note's folder), `https://` only with
+  `notes_remote_images`. Ctrl+V with an image (and no text) on the clipboard runs `wl-paste` into
+  `<note folder>/img/<date>-<time>.<ext>`, paths as `$1`.. of `sh -c`.
 
 - **Monitor arrangement:** `hypr/monitors.lua` builds every monitor's rule (mode, scale, ICC
   profile from `monitors.icc` matched by output name or description, plus
@@ -193,6 +207,7 @@ replaces the file): restart the service then.
 
 - **External data is untrusted.** Every `Text` uses `textFormat: Text.PlainText` (SSIDs, device
   names, clipboard entries and media titles could otherwise be parsed as HTML and load images).
+  The notes view alone renders Markdown, and only what `NoteMarkdown.js` made safe (see Quick notes).
   Outside strings go to programs as separate arguments after `--`, never through `sh -c`, and are
   validated first. "Play link" accepts one http(s) URL without whitespace, at most 2 KB. Album art
   loads only from `file://` and `https://`.

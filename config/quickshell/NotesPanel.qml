@@ -1,11 +1,17 @@
 // Quick notes under the bar's note icon (click it, SUPER+SHIFT+S, or
 // `qs ipc call notes toggle` / `open <n>`). After Tot on macOS: a row of colored
-// dots, one plain-text note each, in shell.notes_path (default
-// <Documents>/Notes/1.md .. N.md, N = shell.notes_count). Type right away; it
-// saves a moment after you stop. Ctrl+1..9 or a dot switches notes, Esc or a
-// click outside closes. Files edited elsewhere are picked up when they change.
+// dots, one note each, in shell.notes_path (default <Documents>/Notes/1.md .. N.md,
+// N = shell.notes_count). Type right away. It saves a moment after you stop.
+// Ctrl+1..9 or a dot switches notes, Esc or a click outside closes. Files edited
+// elsewhere are picked up when they change.
+// View (or Ctrl+E) shows the note as Markdown, rendered from the editor's text
+// through NoteMarkdown.js (raw HTML escaped, links checked). The file itself is
+// only ever written as typed. In the view, images alone on a line show (local
+// ones, https:// with shell.notes_remote_images) and task boxes toggle on a click.
+// Ctrl+V with an image in the clipboard saves it to <note folder>/img/ and links it.
 // Edit opens the note's file in apps.editor ($EDITOR when empty) in the terminal.
-// Full (or F11) spreads the panel over the screen, and it stays that way next time.
+// Full (or F11) spreads the panel over the screen. Full and View stay that way
+// next time.
 
 import Quickshell
 import Quickshell.Io
@@ -14,6 +20,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "ui"
+import "NoteMarkdown.js" as Md
 
 Scope {
   id: root
@@ -23,6 +30,7 @@ Scope {
   readonly property string dir: Settings.get("notes_path", "")
   readonly property int panelWidth: Settings.get("notes_width", 440)
   readonly property int panelHeight: Settings.get("notes_height", 340)
+  readonly property bool remoteImages: Settings.get("notes_remote_images", false) === true
 
   // Note texts by index, as last loaded or typed.
   property var contents: []
@@ -31,6 +39,9 @@ Scope {
   property int current: 0
   // Over the whole screen instead of a card under the bar.
   property bool full: false
+  // The rendered view instead of the editor. Edit by default: the panel is for
+  // typing right away.
+  property bool view: false
 
   readonly property var palette: [Theme.red, Theme.orange, Theme.yellow, Theme.green, Theme.cyan, Theme.blue, Theme.magenta]
   function dotColor(i) { return palette[i % palette.length]; }
@@ -41,6 +52,15 @@ Scope {
     const c = root.contents.slice();
     c[i] = text;
     root.contents = c;
+  }
+  // A note changed here (typed, a task box, a pasted image): written soon.
+  function edited(i, text) {
+    if (text === root.textOf(i)) return;
+    const d = Object.assign({}, root.dirty);
+    d[i] = true;
+    root.dirty = d;
+    root.setContent(i, text);
+    saveTimer.restart();
   }
 
   // Where the dot row and the last note are remembered.
@@ -53,6 +73,7 @@ Scope {
         const saved = JSON.parse(text());
         root.current = Math.max(0, Math.min(root.count - 1, saved.current | 0));
         root.full = saved.full === true;
+        root.view = saved.view === true;
       } catch (e) {}
     }
   }
@@ -65,11 +86,32 @@ Scope {
     Panels.notes = true;
   }
   function remember() {
-    stateFile.setText(JSON.stringify({ current: current, full: full }) + "\n");
+    stateFile.setText(JSON.stringify({ current: current, full: full, view: view }) + "\n");
   }
   function toggleFull() {
     full = !full;
     remember();
+  }
+  function toggleView() {
+    view = !view;
+    remember();
+  }
+
+  // A link clicked in the view: a task box, or a URL NoteMarkdown.js resolved
+  // and Util.validUrl agrees with. xdg-open takes no "--", so it gets one argv
+  // entry that starts with a scheme and can't pass for an option.
+  function openLink(link) {
+    const target = Md.linkTarget(link, root.dir);
+    if (!target) return;
+    if (target.task !== undefined) {
+      const text = Md.toggleTask(root.textOf(root.current), target.task);
+      if (text !== null) root.edited(root.current, text);
+      return;
+    }
+    const url = target.url;
+    if (!Util.validUrl(url, ["http", "https", "file"]) && !/^mailto:[^\s-]/.test(url)) return;
+    Quickshell.execDetached(["uwsm-app", "--", "xdg-open", url]);
+    Panels.notes = false;
   }
 
   // The folder has to exist before the first write.
@@ -125,6 +167,7 @@ Scope {
   onOpenChanged: if (!open) saveNow()
 
   PopupPanel {
+    id: panel
     open: root.open
     namespace: "notes-panel"
     anchorX: Panels.notesX
@@ -133,6 +176,8 @@ Scope {
     borderColor: root.dotColor(root.current)
     onCloseRequested: Panels.notes = false
     onShown: item => item.load()
+    // The view has no field of its own: its keys come here.
+    onKeyPressed: event => item?.handleKey(event)
 
     Item {
       id: content
@@ -141,18 +186,115 @@ Scope {
       implicitWidth: root.full ? (win?.width ?? 0) - 16 - 24 : root.panelWidth - 24
       implicitHeight: root.full ? (win?.height ?? 0) - Theme.barHeight - 14 - 24 : root.panelHeight - 24
 
+      readonly property int fontSize: root.full ? 15 : 13
+      // The view, rendered from the note's text only while it's on screen.
+      readonly property var segments: root.view
+          ? Md.render(root.textOf(root.current), {
+            dir: root.dir, remoteImages: root.remoteImages,
+            colors: { link: String(Theme.accent), box: String(Theme.fgDark), boxDone: String(Theme.green) }
+          }) : []
+      // Images are decoded at the width they're shown at, in device pixels.
+      readonly property int decodeWidth: Math.round(viewer.width * (Screen.devicePixelRatio || 1))
+
       function load() {
         editor.text = root.textOf(root.current);
         editor.cursorPosition = editor.length;
-        editor.forceActiveFocus();
+        focusMode();
+      }
+      function focusMode() {
+        if (root.view) {
+          viewer.contentY = 0;
+          panel.focusKeys();
+        } else {
+          editor.forceActiveFocus();
+        }
+      }
+
+      // Keys for both modes (the editor's, or the panel's in the view).
+      function handleKey(event) {
+        const ctrl = event.modifiers & Qt.ControlModifier;
+        if (event.key === Qt.Key_Escape) {
+          Panels.notes = false;
+        } else if (event.key === Qt.Key_F11) {
+          root.toggleFull();
+        } else if (ctrl && event.key === Qt.Key_E) {
+          root.toggleView();
+        } else if (ctrl && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
+          root.show(event.key - Qt.Key_1);
+        } else if (!root.view && ctrl && !(event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_V) {
+          paste();
+        } else if (root.view && scroll(event.key)) {
+          // scrolled
+        } else {
+          return;
+        }
+        event.accepted = true;
+      }
+      function scroll(key) {
+        const page = viewer.height - 40;
+        const by = { [Qt.Key_Up]: -40, [Qt.Key_Down]: 40, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page,
+                     [Qt.Key_Home]: -viewer.contentHeight, [Qt.Key_End]: viewer.contentHeight }[key];
+        if (by === undefined) return false;
+        viewer.contentY = Math.max(0, Math.min(viewer.contentHeight - viewer.height, viewer.contentY + by));
+        return true;
+      }
+
+      // Ctrl+V: an image (and no text, so text copied from an office app that
+      // also offers a picture of it pastes as text) goes to <note folder>/img/
+      // and gets a line of its own. Anything else pastes as before.
+      readonly property var imageTypes: ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" })
+      property int pasteNote: -1
+      property int pastePos: 0
+      function paste() {
+        pasteNote = root.current;
+        pastePos = editor.cursorPosition;
+        pasteTypes.run(["wl-paste", "--list-types"]);
+      }
+      Command {
+        id: pasteTypes
+        onDone: (out, err, code) => {
+          if (content.pasteNote !== root.current || root.view) return;
+          const types = out.split("\n").map(t => t.trim());
+          const image = Object.keys(content.imageTypes).find(t => types.includes(t));
+          if (code !== 0 || !image || types.some(t => t.startsWith("text/plain"))) {
+            editor.paste();
+            return;
+          }
+          // Paths as $1.. for the shell, never in the script. A name taken
+          // (two pastes in a second) gets -1, -2, ...
+          saveImage.run(["sh", "-c",
+            'mkdir -p -- "$1" && f="$1/$2.$3" && n=1 && while [ -e "$f" ]; do f="$1/$2-$n.$3"; n=$((n+1)); done && '
+            + 'wl-paste --type "$4" > "$f" && [ -s "$f" ] && printf "%s" "${f##*/}" || { rm -f -- "$f"; exit 1; }',
+            "sh", root.dir + "/img", Qt.formatDateTime(new Date(), "yyyyMMdd-HHmmss"), content.imageTypes[image], image]);
+        }
+      }
+      Command {
+        id: saveImage
+        onDone: (out, err, code) => {
+          if (code !== 0 || !/^[0-9]{8}-[0-9]{6}(-[0-9]+)?\.[a-z]+$/.test(out)) {
+            console.warn("notes: couldn't save the pasted image:", err.trim());
+            return;
+          }
+          if (content.pasteNote !== root.current) return;
+          const text = editor.text;
+          const pos = Math.min(content.pastePos, text.length);
+          const line = (pos > 0 && text[pos - 1] !== "\n" ? "\n" : "") + "![](img/" + out + ")"
+              + (pos < text.length && text[pos] !== "\n" ? "\n" : "");
+          editor.insert(pos, line);
+          editor.cursorPosition = pos + line.length;
+          root.edited(root.current, editor.text);
+        }
       }
 
       Connections {
         target: root
         function onCurrentChanged() { if (content.win?.visible) content.load(); }
-        // A change on disk to the note on screen (not while typing in it).
+        function onViewChanged() { if (content.win?.visible) content.focusMode(); }
+        // A change on disk, or from the view, to the note on screen (not while
+        // typing in it).
         function onContentsChanged() {
-          if (content.win?.visible && !root.dirty[root.current] && editor.text !== root.textOf(root.current)) {
+          const typing = editor.activeFocus && root.dirty[root.current];
+          if (content.win?.visible && !typing && editor.text !== root.textOf(root.current)) {
             const pos = editor.cursorPosition;
             editor.text = root.textOf(root.current);
             editor.cursorPosition = Math.min(pos, editor.length);
@@ -200,53 +342,79 @@ Scope {
           }
         }
 
-        ScrollView {
+        // Editor and view share the place: a column of readable width in the
+        // middle on a full screen.
+        Item {
           Layout.fillWidth: true
           Layout.fillHeight: true
-          // Full screen: a column of readable width in the middle.
           Layout.maximumWidth: root.full ? 960 : -1
           Layout.alignment: Qt.AlignHCenter
-          clip: true
 
-          TextArea {
-            id: editor
-            textFormat: TextEdit.PlainText
-            wrapMode: TextEdit.Wrap
-            color: Theme.fg
-            selectionColor: Theme.selection
-            selectedTextColor: Theme.fgBright
-            placeholderText: "Note " + (root.current + 1)
-            placeholderTextColor: Theme.fgDark
-            font.family: Theme.font
-            font.pixelSize: root.full ? 15 : 13
-            background: null
-            padding: 2
+          ScrollView {
+            anchors.fill: parent
+            visible: !root.view
+            clip: true
 
-            onTextChanged: {
-              if (!activeFocus || text === root.textOf(root.current)) return;
-              const d = Object.assign({}, root.dirty);
-              d[root.current] = true;
-              root.dirty = d;
-              root.setContent(root.current, text);
-              saveTimer.restart();
+            TextArea {
+              id: editor
+              textFormat: TextEdit.PlainText
+              wrapMode: TextEdit.Wrap
+              color: Theme.fg
+              selectionColor: Theme.selection
+              selectedTextColor: Theme.fgBright
+              placeholderText: "Note " + (root.current + 1)
+              placeholderTextColor: Theme.fgDark
+              font.family: Theme.font
+              font.pixelSize: content.fontSize
+              background: null
+              padding: 2
+
+              onTextChanged: if (activeFocus) root.edited(root.current, text)
+              Keys.onPressed: event => content.handleKey(event)
             }
+          }
 
-            Keys.onPressed: event => {
-              if (event.key === Qt.Key_Escape) {
-                Panels.notes = false;
-                event.accepted = true;
-              } else if (event.key === Qt.Key_F11) {
-                root.toggleFull();
-                event.accepted = true;
-              } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
-                root.show(event.key - Qt.Key_1);
-                event.accepted = true;
+          Flickable {
+            id: viewer
+            anchors.fill: parent
+            visible: root.view
+            clip: true
+            contentHeight: column.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+
+            Column {
+              id: column
+              width: viewer.width
+              spacing: 8
+
+              Text {
+                visible: root.textOf(root.current).trim() === ""
+                textFormat: Text.PlainText
+                text: "Note " + (root.current + 1) + " is empty. Ctrl+E to write."
+                color: Theme.fgDark
+                font.family: Theme.font
+                font.pixelSize: content.fontSize
+              }
+
+              // New delegates on every change: a Markdown Text given new text
+              // loses its paragraph spacing.
+              Repeater {
+                model: content.segments
+
+                Loader {
+                  required property var modelData
+                  readonly property var segment: modelData
+                  width: column.width
+                  sourceComponent: segment.kind === "image" ? imageSegment
+                      : segment.kind === "code" ? codeSegment : markdownSegment
+                }
               }
             }
           }
         }
 
-        // Words, characters, copy all.
+        // Words, characters, view, full, edit, copy all.
         RowLayout {
           Layout.fillWidth: true
 
@@ -258,6 +426,22 @@ Scope {
             color: Theme.fgDark
             font.family: Theme.font
             font.pixelSize: 11
+          }
+          Text {
+            textFormat: Text.PlainText
+            Layout.rightMargin: 10
+            text: root.view ? "󰷈 Write" : "󰈈 View"
+            color: viewArea.containsMouse ? Theme.accent : Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: 11
+            MouseArea {
+              id: viewArea
+              anchors.fill: parent
+              anchors.margins: -4
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.toggleView()
+            }
           }
           Text {
             textFormat: Text.PlainText
@@ -274,7 +458,7 @@ Scope {
               cursorShape: Qt.PointingHandCursor
               onClicked: {
                 root.toggleFull();
-                editor.forceActiveFocus();
+                content.focusMode();
               }
             }
           }
@@ -312,11 +496,95 @@ Scope {
                 editor.copy();
                 editor.deselect();
                 editor.cursorPosition = pos;
-                editor.forceActiveFocus();
+                content.focusMode();
                 copied.restart();
               }
             }
             Timer { id: copied; interval: 1200 }
+          }
+        }
+      }
+
+      // Markdown, as NoteMarkdown.render() made it safe: the one Text that isn't
+      // PlainText. Links go through root.openLink().
+      Component {
+        id: markdownSegment
+        Text {
+          text: parent?.segment.text ?? ""
+          textFormat: Text.MarkdownText
+          wrapMode: Text.Wrap
+          color: Theme.fg
+          // Link colors come from render() as inline styles: the Markdown
+          // importer reads no item's palette or linkColor.
+          font.family: Theme.font
+          font.pixelSize: content.fontSize
+          onLinkActivated: link => root.openLink(link)
+          HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        }
+      }
+
+      Component {
+        id: codeSegment
+        Rectangle {
+          implicitHeight: code.implicitHeight + 12
+          color: Theme.bgLight
+          radius: 4
+          Text {
+            id: code
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
+            text: parent.parent?.segment.text ?? ""
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+            color: Theme.fg
+            font.family: Theme.font
+            font.pixelSize: content.fontSize - 1
+          }
+        }
+      }
+
+      // An image alone on its line, decoded at the width shown, at most the
+      // view's height. No fillMode: with PreserveAspectFit Qt also scales a small
+      // image up while decoding, without it only down. Only a width is asked
+      // for, so the decoded image keeps its aspect ratio, and so does the item.
+      // One that doesn't load shows as its alt text or path.
+      Component {
+        id: imageSegment
+        Column {
+          id: shown
+          readonly property var segment: parent?.segment ?? ({})
+          readonly property bool failed: image.status === Image.Error
+          spacing: 2
+
+          Image {
+            id: image
+            source: content.decodeWidth > 0 ? shown.segment.source : ""
+            asynchronous: true
+            sourceSize.width: content.decodeWidth
+            visible: !shown.failed
+            width: implicitHeight > 0 ? Math.min(shown.width, implicitWidth, viewer.height * implicitWidth / implicitHeight) : 0
+            height: implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0
+
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.openLink(shown.segment.link)
+            }
+          }
+          Text {
+            visible: shown.failed || shown.segment.alt !== ""
+            width: shown.width
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            text: shown.failed ? "󰋩 " + (shown.segment.alt || shown.segment.source) : shown.segment.alt
+            color: shown.failed ? Theme.accent : Theme.fgDark
+            font.family: Theme.font
+            font.pixelSize: shown.failed ? content.fontSize : 11
+            MouseArea {
+              anchors.fill: parent
+              enabled: shown.failed
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.openLink(shown.segment.link)
+            }
           }
         }
       }
