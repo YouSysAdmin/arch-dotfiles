@@ -30,7 +30,7 @@ screenshot directory.
    - `install-packages.sh`: `packages/base.txt` plus the detected profiles' lists. Besides the
      hardware profiles (DMI) there are feature profiles from the system's setup
      (`feature_profiles` in `bin/lib.sh`): `btrfs` when `/` is on Btrfs.
-   - `install-system.sh`: sets up locales, copies `system/base` and `system/<profile>` into `/`
+   - `install-system.sh`: generates locales (en_US, the system's `LANG` and any in `DOTFILES_LOCALES`, e.g. `DOTFILES_LOCALES="uk_UA.UTF-8" ./install`), copies `system/base` and `system/<profile>` into `/`
      (keeping each file's mode), adds `kernel-params/base` and `kernel-params/<profile>` to the
      default systemd-boot entry only, hides the boot menu (`timeout 0`), enables tty1 autologin
      when `/` is on dm-crypt and, on Btrfs, makes sure `/.snapshots` exists (mode 750).

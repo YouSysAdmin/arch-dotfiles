@@ -5,10 +5,17 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-LOCALES=(en_US.UTF-8 uk_UA.UTF-8)
+# en_US (the defaults use it, e.g. the bar clock), the system's LANG and any
+# extra ones from $DOTFILES_LOCALES (space-separated, e.g. "uk_UA.UTF-8").
+LOCALES=(en_US.UTF-8)
+lang=$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d '"' | head -1)
+[[ -n $lang ]] && LOCALES+=("$lang")
+read -ra extra <<<"${DOTFILES_LOCALES:-}"
+LOCALES+=("${extra[@]}")
 
 log "Locales: ${LOCALES[*]}"
 for l in "${LOCALES[@]}"; do
+  [[ $l =~ ^[A-Za-z0-9_@.-]+$ ]] || continue
   sudo sed -i "s/^#\s*$l UTF-8/$l UTF-8/" /etc/locale.gen
 done
 sudo locale-gen >/dev/null

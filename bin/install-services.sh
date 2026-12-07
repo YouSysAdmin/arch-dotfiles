@@ -14,7 +14,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 user_services() {
   # These units are WantedBy=graphical-session.target, which uwsm brings up.
   log "User services"
-  systemctl --user enable quickshell.service swayosd.service hypridle.service hyprpolkitagent.service mako.service cliphist.service hyprsunset.service
+  # One by one: a missing unit is reported and the rest still get enabled.
+  local unit
+  for unit in quickshell.service swayosd.service hypridle.service hyprpolkitagent.service \
+      mako.service cliphist.service hyprsunset.service; do
+    systemctl --user enable "$unit" || warn "couldn't enable $unit"
+  done
   systemctl --user enable --now ssh-agent.socket
   # ~/.config/user-dirs.dirs and the directories in it (Downloads, Pictures, ...).
   xdg-user-dirs-update
