@@ -41,7 +41,7 @@ Scope {
 
   function copy(value, what) {
     if (!value) return;
-    ts.copyToClipboard(value);
+    Util.copy(value);
     Quickshell.execDetached(["notify-send", "-a", "Tailscale", "-t", "2000", "--", `Copied ${what}`, value]);
   }
 
@@ -79,7 +79,7 @@ Scope {
       onVisibleChanged: if (visible) {
         root.query = "";
         search.text = "";
-        if (ts.active && ts.peers.length > 0) search.forceActiveFocus();
+        if (ts.active && ts.peers.length > 0) search.focusInput();
         else keys.forceActiveFocus();
       }
 
@@ -161,9 +161,9 @@ Scope {
             }
 
             // ---- Connections (profiles) ----
-            Rectangle {
+            Divider {
               visible: ts.accounts.length > 1 || ts.accountsAccessDenied
-              Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted
+              topMargin: 6
             }
             SectionHeader {
               visible: ts.accounts.length > 1 || ts.accountsAccessDenied
@@ -191,9 +191,9 @@ Scope {
             }
 
             // ---- Exit node ----
-            Rectangle {
+            Divider {
               visible: ts.active && ts.exitNodes.length > 0
-              Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted
+              topMargin: 6
             }
             SectionHeader {
               visible: ts.active && ts.exitNodes.length > 0
@@ -221,9 +221,9 @@ Scope {
             }
 
             // ---- Machines ----
-            Rectangle {
+            Divider {
               visible: ts.active && ts.peers.length > 0
-              Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted
+              topMargin: 6
             }
             SectionHeader {
               visible: ts.active && ts.peers.length > 0
@@ -233,57 +233,21 @@ Scope {
             }
 
             // Search field.
-            Rectangle {
+            InputField {
+              id: search
               visible: ts.active && ts.peers.length > 0
               Layout.fillWidth: true
               Layout.leftMargin: 10
               Layout.rightMargin: 10
               Layout.bottomMargin: 4
-              implicitHeight: 30
-              color: Theme.bgLight
-              border.width: 1
-              border.color: search.activeFocus ? Theme.accent : Theme.muted
-
-              Text {
-                textFormat: Text.PlainText
-                id: searchIcon
-                anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                text: "󰍉"
-                color: search.activeFocus ? Theme.accent : Theme.fgDark
-                font.family: Theme.font
-                font.pixelSize: 14
+              icon: "󰍉"
+              placeholder: "Search machines (name, IP)"
+              onTextChanged: root.query = text
+              onEscaped: {
+                if (text !== "") text = "";
+                else root.open = false;
               }
-
-              TextInput {
-                id: search
-                anchors { left: searchIcon.right; leftMargin: 8; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                color: Theme.fgBright
-                font.family: Theme.font
-                font.pixelSize: 13
-                clip: true
-                onTextChanged: root.query = text
-                Keys.onEscapePressed: {
-                  if (text !== "") text = "";
-                  else root.open = false;
-                }
-                Keys.onReturnPressed: if (root.filteredPeers.length > 0) root.copy(root.peerIp(root.filteredPeers[0]), "IP")
-                Keys.onEnterPressed: if (root.filteredPeers.length > 0) root.copy(root.peerIp(root.filteredPeers[0]), "IP")
-
-                Text {
-                  textFormat: Text.PlainText
-                  visible: search.text === ""
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: "Search machines (name, IP)"
-                  color: Theme.fgDark
-                  font: search.font
-                }
-              }
-
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.IBeamCursor
-                onClicked: search.forceActiveFocus()
-              }
+              onAccepted: if (root.filteredPeers.length > 0) root.copy(root.peerIp(root.filteredPeers[0]), "IP")
             }
 
             PanelRow {
@@ -314,9 +278,9 @@ Scope {
             }
 
             // ---- Footer ----
-            Rectangle {
+            Divider {
               visible: ts.loginName !== "" || ts.tailnet !== ""
-              Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted
+              topMargin: 6
             }
             PanelRow {
               visible: ts.loginName !== "" || ts.tailnet !== ""

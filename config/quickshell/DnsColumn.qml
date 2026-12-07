@@ -89,36 +89,16 @@ ColumnLayout {
     Layout.topMargin: 4
     spacing: 6
 
-    Rectangle {
+    InputField {
+      id: urlInput
       Layout.fillWidth: true
       implicitHeight: 28
-      color: Theme.bgLight
-      border.width: 1
-      border.color: urlInput.activeFocus ? Theme.accent : Theme.muted
-
-      TextInput {
-        id: urlInput
-        anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-        verticalAlignment: TextInput.AlignVCenter
-        text: root.customUrl
-        color: Theme.fgBright
-        selectionColor: Theme.selection
-        font.family: Theme.font
-        font.pixelSize: 11
-        clip: true
-        onTextEdited: root.customUrl = text
-        Keys.onReturnPressed: Dns.enable("custom", text.trim())
-        Keys.onEnterPressed: Dns.enable("custom", text.trim())
-      }
-      Text {
-        textFormat: Text.PlainText
-        visible: urlInput.text === ""
-        anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-        text: "https://dns.nextdns.io/<id>"
-        color: Theme.fgDark
-        font.family: Theme.font
-        font.pixelSize: 11
-      }
+      fontSize: 11
+      selectionColor: Theme.selection
+      text: root.customUrl
+      placeholder: "https://dns.nextdns.io/<id>"
+      onEdited: root.customUrl = text
+      onAccepted: Dns.enable("custom", text.trim())
     }
     Button {
       Layout.fillWidth: false

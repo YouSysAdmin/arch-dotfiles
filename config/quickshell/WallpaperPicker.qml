@@ -19,18 +19,17 @@ Scope {
   property bool open: false
   property string current: ""
 
-  readonly property string home: Quickshell.env("HOME")
-  property string picturesDir: home + "/Pictures"   // until user-dir answers
+  property string picturesDir: Util.home + "/Pictures"   // until user-dir answers
   readonly property string dir: Quickshell.env("WALLPAPER_DIR") || picturesDir + "/Wallpapers"
 
   Process {
     running: true
-    command: ["user-dir", "PICTURES"]
+    command: [Util.bin("user-dir"), "PICTURES"]
     stdout: StdioCollector {
       onStreamFinished: if (text.trim().startsWith("/")) root.picturesDir = text.trim()
     }
   }
-  readonly property string stateLink: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/wallpaper"
+  readonly property string stateLink: Util.state("wallpaper")
 
   function toggle() {
     open = !open;

@@ -14,14 +14,10 @@ Item {
   property bool refreshing: false
   property string backendState: "Unknown"
   property string statusText: "Checking…"
-  property string selfName: ""
-  property string selfDnsName: ""
   property string selfIp: ""
   property string tailnet: ""
-  property string selfUserId: ""
   property string loginName: ""
   property var health: []
-  property bool fileSharing: false
   property string authUrl: ""
   property var peers: []
   property var exitNodes: []
@@ -46,9 +42,6 @@ Item {
     if (n > 3600) n = 3600
     return n
   }
-  readonly property bool busy: whichProcess.running || statusProcess.running
-                               || actionProcess.running || loginProcess.running || exitNodeProcess.running
-                               || switchProcess.running || operatorProcess.running
 
   property bool _prevRunning: false
   property string _loginOutput: ""
@@ -64,7 +57,6 @@ Item {
   function cleanDnsName(name) { return Model.cleanDnsName(name) }
   function displayHostName(hostName, dnsName) { return Model.displayHostName(hostName, dnsName) }
   function osIcon(os) { return Model.osIcon(os) }
-  function statusLabel() { return Model.statusLabel(backendState, needsLogin, running) }
 
   function clearError() { lastError = "" }
 
@@ -112,14 +104,10 @@ Item {
     _desired = -1
     backendState = "Unavailable"
     statusText = message
-    selfName = ""
-    selfDnsName = ""
     selfIp = ""
-    selfUserId = ""
     tailnet = ""
     loginName = ""
     health = []
-    fileSharing = false
     authUrl = ""
     peers = []
     exitNodes = []
@@ -149,14 +137,10 @@ Item {
     needsLogin = parsed.needsLogin
     authUrl = parsed.authUrl
     if (needsLogin && _loginInProgress && !_loginUrlOpened && authUrl !== "" && authUrl !== _preLoginAuthUrl) openAuthUrlFrom(authUrl, false)
-    selfName = parsed.selfName
-    selfDnsName = parsed.selfDnsName
     selfIp = parsed.selfIp
-    selfUserId = parsed.selfUserId
     tailnet = parsed.tailnet
     loginName = parsed.loginName
     health = parsed.health
-    fileSharing = parsed.fileSharing
     peers = parsed.running ? parsed.peers : []
     exitNodes = parsed.running ? parsed.exitNodes : []
 
@@ -243,28 +227,6 @@ Item {
     if (peer.HostName) return String(peer.HostName)
     var ips = filterIPv4(peer.TailscaleIPs || [])
     return ips.length > 0 ? ips[0] : ""
-  }
-
-  function copyToClipboard(value) {
-    var text = String(value || "")
-    if (text === "") return
-    Quickshell.execDetached(["wl-copy", "--", text])
-  }
-
-  function copyPeerIp(peer) {
-    if (!peer) return
-    var ips = filterIPv4(peer.TailscaleIPs || [])
-    copyToClipboard(ips.length > 0 ? ips[0] : "")
-  }
-
-  function copyPeerName(peer) {
-    if (!peer) return
-    copyToClipboard(displayHostName(peer.HostName, peer.DNSName))
-  }
-
-  function copyPeerDnsName(peer) {
-    if (!peer) return
-    copyToClipboard(cleanDnsName(peer.DNSName))
   }
 
 

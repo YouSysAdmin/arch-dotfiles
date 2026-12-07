@@ -91,7 +91,7 @@ Singleton {
 
   FileView {
     id: file
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/quickshell-timer.json"
+    path: Util.state("quickshell-timer.json")
     printErrors: false
     onLoaded: {
       let raw = null;

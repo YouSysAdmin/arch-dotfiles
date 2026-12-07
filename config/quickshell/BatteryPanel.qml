@@ -8,7 +8,6 @@
 //                  The switch happens at the next reboot (gpu-mode.service), so it asks first.
 
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.UPower
@@ -37,79 +36,69 @@ Scope {
   property string gpuConfirm: ""   // mode waiting for "Reboot now" / "Later"
 
   onOpenChanged: if (open) {
-    readLimit.running = true;
-    readHealth.running = true;
-    readGpu.running = true;
+    readLimit.run();
+    readHealth.run();
+    readGpu.run();
   } else {
     gpuConfirm = "";
   }
 
-  Process {
+  Command {
     id: readGpu
     command: ["/usr/local/bin/gpu-mode", "status"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const current = (text.match(/^current=(\w+)/m) || [])[1] || "";
-        root.gpuMode = current;
-        root.gpuPending = (text.match(/^pending=(\w+)/m) || [])[1] || "";
-      }
+    onDone: (out, err, code) => {
+      root.gpuMode = code === 0 ? (out.match(/^current=(\w+)/m) || [])[1] || "" : "";
+      root.gpuPending = (out.match(/^pending=(\w+)/m) || [])[1] || "";
     }
-    onExited: code => { if (code !== 0) root.gpuMode = ""; }
   }
 
   // Record the switch (pkexec, allowed without a password by the polkit rule),
-  // then reboot if asked to.
-  Process {
+  // then reboot if asked to. A request made while one runs (Cancel switch)
+  // follows it, and only the latest one may reboot.
+  Command {
     id: requestGpu
     property bool reboot: false
-    onExited: code => {
-      if (code === 0 && reboot) Quickshell.execDetached(["systemctl", "reboot"]);
-      readGpu.running = true;
+    onDone: (out, err, code) => {
+      if (code === 0 && reboot && !pending) Quickshell.execDetached(["systemctl", "reboot"]);
+      readGpu.run();
     }
   }
 
   function gpuRequest(mode, reboot) {
     root.gpuConfirm = "";
     requestGpu.reboot = reboot;
-    requestGpu.command = ["pkexec", "/usr/local/bin/gpu-mode", "request", mode];
-    requestGpu.running = true;
+    requestGpu.run(["pkexec", "/usr/local/bin/gpu-mode", "request", mode]);
   }
 
   function gpuLabel(mode) {
     return mode === "integrated" ? "Integrated" : "Hybrid";
   }
 
-  Process {
+  Command {
     id: readHealth
     command: ["sh", "-c", "for b in /sys/class/power_supply/BAT*; do cat $b/energy_full $b/energy_full_design 2>/dev/null || cat $b/charge_full $b/charge_full_design; break; done"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const [full, design] = text.trim().split("\n").map(Number);
-        root.health = full > 0 && design > 0 ? Math.round(full / design * 100) : 0;
-      }
+    onDone: out => {
+      const [full, design] = out.trim().split("\n").map(Number);
+      root.health = full > 0 && design > 0 ? Math.round(full / design * 100) : 0;
     }
   }
 
-  Process {
+  Command {
     id: readLimit
     command: ["asusctl", "battery", "info"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const m = text.match(/(\d+)%/);
-        root.chargeLimit = m ? parseInt(m[1]) : 0;
-      }
+    onDone: (out, err, code) => {
+      const m = out.match(/(\d+)%/);
+      root.chargeLimit = code === 0 && m ? parseInt(m[1]) : 0;
     }
-    onExited: code => { if (code !== 0) root.chargeLimit = 0; }
   }
 
-  Process {
+  Command {
     id: setLimit
-    onExited: readLimit.running = true
+    onDone: readLimit.run()
   }
 
   function limit(value) {
-    setLimit.command = ["asusctl", "battery", "limit", String(value)];
-    setLimit.running = true;
+    setLimit.run(["asusctl", "battery", "limit", String(value)]);
   }
 
   function duration(seconds) {
@@ -155,20 +144,13 @@ Scope {
     Layout.leftMargin: 10
     Layout.rightMargin: 10
 
-    Text {
-      textFormat: Text.PlainText
+    Label {
       text: parent.label
       color: Theme.fgDark
-      font.family: Theme.font
-      font.pixelSize: 12
       Layout.fillWidth: true
     }
-    Text {
-      textFormat: Text.PlainText
+    Label {
       text: parent.value
-      color: Theme.fg
-      font.family: Theme.font
-      font.pixelSize: 12
     }
   }
 
@@ -267,7 +249,7 @@ Scope {
           }
 
           // ---- Power profile ----
-          Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.muted }
+          Divider {}
 
           SectionHeader {
             icon: "󰓅"
@@ -311,7 +293,7 @@ Scope {
           }
 
           // ---- Charge limit (ASUS) ----
-          Rectangle { visible: root.chargeLimit > 0; Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.muted }
+          Divider { visible: root.chargeLimit > 0 }
 
           SectionHeader {
             visible: root.chargeLimit > 0
@@ -333,7 +315,7 @@ Scope {
           }
 
           // ---- Graphics (GPU mode) ----
-          Rectangle { visible: root.gpuMode !== ""; Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.muted }
+          Divider { visible: root.gpuMode !== "" }
 
           SectionHeader {
             visible: root.gpuMode !== ""

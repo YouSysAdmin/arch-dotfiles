@@ -58,13 +58,6 @@ Scope {
     return days === 0 ? hm : days === 1 ? "Yesterday " + hm : Qt.formatDate(d, "d MMM") + " " + hm;
   }
 
-  function iconUrl(icon) {
-    if (!icon) return "";
-    if (icon.startsWith("file://")) return icon;
-    if (icon.startsWith("/")) return "file://" + icon;
-    return Quickshell.iconPath(icon, true);
-  }
-
   // Groups show their newest few until expanded (by app name, while open).
   readonly property int fold: 3
   property var expanded: ({})
@@ -77,30 +70,6 @@ Scope {
   // What's on screen, in order (keyboard moves).
   readonly property var flat: Notifications.groups.reduce((all, g) => all.concat(shown(g)), [])
   function selected() { return flat[current] ?? null; }
-
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: Theme.fg
-    font.family: Theme.font
-    font.pixelSize: 12
-    verticalAlignment: Text.AlignVCenter
-  }
-
-  // A small text button: "Clear all", a notification's action, ...
-  component Link: Label {
-    id: link
-    property color hover: Theme.accent
-    signal clicked()
-    color: linkArea.containsMouse ? hover : Theme.fgDark
-    font.pixelSize: 11
-    MouseArea {
-      id: linkArea
-      anchors { fill: parent; margins: -4 }
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: link.clicked()
-    }
-  }
 
   Variants {
     model: Quickshell.screens
@@ -172,7 +141,7 @@ Scope {
               font.pixelSize: 13
               font.bold: true
             }
-            Link {
+            TextAction {
               visible: Notifications.count > 0
               text: "Clear all"
               hover: Theme.red
@@ -258,7 +227,7 @@ Scope {
                       font.bold: true
                       elide: Text.ElideRight
                     }
-                    Link {
+                    TextAction {
                       visible: group.modelData.items.length > 1
                       text: "󰅖"
                       hover: Theme.red
@@ -316,7 +285,7 @@ Scope {
                           Image {
                             id: appIcon
                             anchors.fill: parent
-                            source: root.iconUrl(row.n.icon)
+                            source: Util.iconUrl(row.n.icon)
                             sourceSize: Qt.size(48, 48)
                             visible: status === Image.Ready
                             asynchronous: true
@@ -368,7 +337,7 @@ Scope {
                             spacing: 14
                             Repeater {
                               model: row.n.actions
-                              Link {
+                              TextAction {
                                 required property var modelData
                                 text: modelData.label
                                 color: Theme.accent
@@ -381,7 +350,7 @@ Scope {
                           }
                         }
 
-                        Link {
+                        TextAction {
                           Layout.alignment: Qt.AlignTop
                           text: "󰅖"
                           hover: Theme.red
@@ -392,7 +361,7 @@ Scope {
                     }
                   }
 
-                  Link {
+                  TextAction {
                     visible: group.more > 0
                     Layout.leftMargin: 8
                     Layout.topMargin: 2

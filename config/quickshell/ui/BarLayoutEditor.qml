@@ -32,7 +32,7 @@ ColumnLayout {
   property string picked: ""
 
   // Lists from a Repeater's model arrive as Qt sequences, not JS arrays: copy
-  // anything array-like. A string or an empty table ({} from Lua) is no list.
+  // anything array-like (Util.list takes only real arrays). A string is no list.
   function list(x) {
     return x && typeof x !== "string" && typeof x.length === "number" ? Array.from(x).map(String) : [];
   }

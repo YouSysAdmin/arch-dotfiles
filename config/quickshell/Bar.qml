@@ -68,8 +68,8 @@ PanelWindow {
   Component { id: pluginGroup; PluginGroup {} }
 
   // Names listed one by one, placed or hidden (left out of "plugins").
-  readonly property var placed: list(layout.left).concat(list(layout.center), list(layout.right), list(layout.hidden)).map(String)
-  readonly property var disabled: list(layout.disabled).map(String)
+  readonly property var placed: Util.list(layout.left).concat(Util.list(layout.center), Util.list(layout.right), Util.list(layout.hidden))
+  readonly property var disabled: Util.list(layout.disabled)
 
   // Names -> entries: { widget }, { plugin } (plugins with a BarWidget.qml) or
   // { group, plugins } (grouped plugins, one entry where the first one is).
@@ -98,9 +98,7 @@ PanelWindow {
     return out;
   }
 
-  // An empty list comes through JSON as {}: treat anything not array-like as empty.
-  function list(x) { return x && typeof x !== "string" && typeof x.length === "number" ? Array.from(x) : []; }
-  readonly property var centerList: list(layout.center)
+  readonly property var centerList: Util.list(layout.center)
   readonly property int clockAt: centerList.indexOf("clock")
 
   // A row of widgets.
@@ -154,7 +152,7 @@ PanelWindow {
     anchors.left: parent.left
     anchors.leftMargin: 8
     anchors.verticalCenter: parent.verticalCenter
-    names: bar.list(bar.layout.left)
+    names: Util.list(bar.layout.left)
   }
 
   // Center: with a clock, the clock sits in the middle and the rest hangs off
@@ -183,6 +181,6 @@ PanelWindow {
     anchors.right: parent.right
     anchors.rightMargin: 12
     anchors.verticalCenter: parent.verticalCenter
-    names: bar.list(bar.layout.right)
+    names: Util.list(bar.layout.right)
   }
 }

@@ -11,7 +11,6 @@
 // The battery charge limit stays in the battery panel.
 
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import QtQuick
@@ -47,18 +46,18 @@ Scope {
   })
   readonly property var skipped: ["dgpu_disable", "gpu_mux_mode", "egpu_enable", "charge_mode"]
 
+  readonly property var profileOptions: profiles.map(p => ({ label: p, value: p }))
+
   readonly property var effectLabels: ({
     Static: "Static", Breathe: "Breathe", RainbowCycle: "Rainbow", RainbowWave: "Wave", Pulse: "Pulse",
   })
 
   onOpenChanged: if (open) refresh()
 
-  function refresh() {
-    if (!read.running) read.running = true;
-  }
+  function refresh() { read.run(); }
 
   // Everything in one go, sections split by "---".
-  Process {
+  Command {
     id: read
     command: ["sh", "-c", [
       "asusctl profile list 2>/dev/null", "echo ---",
@@ -67,9 +66,7 @@ Scope {
       "cat /etc/asusd/aura_*.ron 2>/dev/null", "echo ---",
       "asusctl armoury list 2>/dev/null",
     ].join("; ")]
-    stdout: StdioCollector {
-      onStreamFinished: root.parse(text)
-    }
+    onDone: out => root.parse(out)
   }
 
   function parse(text) {
@@ -104,15 +101,14 @@ Scope {
     root.attributes = attrs;
   }
 
-  // One change at a time, then read everything back.
-  Process {
+  // One change at a time, then read everything back. A change asked for while
+  // one runs follows it (the latest one wins).
+  Command {
     id: change
-    onExited: root.refresh()
+    onDone: root.refresh()
   }
   function run(args) {
-    if (change.running) return;
-    change.command = ["asusctl"].concat(args);
-    change.running = true;
+    change.run(["asusctl"].concat(args));
   }
 
   function hex(color) {
@@ -138,17 +134,6 @@ Scope {
 
   function info(name) {
     return root.attributeInfo[name] || { label: name.replace(/_/g, " ").replace(/^./, c => c.toUpperCase()) };
-  }
-
-  // Caption over a row of buttons.
-  component Caption: Text {
-    textFormat: Text.PlainText
-    Layout.fillWidth: true
-    Layout.leftMargin: 10
-    Layout.topMargin: 2
-    color: Theme.fgDark
-    font.family: Theme.font
-    font.pixelSize: 11
   }
 
   // Firmware attribute: label (and note) left, switch or slider right.
@@ -191,20 +176,10 @@ Scope {
       }
     }
 
-    Text {
-      textFormat: Text.PlainText
+    TextAction {
       visible: attr.modelData.kind === "range" && attr.modelData.def !== null && attr.modelData.value !== attr.modelData.def
       text: "Reset"
-      color: resetArea.containsMouse ? Theme.accent : Theme.fgDark
-      font.family: Theme.font
-      font.pixelSize: 11
-      MouseArea {
-        id: resetArea
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.run(["armoury", "set", attr.modelData.name, String(attr.modelData.def)])
-      }
+      onClicked: root.run(["armoury", "set", attr.modelData.name, String(attr.modelData.def)])
     }
 
     Item {
@@ -307,20 +282,20 @@ Scope {
             Caption { visible: root.profiles.length > 0; text: "On AC power" }
             Segmented {
               visible: root.profiles.length > 0
-              options: root.profiles.map(p => ({ label: p, value: p }))
+              options: root.profileOptions
               current: root.acProfile
               onChosen: value => root.run(["profile", "set", "-a", value])
             }
             Caption { visible: root.profiles.length > 0; text: "On battery" }
             Segmented {
               visible: root.profiles.length > 0
-              options: root.profiles.map(p => ({ label: p, value: p }))
+              options: root.profileOptions
               current: root.batteryProfile
               onChosen: value => root.run(["profile", "set", "-b", value])
             }
 
             // ---- Keyboard ----
-            Rectangle { visible: root.ledLevel !== ""; Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.muted }
+            Divider { visible: root.ledLevel !== "" }
             SectionHeader {
               visible: root.ledLevel !== ""
               icon: "󰌌"
@@ -385,27 +360,14 @@ Scope {
                 font.family: Theme.font
                 font.pixelSize: 13
               }
-              Rectangle {
+              InputField {
                 implicitWidth: 90
                 implicitHeight: 28
-                color: Theme.bgLight
-                border.color: hexInput.activeFocus ? Theme.accent : Theme.muted
-                border.width: 1
-                TextInput {
-                  id: hexInput
-                  anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-                  verticalAlignment: TextInput.AlignVCenter
-                  text: root.ledColor
-                  maximumLength: 6
-                  validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{0,6}/ }
-                  color: Theme.fgBright
-                  font.family: Theme.font
-                  font.pixelSize: 13
-                  function apply() { if (text.length === 6) root.setEffect(root.effect, text.toLowerCase()); }
-                  Keys.onReturnPressed: apply()
-                  Keys.onEnterPressed: apply()
-                  Keys.onEscapePressed: Panels.asus = false
-                }
+                text: root.ledColor
+                maximumLength: 6
+                validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{0,6}/ }
+                onAccepted: if (text.length === 6) root.setEffect(root.effect, text.toLowerCase())
+                onEscaped: Panels.asus = false
               }
               Rectangle {
                 implicitWidth: 28
@@ -417,7 +379,7 @@ Scope {
             }
 
             // ---- Firmware ----
-            Rectangle { visible: root.attributes.length > 0; Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.muted }
+            Divider { visible: root.attributes.length > 0 }
             SectionHeader {
               visible: root.attributes.length > 0
               icon: "󰻠"

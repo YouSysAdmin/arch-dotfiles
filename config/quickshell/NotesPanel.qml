@@ -47,7 +47,7 @@ Scope {
   // Where the dot row and the last note are remembered.
   FileView {
     id: stateFile
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/quickshell-notes.json"
+    path: Util.state("quickshell-notes.json")
     printErrors: false
     onLoaded: {
       try {

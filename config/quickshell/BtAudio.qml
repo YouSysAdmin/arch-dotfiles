@@ -13,6 +13,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "ui"
 
 Singleton {
   id: root
@@ -58,13 +59,12 @@ Singleton {
     cards = out;
   }
 
-  function refresh() {
-    if (!lister.running) lister.running = true;
-  }
-  Process {
+  // A card change while listing lists again after it.
+  function refresh() { lister.run(); }
+  Command {
     id: lister
     command: ["pactl", "-f", "json", "list", "cards"]
-    stdout: StdioCollector { onStreamFinished: root.parse(text) }
+    onDone: out => root.parse(out)
   }
 
   function setProfile(entry, profile) {

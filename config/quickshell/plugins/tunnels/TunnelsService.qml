@@ -15,6 +15,8 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import qs
+import qs.ui
 
 Item {
   id: root
@@ -66,21 +68,18 @@ Item {
 
   // ---- Snapshot ----
   readonly property string importDir: String(settings.import_dir || "")
+  // Asked while one runs (an action just finished): again after it.
   function refresh() {
-    if (status.running) return;
     refreshing = true;
-    status.command = [root.pluginDir + "/tunnel-status", importDir || downloads.path];
-    status.running = true;
+    status.run([root.pluginDir + "/tunnel-status", importDir || downloads.path]);
   }
-  Process {
+  Command {
     id: status
-    stdout: StdioCollector {
-      onStreamFinished: {
-        root.refreshing = false;
-        let d;
-        try { d = JSON.parse(text); } catch (e) { return; }
-        root.apply(d);
-      }
+    onDone: out => {
+      if (!status.pending) root.refreshing = false;
+      let d;
+      try { d = JSON.parse(out); } catch (e) { return; }
+      root.apply(d);
     }
   }
   function apply(d) {
@@ -121,7 +120,7 @@ Item {
     id: downloads
     property string path: ""
     running: true
-    command: [Quickshell.env("HOME") + "/.local/bin/user-dir", "DOWNLOAD"]
+    command: [Util.bin("user-dir"), "DOWNLOAD"]
     stdout: StdioCollector { onStreamFinished: downloads.path = text.trim() }
     onExited: root.refresh()
   }
@@ -264,7 +263,7 @@ Item {
   }
   function copy(value, what) {
     if (!value) return;
-    Quickshell.execDetached(["wl-copy", "--", value]);
+    Util.copy(value);
     note(`Copied ${what}`, value);
   }
 
@@ -276,7 +275,7 @@ Item {
   }
   FileView {
     id: memory
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/tunnels-plugin.json"
+    path: Util.state("tunnels-plugin.json")
     printErrors: false
     onLoaded: {
       try { root.lastUsed = String(JSON.parse(text()).lastUsed || ""); } catch (e) {}

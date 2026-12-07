@@ -122,7 +122,7 @@ Scope {
 
   function copy(value, what) {
     if (!value) return;
-    vpn.copyToClipboard(value);
+    Util.copy(value);
     Quickshell.execDetached(["notify-send", "-a", "Proton VPN", "-t", "2000", "--", `Copied ${what}`, String(value)]);
   }
 
@@ -145,7 +145,7 @@ Scope {
       onVisibleChanged: if (visible) {
         root.query = "";
         search.text = "";
-        if (vpn.loggedIn && vpn.countries.length > 0) search.forceActiveFocus();
+        if (vpn.loggedIn && vpn.countries.length > 0) search.focusInput();
         else keys.forceActiveFocus();
       }
 
@@ -305,9 +305,9 @@ Scope {
             }
 
             // ---- Protection: kill switch and NetShield up front, the rest under "More" ----
-            Rectangle {
+            Divider {
               visible: root.hasSettings
-              Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted
+              topMargin: 6
             }
             SectionHeader {
               visible: root.hasSettings
@@ -323,7 +323,7 @@ Scope {
               Layout.fillWidth: true
               spacing: 2
 
-              Label { text: "Kill switch: no internet outside the VPN"; Layout.topMargin: 0 }
+              SettingLabel { text: "Kill switch: no internet outside the VPN"; Layout.topMargin: 0 }
               Segmented {
                 Layout.leftMargin: 10
                 options: [{ label: "Off", value: 0 }, { label: "While connected", value: 1 }, { label: "Always", value: 2 }]
@@ -343,7 +343,7 @@ Scope {
                 Layout.rightMargin: 10
               }
 
-              Label { text: "NetShield: block at DNS"; visible: vpn.paid }
+              SettingLabel { text: "NetShield: block at DNS"; visible: vpn.paid }
               Segmented {
                 visible: vpn.paid
                 Layout.leftMargin: 10
@@ -384,9 +384,9 @@ Scope {
             }
 
             // ---- Countries ----
-            Rectangle {
+            Divider {
               visible: vpn.loggedIn && vpn.countries.length > 0
-              Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted
+              topMargin: 6
             }
             SectionHeader {
               visible: vpn.loggedIn && vpn.countries.length > 0
@@ -395,67 +395,30 @@ Scope {
               showToggle: false
             }
 
-            Rectangle {
+            InputField {
+              id: search
               visible: vpn.loggedIn && vpn.countries.length > 0
               Layout.fillWidth: true
               Layout.leftMargin: 10
               Layout.rightMargin: 10
               Layout.bottomMargin: 4
-              implicitHeight: 30
-              color: Theme.bgLight
-              border.width: 1
-              border.color: search.activeFocus ? Theme.accent : Theme.muted
-
-              Text {
-                id: searchIcon
-                textFormat: Text.PlainText
-                anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                text: "󰍉"
-                color: search.activeFocus ? Theme.accent : Theme.fgDark
-                font.family: Theme.font
-                font.pixelSize: 14
+              icon: "󰍉"
+              placeholder: "Search countries and cities"
+              onTextChanged: {
+                root.query = text;
+                root.expanded = root.filteredCountries.length === 1 ? root.filteredCountries[0].code : "";
               }
-
-              TextInput {
-                id: search
-                anchors { left: searchIcon.right; leftMargin: 8; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                color: Theme.fgBright
-                font.family: Theme.font
-                font.pixelSize: 13
-                clip: true
-                onTextChanged: {
-                  root.query = text;
-                  root.expanded = root.filteredCountries.length === 1 ? root.filteredCountries[0].code : "";
-                }
-                Keys.onEscapePressed: {
-                  if (text !== "") text = "";
-                  else root.open = false;
-                }
-                // Enter connects to the first match.
-                Keys.onReturnPressed: connectFirst()
-                Keys.onEnterPressed: connectFirst()
-                function connectFirst() {
-                  const c = root.filteredCountries[0];
-                  if (!c || c.locked) return;
-                  const q = root.query.trim().toLowerCase();
-                  const city = c.cities.find(ci => q && ci.name.toLowerCase().includes(q) && !c.name.toLowerCase().includes(q));
-                  vpn.connectTo(city ? { type: "city", country: c.code, city: city.name } : { type: "country", country: c.code });
-                }
-
-                Text {
-                  textFormat: Text.PlainText
-                  visible: search.text === ""
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: "Search countries and cities"
-                  color: Theme.fgDark
-                  font: search.font
-                }
+              onEscaped: {
+                if (text !== "") text = "";
+                else root.open = false;
               }
-
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.IBeamCursor
-                onClicked: search.forceActiveFocus()
+              // Enter connects to the first match.
+              onAccepted: {
+                const c = root.filteredCountries[0];
+                if (!c || c.locked) return;
+                const q = root.query.trim().toLowerCase();
+                const city = c.cities.find(ci => q && ci.name.toLowerCase().includes(q) && !c.name.toLowerCase().includes(q));
+                vpn.connectTo(city ? { type: "city", country: c.code, city: city.name } : { type: "country", country: c.code });
               }
             }
 
@@ -557,9 +520,9 @@ Scope {
             }
 
             // ---- Account ----
-            Rectangle {
+            Divider {
               visible: vpn.loggedIn
-              Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted
+              topMargin: 6
             }
             PanelRow {
               visible: vpn.loggedIn
@@ -575,11 +538,9 @@ Scope {
     }
   }
 
-  component Label: Text {
-    textFormat: Text.PlainText
+  // Caption over a setting's buttons.
+  component SettingLabel: Label {
     color: Theme.fgDark
-    font.family: Theme.font
-    font.pixelSize: 12
     Layout.leftMargin: 10
     Layout.topMargin: 6
     Layout.bottomMargin: 2

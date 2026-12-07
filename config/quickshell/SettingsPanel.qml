@@ -62,10 +62,10 @@ Scope {
   property bool sudoNoPasswd: false
   property bool authorizing: false
   property string sudoError: ""
-  Process {
+  Command {
     id: checkSudo
     command: ["sudo", "-k", "-n", "true"]
-    onExited: code => root.sudoNoPasswd = code === 0
+    onDone: (out, err, code) => root.sudoNoPasswd = code === 0
   }
   Process {
     id: setSudo
@@ -74,7 +74,7 @@ Scope {
       root.authorizing = false;
       // 126/127: the password dialog was dismissed.
       root.sudoError = code === 0 || code === 126 || code === 127 ? "" : setSudoErr.text.trim();
-      checkSudo.running = true;
+      checkSudo.run();
     }
   }
   function setSudoNoPasswd(on) {
@@ -90,7 +90,7 @@ Scope {
 
   onOpenChanged: if (open) {
     checkSnapshots.running = true;
-    checkSudo.running = true;
+    checkSudo.run();
     root.sudoError = "";
     root.query = "";
     root.values = JSON.parse(JSON.stringify(data?.ui ?? {}));

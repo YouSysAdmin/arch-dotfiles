@@ -336,7 +336,7 @@ Scope {
             }
           }
 
-          Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.muted }
+          Divider {}
 
           // Rollback confirmation.
           Text {

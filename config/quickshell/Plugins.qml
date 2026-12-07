@@ -18,11 +18,10 @@ Singleton {
     const value = Settings.get("plugins", []);
     return Array.isArray(value) ? value : [];
   }
-  function names(x) { return x && typeof x !== "string" && typeof x.length === "number" ? Array.from(x).map(String) : []; }
   readonly property var bar: Settings.get("bar", {})
-  readonly property var disabled: names(bar.disabled)
+  readonly property var disabled: Util.list(bar.disabled)
   // Listed one by one (not covered by "plugins").
-  readonly property var placed: names(bar.left).concat(names(bar.center), names(bar.right), names(bar.hidden))
+  readonly property var placed: Util.list(bar.left).concat(Util.list(bar.center), Util.list(bar.right), Util.list(bar.hidden))
   function isDisabled(p) {
     const name = "plugin:" + p.id;
     return disabled.includes(name) || (disabled.includes("plugins") && !placed.includes(name));
@@ -40,7 +39,7 @@ Singleton {
   }
 
   // ---- Groups: plugins with the same `group` in shell.plugins share one bar
-  // icon (BarGroup.qml) and switch with tabs in their panels (ui/PluginTabs.qml).
+  // icon (PluginGroup.qml) and switch with tabs in their panels (ui/PluginTabs.qml).
   // A plugin's Main.qml can tell the group about itself:
   //   title (tab label), icon (a glyph), available (false: left out, e.g. not
   //   installed), status: "off" | "on" | "busy" | "warning" | "error".

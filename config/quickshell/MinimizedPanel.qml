@@ -32,14 +32,6 @@ Scope {
     }
   }
 
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: Theme.fg
-    font.family: Theme.font
-    font.pixelSize: 12
-    verticalAlignment: Text.AlignVCenter
-  }
-
   Variants {
     model: Quickshell.screens
 
@@ -109,18 +101,10 @@ Scope {
               font.pixelSize: 13
               font.bold: true
             }
-            Label {
+            TextAction {
               visible: Minimized.count > 1
               text: "Restore all"
-              color: allArea.containsMouse ? Theme.accent : Theme.fgDark
-              font.pixelSize: 11
-              MouseArea {
-                id: allArea
-                anchors { fill: parent; margins: -4 }
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: Minimized.restoreAll()
-              }
+              onClicked: Minimized.restoreAll()
             }
           }
 
@@ -158,7 +142,7 @@ Scope {
                   Image {
                     id: appIcon
                     anchors.fill: parent
-                    source: Minimized.iconUrl(row.modelData.icon)
+                    source: Util.iconUrl(row.modelData.icon)
                     sourceSize: Qt.size(48, 48)
                     visible: status === Image.Ready
                     asynchronous: true

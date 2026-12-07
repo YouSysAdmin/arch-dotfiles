@@ -33,7 +33,7 @@ Scope {
   onOpenChanged: {
     if (open && isNetwork) {
       refresh();
-      rescan.running = true;
+      rescan.run();
       fetchPublicIp();
       Dns.refresh();
       if (Dns.state.enabled) Dns.runTest();
@@ -79,16 +79,13 @@ Scope {
     return (text || "").split("\n").filter(l => l !== "");
   }
 
-  function refresh() {
-    if (!poll.running) poll.running = true;
-  }
+  // A change while a poll runs polls again after it (the change isn't missed).
+  function refresh() { poll.run(); }
 
-  Process {
+  Command {
     id: poll
     command: ["sh", "-c", "nmcli radio wifi; echo ---; nmcli -t -f TYPE,STATE,CONNECTION,DEVICE device; echo ---; nmcli -t -f NAME,TYPE connection show; echo ---; nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan no; echo ---; ip -4 -o addr show scope global"]
-    stdout: StdioCollector {
-      onStreamFinished: root.parse(text)
-    }
+    onDone: out => root.parse(out)
   }
 
   function parse(text) {
@@ -148,40 +145,36 @@ Scope {
     root.networks = list;
   }
 
+  // Asked again while fetching (the network changed): fetched again after.
   function fetchPublicIp() {
-    if (root.publicIpUrl === "" || publicIpProc.running) return;
+    if (root.publicIpUrl === "") return;
     root.publicIp = "…";
-    publicIpProc.running = true;
+    publicIpProc.run();
   }
 
-  Process {
+  Command {
     id: publicIpProc
     command: ["curl", "-fsS", "--max-time", "5", root.publicIpUrl]
-    stdout: StdioCollector {
-      id: publicIpOut
-    }
-    onExited: code => {
-      const ip = publicIpOut.text.trim();
+    onDone: (out, err, code) => {
+      // A newer fetch follows: keep the ellipsis.
+      if (publicIpProc.pending) return;
+      const ip = out.trim();
       // Only something that looks like an IPv4/IPv6 address, not an error page.
       root.publicIp = code === 0 && /^[0-9a-fA-F.:]{3,45}$/.test(ip) ? ip : "";
     }
   }
 
-  function copy(text) {
-    Quickshell.execDetached(["wl-copy", "--", text]);
-  }
-
   // Rescan every 10 s while open. NetworkManager changes refresh the list.
-  Process {
+  Command {
     id: rescan
     command: ["nmcli", "device", "wifi", "rescan"]
-    onExited: root.refresh()
+    onDone: root.refresh()
   }
   Timer {
     interval: 10000
     running: root.open && root.wifiEnabled
     repeat: true
-    onTriggered: rescan.running = true
+    onTriggered: rescan.run()
   }
   Process {
     running: root.open
@@ -237,7 +230,7 @@ Scope {
   }
 
   function connect(ssid, security, password, hidden) {
-    const cmd = [Quickshell.env("HOME") + "/.local/bin/wifi-connect", "--security", security || ""];
+    const cmd = [Util.bin("wifi-connect"), "--security", security || ""];
     if (hidden) cmd.push("--hidden");
     if (password) cmd.push("--password-stdin");
     run(ssid, cmd.concat(["--", ssid]), password);
@@ -313,7 +306,7 @@ Scope {
     const path = row.path;
     if (pairProc.running || !/^\/org\/bluez\/hci[0-9]+\/dev(_[0-9A-F]{2}){6}$/.test(path)) return;
     root.pairingAddress = row.address;
-    pairProc.command = [Quickshell.env("HOME") + "/.local/bin/bt-pair", path];
+    pairProc.command = [Util.bin("bt-pair"), path];
     pairProc.running = true;
   }
   Process {
@@ -436,7 +429,7 @@ Scope {
                 icon: "󰛳"
                 text: modelData.ip
                 detail: modelData.device
-                onClicked: root.copy(modelData.ip)
+                onClicked: Util.copy(modelData.ip)
               }
             }
 
@@ -446,12 +439,12 @@ Scope {
               text: root.publicIp
               detail: "Public"
               clickable: root.publicIp !== "…"
-              onClicked: root.copy(root.publicIp)
+              onClicked: Util.copy(root.publicIp)
             }
 
-            Rectangle {
+            Divider {
               visible: root.addresses.length > 0 || root.publicIp !== ""
-              Layout.fillWidth: true; Layout.topMargin: 8; implicitHeight: 1; color: Theme.muted
+              topMargin: 8
             }
 
             // ---- Network ----
@@ -460,7 +453,7 @@ Scope {
               title: "Wi-Fi"
               checked: root.wifiEnabled
               action: root.wifiEnabled ? (rescan.running ? "Scanning…" : "Rescan") : ""
-              onActionClicked: rescan.running = true
+              onActionClicked: rescan.run()
               // rfkill, not just `nmcli radio`: systemd-rfkill saves the
               // block across reboots for Wi-Fi and Bluetooth alike.
               onToggled: Quickshell.execDetached(root.wifiEnabled
@@ -683,7 +676,7 @@ Scope {
             }
 
             // ---- Footer ----
-            Rectangle { visible: root.isNetwork; Layout.fillWidth: true; Layout.topMargin: 8; implicitHeight: 1; color: Theme.muted }
+            Divider { visible: root.isNetwork; topMargin: 8 }
 
             PanelRow {
               visible: root.isNetwork

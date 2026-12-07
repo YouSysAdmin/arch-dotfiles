@@ -40,7 +40,7 @@ Scope {
   // (Hyprland rejects others) and at least 960 px wide.
   readonly property var scaleCandidates: [1, 1.25, 1.5, 1.6, 1.75, 2, 2.5, 3]
 
-  readonly property string scaleDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/hypr-monitors"
+  readonly property string scaleDir: Util.state("hypr-monitors")
 
   // The monitor whose settings are shown (one at a time, so the panel stays
   // short with any number of them): the one the panel opened on, until
@@ -58,7 +58,7 @@ Scope {
   readonly property bool multi: layoutMonitors.length > 1
   readonly property bool hasInternal: layoutMonitors.some(m => m.internal)
   FileView {
-    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/hypr-layout.json"
+    path: Util.runtime("hypr-layout.json")
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -81,17 +81,13 @@ Scope {
     root.dispatch(`set_layout(${luaStr(mode)}, { ${entries.join(", ")} })`);
   }
 
-  function refresh() {
-    if (!read.running) read.running = true;
-  }
+  function refresh() { read.run(); }
 
   // Monitors, then the scales picked in this panel ("name=scale" lines).
-  Process {
+  Command {
     id: read
     command: ["sh", "-c", 'hyprctl monitors -j; echo; echo ---; for f in "$1"/scale-*; do [ -f "$f" ] && echo "${f##*/scale-}=$(cat "$f")"; done', "sh", root.scaleDir]
-    stdout: StdioCollector {
-      onStreamFinished: root.parse(text)
-    }
+    onDone: out => root.parse(out)
   }
 
   function parse(text) {
@@ -196,17 +192,6 @@ Scope {
     root.dispatch(`set_hdr(${luaStr(name)}, ${!!on}, ${n(nits)}, ${n(saturation)})`);
   }
 
-  // Small caption above a row of buttons.
-  component Caption: Text {
-    textFormat: Text.PlainText
-    Layout.fillWidth: true
-    Layout.leftMargin: 10
-    Layout.topMargin: 2
-    color: Theme.fgDark
-    font.family: Theme.font
-    font.pixelSize: 11
-  }
-
   Variants {
     model: Quickshell.screens
 
@@ -272,7 +257,7 @@ Scope {
                   ? `${root.hhmm(Nightlight.startMin)}–${root.hhmm(Nightlight.stopMin)}`
                   : "Not scheduled") + `  ·  ${Nightlight.temperature} K  ·  SUPER+CTRL+M`
             }
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.muted }
+            Divider {}
 
             // Arrangement, with more than one monitor.
             ColumnLayout {
@@ -318,7 +303,7 @@ Scope {
                 }
               }
 
-              Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.muted }
+              Divider {}
             }
 
             // One monitor at a time: pick which.

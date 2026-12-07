@@ -16,13 +16,10 @@ Scope {
 
   readonly property bool open: Panels.timer
 
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: Theme.fg
-    font.family: Theme.font
+  // Centered 13 px text: day numbers, times, ...
+  component Cell: Label {
     font.pixelSize: 13
     horizontalAlignment: Text.AlignHCenter
-    verticalAlignment: Text.AlignVCenter
   }
 
   // Round-ish icon button.
@@ -33,7 +30,7 @@ Scope {
     implicitWidth: 28
     implicitHeight: 28
     color: arrowArea.containsMouse ? Theme.selection : "transparent"
-    Label {
+    Cell {
       anchors.centerIn: parent
       text: arrow.icon
       color: Theme.fgDark
@@ -111,7 +108,7 @@ Scope {
             onChosen: value => Timers.setMode(value)
           }
 
-          Label {
+          Cell {
             Layout.alignment: Qt.AlignHCenter
             text: Timers.panelText
             color: Timers.active || Timers.state.durationMs > 0 ? Theme.fgBright : Theme.fgDark

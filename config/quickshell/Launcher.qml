@@ -21,7 +21,7 @@ Scope {
 
   FileView {
     id: history
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/launcher-history.json"
+    path: Util.state("launcher-history.json")
     printErrors: false
     onLoaded: {
       try { root.counts = JSON.parse(text()) || {}; } catch (e) { root.counts = {}; }
@@ -41,7 +41,7 @@ Scope {
       .map(p => new RegExp("^" + p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "i"));
   }
 
-  readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/quickshell"
+  readonly property string configDir: Util.configDir + "/quickshell"
 
   FileView {
     path: root.configDir + "/launcher-hidden"
@@ -63,12 +63,6 @@ Scope {
 
   function isHidden(e) {
     return root.hidden.some(re => re.test(e.id) || re.test(e.name));
-  }
-
-  function iconUrl(icon) {
-    if (!icon) return "";
-    if (icon.startsWith("/")) return "file://" + icon;
-    return Quickshell.iconPath(icon, true);
   }
 
   // System actions: run `cmd` (argv) or `ipc` (qs ipc call <target> <fn>).
@@ -93,44 +87,33 @@ Scope {
     { text: "Network", detail: "Wi-Fi, VPN", icon: "󰖩", ipc: ["network", "toggle"], bind: "Network panel", keywords: "wifi wi-fi network vpn internet" },
   ].map(i => Object.assign({ system: true }, i))
 
-  // Keybinding per description (hyprctl binds), read when the launcher opens.
-  property var bindKeys: ({})
-  function keysOf(b) {
-    const mods = [];
-    if (b.modmask & 64) mods.push("SUPER");
-    if (b.modmask & 4) mods.push("CTRL");
-    if (b.modmask & 8) mods.push("ALT");
-    if (b.modmask & 1) mods.push("SHIFT");
-    const key = b.key || "";
-    return key && !key.startsWith("XF86") ? mods.concat([key.length === 1 ? key.toUpperCase() : key]).join("+") : "";
-  }
-  Process {
-    running: Panels.launcher
-    command: ["hyprctl", "binds", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const m = {};
-        try {
-          for (const b of JSON.parse(text)) {
-            const k = root.keysOf(b);
-            if (b.description && k && !m[b.description]) m[b.description] = k;
-          }
-        } catch (e) {}
-        root.bindKeys = m;
-      }
+  // Keybinding per description (hyprctl binds, Binds.qml), read when the launcher opens.
+  readonly property var bindKeys: {
+    const m = {};
+    for (const b of Binds.list) {
+      const k = root.keysOf(b);
+      if (b.description && k && !m[b.description]) m[b.description] = k;
     }
+    return m;
+  }
+  function keysOf(b) {
+    const key = b.key || "";
+    return key && !key.startsWith("XF86") ? Binds.mods(b).concat([key.length === 1 ? key.toUpperCase() : key]).join("+") : "";
   }
 
   // The item waiting for its second Enter (entry id).
   property string confirming: ""
   Connections {
     target: Panels
-    function onLauncherChanged() { root.confirming = ""; }
+    function onLauncherChanged() {
+      root.confirming = "";
+      if (Panels.launcher) Binds.refresh();
+    }
   }
 
   // Playlists in <Music>/Playlists (misc/bin/play-audio), read when the
   // launcher opens. Names are checked by play-audio before they're listed.
-  readonly property string playAudio: Quickshell.env("HOME") + "/.local/bin/play-audio"
+  readonly property string playAudio: Util.bin("play-audio")
   readonly property string musicPlaylist: Settings.get("music_playlist", "Links")
   property var playlists: []
   Process {
@@ -192,7 +175,7 @@ Scope {
       .map(e => ({
         text: e.name,
         detail: e.genericName || "",
-        image: root.iconUrl(e.icon),
+        image: Util.iconUrl(e.icon),
         icon: "󰣆",
         keywords: (e.keywords || []).join(" ") + " " + e.id + " " + (e.comment || ""),
         entry: e,
@@ -202,7 +185,7 @@ Scope {
     const minimized = Minimized.windows.map(w => ({
       text: w.title,
       detail: "Minimized · " + w.name,
-      image: root.iconUrl(w.icon),
+      image: Util.iconUrl(w.icon),
       icon: "󰖰",
       keywords: "minimized window restore " + w.cls,
       action: "restore",
@@ -217,29 +200,25 @@ Scope {
   // can neither run through a shell nor pass for an mpv option.
   function playableUrl(text) {
     const url = text.trim();
-    if (url.length === 0 || url.length > 2048) return "";
-    if (/[\s\x00-\x1f\x7f]/.test(url)) return "";
-    return /^https?:\/\/[^\/\s?#]+/i.test(url) ? url : "";
+    return Util.validUrl(url, ["http", "https"]) ? url : "";
   }
 
-  Process {
+  Command {
     id: clipboard
     property string mode: "play"   // play, audio (sound only) or save (to the playlist)
     command: ["sh", "-c", "wl-paste --no-newline --type text 2>/dev/null | head -c 4096"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const url = root.playableUrl(text);
-        if (url === "") {
-          Quickshell.execDetached(["notify-send", "-a", "Media", clipboard.mode === "save" ? "Nothing to add" : "Nothing to play", "Copy an http(s) link first."]);
-          return;
-        }
-        if (clipboard.mode === "save") {
-          Quickshell.execDetached([root.playAudio, "--save", url, root.musicPlaylist]);
-          return;
-        }
-        const mode = clipboard.mode === "audio" ? ["--no-video", "--force-window=no"] : ["--force-window=immediate"];
-        Quickshell.execDetached(["uwsm-app", "--", "mpv"].concat(mode, ["--", url]));
+    onDone: out => {
+      const url = root.playableUrl(out);
+      if (url === "") {
+        Quickshell.execDetached(["notify-send", "-a", "Media", clipboard.mode === "save" ? "Nothing to add" : "Nothing to play", "Copy an http(s) link first."]);
+        return;
       }
+      if (clipboard.mode === "save") {
+        Quickshell.execDetached([root.playAudio, "--save", url, root.musicPlaylist]);
+        return;
+      }
+      const mode = clipboard.mode === "audio" ? ["--no-video", "--force-window=no"] : ["--force-window=immediate"];
+      Quickshell.execDetached(["uwsm-app", "--", "mpv"].concat(mode, ["--", url]));
     }
   }
 
@@ -270,13 +249,13 @@ Scope {
     }
     // After the launcher has closed, so the region selection gets the screen.
     if (app.shot) {
-      Quickshell.execDetached(["sh", "-c", 'sleep 0.3; exec "$0" "$1"', Quickshell.env("HOME") + "/.local/bin/screenshot", app.shot]);
+      Quickshell.execDetached(["sh", "-c", 'sleep 0.3; exec "$0" "$1"', Util.bin("screenshot"), app.shot]);
       return;
     }
 
     if (app.action === "camera") {
       const dev = String(Settings.get("camera_device", "") || "");
-      Quickshell.execDetached(["uwsm-app", "--", Quickshell.env("HOME") + "/.local/bin/camera-bubble",
+      Quickshell.execDetached(["uwsm-app", "--", Util.bin("camera-bubble"),
         "--mirror", Settings.get("camera_mirror", true) === false ? "no" : "yes",
         "--size", String(Math.round(Number(Settings.get("camera_size", 240)) || 240)),
         "--shape", Settings.get("camera_shape", "square") === "circle" ? "circle" : "square",
@@ -294,12 +273,12 @@ Scope {
     }
     if (app.action === "music-save") {
       clipboard.mode = "save";
-      clipboard.running = true;
+      clipboard.run();
       return;
     }
     if (app.action === "play" || app.action === "audio") {
       clipboard.mode = app.action;
-      clipboard.running = true;
+      clipboard.run();
     } else if (app.panel === "wallpaper") {
       Quickshell.execDetached(["qs", "ipc", "call", "wallpaper", "toggle"]);
     } else if (app.panel) {

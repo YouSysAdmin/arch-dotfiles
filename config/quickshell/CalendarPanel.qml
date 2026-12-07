@@ -15,6 +15,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
+import "ui"
 
 Scope {
   id: root
@@ -126,15 +127,12 @@ Scope {
 
   // Links from the feed are outside data: https only, one argv entry, no shell.
   function safeUrl(url) {
-    return typeof url === "string" && url.length <= 2048 && /^https:\/\/[^\s]+$/.test(url);
+    return Util.validUrl(url, ["https"]);
   }
   function openUrl(url) {
     if (!safeUrl(url)) return;
     Quickshell.execDetached(["uwsm-app", "--", "xdg-open", url]);
     Panels.calendar = false;
-  }
-  function copy(text) {
-    Quickshell.execDetached(["wl-copy", "--", text]);
   }
   // "Monday, 1 December · 10:00–11:00", or a range of days for multi-day ones.
   function when(e) {
@@ -190,13 +188,10 @@ Scope {
     return (today - start) / (end - start);
   }
 
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: Theme.fg
-    font.family: Theme.font
+  // Centered 13 px text: day numbers, times, ...
+  component Cell: Label {
     font.pixelSize: 13
     horizontalAlignment: Text.AlignHCenter
-    verticalAlignment: Text.AlignVCenter
   }
 
   // Month navigation arrow.
@@ -207,7 +202,7 @@ Scope {
     implicitWidth: 28
     implicitHeight: 28
     color: arrowArea.containsMouse ? Theme.selection : "transparent"
-    Label {
+    Cell {
       anchors.centerIn: parent
       text: arrow.icon
       color: Theme.fgDark
@@ -295,12 +290,12 @@ Scope {
             ColumnLayout {
               Layout.alignment: Qt.AlignHCenter
               spacing: 0
-              Label {
+              Cell {
                 Layout.alignment: Qt.AlignHCenter
                 text: root.locale.toString(root.today, "dddd")
                 color: Theme.fgDark
               }
-              Label {
+              Cell {
                 Layout.alignment: Qt.AlignHCenter
                 text: root.locale.toString(root.today, "d MMMM")
                 color: Theme.fgBright
@@ -313,7 +308,7 @@ Scope {
             RowLayout {
               Layout.fillWidth: true
               spacing: 10
-              Label {
+              Cell {
                 text: root.today.getFullYear()
                 color: Theme.fgDark
                 font.pixelSize: 11
@@ -328,7 +323,7 @@ Scope {
                   color: Theme.accent
                 }
               }
-              Label {
+              Cell {
                 text: Math.floor(root.yearProgress * 100) + "%"
                 color: Theme.fgDark
                 font.pixelSize: 11
@@ -345,7 +340,7 @@ Scope {
               Repeater {
                 model: (root.weekNumbers ? [""] : []).concat(
                     [0, 1, 2, 3, 4, 5, 6].map(i => root.locale.dayName((root.weekStart + i) % 7, Locale.ShortFormat)))
-                Label {
+                Cell {
                   required property var modelData
                   required property int index
                   Layout.preferredWidth: root.weekNumbers && index === 0 ? 28 : 38
@@ -399,7 +394,7 @@ Scope {
                     onClicked: root.select(cell.day.date)
                   }
 
-                  Label {
+                  Cell {
                     anchors.fill: parent
                     text: parent.weekCell ? root.weeks[Math.floor(parent.index / 8)] : (parent.day?.day ?? "")
                     font.pixelSize: parent.weekCell ? 11 : 13
@@ -418,7 +413,7 @@ Scope {
             RowLayout {
               Layout.fillWidth: true
               Arrow { icon: "󰅁"; onClicked: root.shift(-1) }
-              Label {
+              Cell {
                 Layout.fillWidth: true
                 text: root.locale.toString(new Date(root.year, root.month, 1), "MMMM yyyy")
                 color: root.year === root.today.getFullYear() && root.month === root.today.getMonth()
@@ -459,7 +454,7 @@ Scope {
 
               RowLayout {
                 Layout.fillWidth: true
-                Label {
+                Cell {
                   Layout.fillWidth: true
                   horizontalAlignment: Text.AlignLeft
                   text: root.daySelected ? root.locale.toString(root.selected, "dddd, d MMMM") : "Agenda"
@@ -468,18 +463,11 @@ Scope {
                   font.bold: true
                   elide: Text.ElideRight
                 }
-                Label {
+                TextAction {
                   visible: root.daySelected
+                  horizontalAlignment: Text.AlignHCenter
                   text: "󰃭 Agenda"
-                  color: backArea.containsMouse ? Theme.accent : Theme.fgDark
-                  font.pixelSize: 11
-                  MouseArea {
-                    id: backArea
-                    anchors { fill: parent; margins: -4 }
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: { root.daySelected = false; root.detail = null; }
-                  }
+                  onClicked: { root.daySelected = false; root.detail = null; }
                 }
               }
 
@@ -506,7 +494,7 @@ Scope {
                       Layout.topMargin: index > 0 ? 6 : 0
                       spacing: 6
 
-                      Label {
+                      Cell {
                         visible: !root.daySelected
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignLeft
@@ -550,7 +538,7 @@ Scope {
                               implicitWidth: 3
                               color: Events.color(ev.modelData.cal)
                             }
-                            Label {
+                            Cell {
                               Layout.preferredWidth: 52
                               Layout.alignment: Qt.AlignTop
                               horizontalAlignment: Text.AlignLeft
@@ -561,7 +549,7 @@ Scope {
                             ColumnLayout {
                               Layout.fillWidth: true
                               spacing: 1
-                              Label {
+                              Cell {
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignLeft
                                 text: ev.modelData.title
@@ -570,7 +558,7 @@ Scope {
                                 elide: Text.ElideRight
                               }
                               // "11:00–11:45 · place · calendar"
-                              Label {
+                              Cell {
                                 Layout.fillWidth: true
                                 visible: text !== ""
                                 horizontalAlignment: Text.AlignLeft
@@ -585,7 +573,7 @@ Scope {
                               }
                             }
                             // A video call: the icon says there's a Join button inside.
-                            Label {
+                            Cell {
                               visible: !!ev.modelData.meeting
                               Layout.alignment: Qt.AlignTop
                               text: "󰕧"
@@ -598,7 +586,7 @@ Scope {
                     }
                   }
 
-                  Label {
+                  Cell {
                     visible: root.dayEvents.length === 0
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
@@ -625,7 +613,7 @@ Scope {
               // Calendars that didn't load, or show an offline copy.
               Repeater {
                 model: Events.calendars.filter(c => c.error !== "").concat(Events.error ? [{ name: "", error: Events.error, ok: false }] : [])
-                Label {
+                Cell {
                   required property var modelData
                   Layout.fillWidth: true
                   horizontalAlignment: Text.AlignLeft
@@ -657,7 +645,7 @@ Scope {
                   implicitWidth: 3
                   color: Events.color(details.e.cal ?? 0)
                 }
-                Label {
+                Cell {
                   id: detailTitle
                   Layout.fillWidth: true
                   horizontalAlignment: Text.AlignLeft
@@ -670,7 +658,7 @@ Scope {
                   elide: Text.ElideRight
                 }
               }
-              Label {
+              Cell {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignLeft
                 text: root.detail ? root.when(root.detail) : ""
@@ -678,7 +666,7 @@ Scope {
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
               }
-              Label {
+              Cell {
                 Layout.fillWidth: true
                 visible: text !== ""
                 horizontalAlignment: Text.AlignLeft
@@ -697,7 +685,7 @@ Scope {
                   Layout.fillWidth: true
                   implicitHeight: 30
                   color: joinArea.containsMouse ? Theme.fgBright : Theme.accent
-                  Label {
+                  Cell {
                     anchors.centerIn: parent
                     text: "󰕧 Join call"
                     color: Theme.bg
@@ -718,7 +706,7 @@ Scope {
                   color: copyArea.containsMouse ? Theme.selection : "transparent"
                   border.width: 1
                   border.color: Theme.muted
-                  Label {
+                  Cell {
                     id: copyLabel
                     anchors.centerIn: parent
                     text: copied.running ? "Copied" : "󰆏 Copy link"
@@ -729,7 +717,7 @@ Scope {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: { root.copy(details.e.meeting); copied.restart(); }
+                    onClicked: { Util.copy(details.e.meeting); copied.restart(); }
                   }
                   Timer { id: copied; interval: 1200 }
                 }
@@ -773,7 +761,7 @@ Scope {
               // Other links in the event: click opens, right click copies.
               Repeater {
                 model: details.links
-                Label {
+                Cell {
                   required property string modelData
                   Layout.fillWidth: true
                   horizontalAlignment: Text.AlignLeft
@@ -787,7 +775,7 @@ Scope {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: mouse => mouse.button === Qt.RightButton ? root.copy(parent.modelData) : root.openUrl(parent.modelData)
+                    onClicked: mouse => mouse.button === Qt.RightButton ? Util.copy(parent.modelData) : root.openUrl(parent.modelData)
                   }
                 }
               }

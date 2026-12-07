@@ -207,7 +207,7 @@ Scope {
               onChosen: node => Pipewire.preferredDefaultAudioSink = node
             }
 
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted }
+            Divider { topMargin: 6 }
 
             // ---- Input ----
             SectionHeader {
@@ -230,7 +230,7 @@ Scope {
             }
 
             // ---- Apps ----
-            Rectangle { visible: root.streams.length > 0; Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted }
+            Divider { visible: root.streams.length > 0; topMargin: 6 }
 
             SectionHeader {
               visible: root.streams.length > 0
@@ -269,7 +269,7 @@ Scope {
             }
 
             // ---- Footer ----
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.muted }
+            Divider { topMargin: 6 }
 
             PanelRow {
               icon: "󰒓"

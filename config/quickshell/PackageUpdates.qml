@@ -7,22 +7,22 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "ui"
 
 Singleton {
   id: root
 
   property int count: 0
 
-  function refresh() { if (!check.running) check.running = true }
+  // Asked while a check runs (the update just ended): checked again after it.
+  function refresh() { check.run() }
 
   // checkupdates uses a temporary copy of the sync database, so it never
   // touches the system one. Exit code 2 just means "no updates".
-  Process {
+  Command {
     id: check
     command: ["sh", "-c", "{ checkupdates 2>/dev/null; command -v yay >/dev/null && yay -Qua 2>/dev/null; } | grep -c ."]
-    stdout: StdioCollector {
-      onStreamFinished: root.count = parseInt(text) || 0
-    }
+    onDone: out => root.count = parseInt(out) || 0
   }
 
   // Update in a floating terminal; count again when it closes.

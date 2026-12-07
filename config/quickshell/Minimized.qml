@@ -95,10 +95,4 @@ Singleton {
       }
     }
   }
-
-  function iconUrl(icon) {
-    if (!icon) return "";
-    if (icon.startsWith("/")) return "file://" + icon;
-    return Quickshell.iconPath(icon, true);
-  }
 }

@@ -41,21 +41,11 @@ RowLayout {
     Layout.fillWidth: true
   }
 
-  Text {
-    textFormat: Text.PlainText
+  TextAction {
     visible: root.action !== ""
     text: root.action
-    color: actionArea.containsMouse ? Theme.accent : Theme.fgDark
-    font.family: Theme.font
     font.pixelSize: 12
-    MouseArea {
-      id: actionArea
-      anchors.fill: parent
-      anchors.margins: -4
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: root.actionClicked()
-    }
+    onClicked: root.actionClicked()
   }
 
   Toggle {

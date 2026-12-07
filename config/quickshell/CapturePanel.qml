@@ -17,14 +17,6 @@ Scope {
 
   readonly property bool open: Panels.capture
 
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: Theme.fg
-    font.family: Theme.font
-    font.pixelSize: 12
-    verticalAlignment: Text.AlignVCenter
-  }
-
   component Heading: Label {
     Layout.fillWidth: true
     Layout.topMargin: 4

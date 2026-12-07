@@ -61,7 +61,14 @@ replaces the file): restart the service then.
   `Plugins.list` (`Plugins.all` keeps them for the settings panel), so their Main.qml isn't created.
 
 - **Shared pieces** in `ui/`: `Picker` (searchable list), `PanelRow`, `SectionHeader`, `Toggle`,
-  `Slider`, `Segmented`, `Button`.
+  `Slider`, `SliderRow`, `Segmented`, `Button`, `InputField`, `Divider`, `Label`, `Caption`,
+  `TextAction` (a text link). `Command` runs a program and reports its output in `done`. A
+  `run()` while it runs isn't dropped: it runs again once the current one exits. Use it instead of
+  a bare `Process` that is started from more than one place.
+
+- **Singletons for helpers:** `Util` (`state()`, `runtime()`, `bin()` paths, `iconUrl()`,
+  `copy()` to the clipboard, `validUrl()` for outside URLs, `list()`), `Binds` (`hyprctl binds`
+  with the modifiers decoded).
 
 - **Launcher:** desktop entries, most launched first (`~/.local/state/launcher-history.json`),
   plus the shell's own panels and "Play link". Hidden apps: `config/quickshell/launcher-hidden` plus the user's

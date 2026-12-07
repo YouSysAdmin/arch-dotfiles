@@ -22,7 +22,7 @@ Scope {
   readonly property var themes: Settings.get("themes", {})
   readonly property string current: Settings.get("theme", "")
 
-  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/hypr-theme"
+  readonly property string stateDir: Util.state("hypr-theme")
 
   // Frozen while the picker is open, so previews don't reshuffle the strip:
   // the theme from before first, then by name.

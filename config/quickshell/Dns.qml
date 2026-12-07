@@ -11,6 +11,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "ui"
 
 Singleton {
   id: root
@@ -28,33 +29,34 @@ Singleton {
   property var test: null
   property bool testing: false
 
+  // Asked while a read runs (a change just applied): read again after it.
   function refresh() {
-    if (available && !statusProc.running) statusProc.running = true;
-    if (available && !tailscaleProc.running) tailscaleProc.running = true;
+    if (!available) return;
+    statusProc.run();
+    tailscaleProc.run();
   }
 
   // Tailscale with "Override local DNS" sends lookups to its own resolvers,
   // past dnscrypt-proxy: their addresses, or [] when it doesn't.
   property var tailscaleResolvers: []
-  Process {
+  Command {
     id: tailscaleProc
     // Its DNS settings stay "on" after `tailscale down`: only while it runs.
     command: ["sh", "-c", "command -v tailscale >/dev/null && tailscale status --json 2>/dev/null | grep -q '\"BackendState\": *\"Running\"' && exec tailscale dns status --json 2>/dev/null"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          const d = JSON.parse(text);
-          root.tailscaleResolvers = d.TailscaleDNS ? (d.Resolvers || []).map(r => String(r.Addr || "")).filter(a => a) : [];
-        } catch (e) {
-          root.tailscaleResolvers = [];
-        }
+    onDone: out => {
+      try {
+        const d = JSON.parse(out);
+        root.tailscaleResolvers = d.TailscaleDNS ? (d.Resolvers || []).map(r => String(r.Addr || "")).filter(a => a) : [];
+      } catch (e) {
+        root.tailscaleResolvers = [];
       }
     }
   }
+  // Asked while a test runs (DoH was just switched): tested again after it.
   function runTest() {
-    if (!available || testProc.running || !root.state.enabled) return;
+    if (!available || !root.state.enabled) return;
     root.testing = true;
-    testProc.running = true;
+    testProc.run();
   }
 
   // provider: a preset id, or "custom" with an https:// url.
@@ -82,8 +84,7 @@ Singleton {
     args = a;
     escalated = false;
     authorizing = false;
-    action.command = ["sudo", "-n"].concat(a);
-    action.running = true;
+    action.run(["sudo", "-n"].concat(a));
   }
 
   Process {
@@ -95,44 +96,40 @@ Singleton {
     }
   }
 
-  Process {
+  Command {
     id: statusProc
     command: [root.helper, "status"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { root.state = JSON.parse(text); } catch (e) {}
-      }
+    onDone: out => {
+      try { root.state = JSON.parse(out); } catch (e) {}
     }
   }
 
-  Process {
+  Command {
     id: testProc
     command: [root.helper, "test"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { root.test = JSON.parse(text); } catch (e) { root.test = { ok: false, ms: 0, error: "no answer" }; }
-        root.testing = false;
-      }
+    onDone: out => {
+      // A newer test follows: wait for its answer.
+      if (testProc.pending) return;
+      try { root.test = JSON.parse(out); } catch (e) { root.test = { ok: false, ms: 0, error: "no answer" }; }
+      root.testing = false;
     }
   }
 
-  Process {
+  Command {
     id: action
-    stderr: StdioCollector { id: actionErr }
-    onExited: code => {
+    onDone: (out, err, code) => {
       // No passwordless sudo: ask through polkit.
-      if (code !== 0 && !root.escalated && /password is required|a terminal is required/.test(actionErr.text)) {
+      if (code !== 0 && !root.escalated && /password is required|a terminal is required/.test(err)) {
         root.escalated = true;
         root.authorizing = root.args.includes("custom");
-        action.command = ["pkexec"].concat(root.args);
-        action.running = true;
+        action.run(["pkexec"].concat(root.args));
         return;
       }
       root.busy = false;
       root.authorizing = false;
       // 126/127: the password dialog was dismissed.
       if (code === 126 || code === 127) root.error = "Cancelled";
-      else if (code !== 0) root.error = actionErr.text.trim().replace(/^doh: /, "") || `Failed (${code})`;
+      else if (code !== 0) root.error = err.trim().replace(/^doh: /, "") || `Failed (${code})`;
       root.refresh();
       if (code === 0) testDelay.restart();
     }

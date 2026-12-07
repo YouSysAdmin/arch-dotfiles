@@ -59,36 +59,11 @@ function loginPlan(needsLogin, authUrl) {
   return { authUrl: "", command: ["tailscale", "up"] }
 }
 
-// Taildrop is a tailnet feature the admin can turn off, so only expose the
-// send action when this profile actually carries the capability.
-function hasFileSharing(self) {
-  var capability = "https://tailscale.com/cap/file-sharing"
-  var capMap = (self && self.CapMap) || null
-  if (capMap && capMap[capability] !== undefined) return true
-  var capabilities = (self && self.Capabilities) || []
-  for (var i = 0; i < capabilities.length; i++) {
-    if (String(capabilities[i]) === capability) return true
-  }
-  return false
-}
-
-// Tailscale grades every peer itself (offline, wrong owner, an OS without
-// Taildrop), so take its word when the status carries one, and fall back to
-// same-owner comparison for daemons too old to grade.
-function isTaildropTarget(peer, selfUserId) {
-  var target = peer && peer.TaildropTarget
-  if (typeof target === "number" && target !== 0) return target === 1
-  var owner = String((peer && peer.UserID) || "")
-  return owner !== "" && owner === String(selfUserId || "")
-}
-
 function peerFromStatus(id, peer) {
   return {
     id: id,
     HostName: displayHostName(peer.HostName, peer.DNSName),
     DisplayName: displayHostName(peer.HostName, peer.DNSName),
-    UserID: String(peer.UserID || ""),
-    TaildropTarget: typeof peer.TaildropTarget === "number" ? peer.TaildropTarget : 0,
     DNSName: cleanDnsName(peer.DNSName),
     TailscaleIPs: filterIPv4(peer.TailscaleIPs || []),
     TailscaleIPv6: filterIPv6(peer.TailscaleIPs || []),
@@ -110,8 +85,7 @@ function peerLocation(location) {
 
 // Parse `tailscale status --json`. Returns
 // { ok, unavailable, message, backendState, running, needsLogin, authUrl,
-//   selfName, selfDnsName, selfIp, selfUserId, tailnet, loginName,
-//   health, fileSharing, peers, exitNodes }.
+//   selfIp, tailnet, loginName, health, peers, exitNodes }.
 function parseStatus(raw) {
   var text = String(raw || "").trim()
   if (text === "") return { ok: true, unavailable: true, message: "Disconnected" }
@@ -170,14 +144,10 @@ function parseStatus(raw) {
       running: backendState === "Running",
       needsLogin: backendState === "NeedsLogin",
       authUrl: String(data.AuthURL || ""),
-      selfName: displayHostName(self.HostName, self.DNSName),
-      selfDnsName: cleanDnsName(self.DNSName),
       selfIp: selfIps.length > 0 ? selfIps[0] : "",
-      selfUserId: String(self.UserID || ""),
       tailnet: String((data.CurrentTailnet && data.CurrentTailnet.Name) || ""),
       loginName: user,
       health: health,
-      fileSharing: hasFileSharing(self),
       peers: peers,
       exitNodes: exitNodes
     }
@@ -257,8 +227,6 @@ if (typeof module !== "undefined" && module.exports) {
     displayHostName: displayHostName,
     osIcon: osIcon,
     loginPlan: loginPlan,
-    hasFileSharing: hasFileSharing,
-    isTaildropTarget: isTaildropTarget,
     peerFromStatus: peerFromStatus,
     peerLocation: peerLocation,
     parseStatus: parseStatus,

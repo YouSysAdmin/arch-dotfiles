@@ -116,11 +116,6 @@ Item {
     else backend.running = true;
   }
 
-  function copyToClipboard(text) {
-    if (!text) return;
-    Quickshell.execDetached(["wl-copy", "--", String(text)]);
-  }
-
   function notify(summary, body, urgency) {
     if (!root.notifications) return;
     Quickshell.execDetached(["notify-send", "--app-name=Proton VPN", "--urgency=" + (urgency || "normal"),

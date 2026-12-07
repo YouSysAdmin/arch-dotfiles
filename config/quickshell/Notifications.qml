@@ -202,7 +202,7 @@ Singleton {
 
   FileView {
     id: stateFile
-    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/notification-center.json"
+    path: Util.runtime("notification-center.json")
     printErrors: false
     onLoaded: {
       try {

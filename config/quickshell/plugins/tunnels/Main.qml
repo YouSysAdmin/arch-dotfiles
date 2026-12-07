@@ -54,33 +54,6 @@ Scope {
   property string confirmRemove: ""
   onOpenChanged: confirmRemove = ""
 
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: Theme.fg
-    font.family: Theme.font
-    font.pixelSize: 12
-  }
-  component Link: Label {
-    id: link
-    property color hover: Theme.accent
-    signal clicked()
-    color: linkArea.containsMouse ? hover : Theme.fgDark
-    font.pixelSize: 11
-    MouseArea {
-      id: linkArea
-      anchors { fill: parent; margins: -4 }
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: link.clicked()
-    }
-  }
-  component Divider: Rectangle {
-    Layout.fillWidth: true
-    Layout.topMargin: 6
-    implicitHeight: 1
-    color: Theme.muted
-  }
-
   function kindLabel(kind) {
     return kind === "wireguard" ? "WireGuard" : kind === "openvpn" ? "OpenVPN" : String(kind || "VPN");
   }
@@ -231,23 +204,23 @@ Scope {
                   Layout.topMargin: 3
                   Layout.bottomMargin: 6
                   spacing: 14
-                  Link {
+                  TextAction {
                     visible: tn.needsSecrets === tunnel.t.uuid
                     text: "Enter the password"
                     color: Theme.accent
                     onClicked: tn.askSecrets(tunnel.t)
                   }
-                  Link {
+                  TextAction {
                     visible: (tunnel.t.addresses || []).length > 0
                     text: "Copy address"
                     onClicked: tn.copy(String(tunnel.t.addresses[0]).split("/")[0], "address")
                   }
-                  Link {
+                  TextAction {
                     text: tunnel.t.autoconnect ? "Autoconnect: on" : "Autoconnect: off"
                     color: tunnel.t.autoconnect ? Theme.accent : Theme.fgDark
                     onClicked: tn.setAutoconnect(tunnel.t, !tunnel.t.autoconnect)
                   }
-                  Link {
+                  TextAction {
                     text: root.confirmRemove === tunnel.t.uuid ? "Click again to remove" : "Remove"
                     hover: Theme.red
                     color: root.confirmRemove === tunnel.t.uuid ? Theme.red : Theme.fgDark
@@ -265,7 +238,7 @@ Scope {
             }
 
             // ---- Not NetworkManager's ----
-            Divider { visible: tn.unmanaged.length > 0 }
+            Divider { visible: tn.unmanaged.length > 0; topMargin: 6 }
             SectionHeader {
               visible: tn.unmanaged.length > 0
               icon: "󰛳"
@@ -295,7 +268,7 @@ Scope {
             }
 
             // ---- Import ----
-            Divider {}
+            Divider { topMargin: 6 }
             SectionHeader {
               icon: "󰋺"
               title: "Import"

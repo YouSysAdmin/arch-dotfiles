@@ -17,8 +17,6 @@ import QtQuick
 Singleton {
   id: root
 
-  function bin(name) { return Quickshell.env("HOME") + "/.local/bin/" + name; }
-
   // Recording now: since `start` (epoch ms), into `file`.
   property bool recording: false
   property real start: 0
@@ -32,7 +30,7 @@ Singleton {
 
   FileView {
     id: stateFile
-    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/screenrecord.json"
+    path: Util.runtime("screenrecord.json")
     printErrors: false
     onLoaded: {
       try {
@@ -76,7 +74,7 @@ Singleton {
   }
   FileView {
     id: choicesFile
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/screenrecord.json"
+    path: Util.state("screenrecord.json")
     printErrors: false
     onLoaded: {
       try {
@@ -100,16 +98,16 @@ Singleton {
   }
 
   // region, output or window.
-  function shot(mode) { later([bin("screenshot"), mode]); }
+  function shot(mode) { later([Util.bin("screenshot"), mode]); }
   // region or output; stops a recording in progress instead.
   function record(mode) {
     if (recording) stop();
-    else later([bin("screenrecord"), mode]);
+    else later([Util.bin("screenrecord"), mode]);
   }
-  function stop() { Quickshell.execDetached([bin("screenrecord"), "stop"]); }
+  function stop() { Quickshell.execDetached([Util.bin("screenrecord"), "stop"]); }
   function pickColor() { later(["hyprpicker", "-a"]); }
   function openFolder(kind) {
     Panels.capture = false;
-    Quickshell.execDetached([bin(kind === "videos" ? "screenrecord" : "screenshot"), "folder"]);
+    Quickshell.execDetached([Util.bin(kind === "videos" ? "screenrecord" : "screenshot"), "folder"]);
   }
 }

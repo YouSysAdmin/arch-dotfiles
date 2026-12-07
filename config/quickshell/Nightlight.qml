@@ -88,7 +88,7 @@ Singleton {
 
   FileView {
     id: file
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/quickshell-nightlight.json"
+    path: Util.state("quickshell-nightlight.json")
     printErrors: false
     onLoaded: {
       let raw = null;

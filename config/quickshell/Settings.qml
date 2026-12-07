@@ -21,7 +21,7 @@ Singleton {
   }
 
   FileView {
-    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/hypr-settings.json"
+    path: Util.runtime("hypr-settings.json")
     watchChanges: true
     printErrors: false
     onFileChanged: reload()

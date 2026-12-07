@@ -45,7 +45,7 @@ Singleton {
 
   function command(offline) {
     const now = new Date();
-    return [Quickshell.env("HOME") + "/.local/bin/calendar-events",
+    return [Util.bin("calendar-events"),
       "--from", iso(new Date(now.getFullYear(), now.getMonth() - 2, 1)),
       "--to", iso(new Date(now.getFullYear() + 1, now.getMonth() + 1, 1))]
       .concat(offline ? ["--offline"] : [], ["--"], sources);
