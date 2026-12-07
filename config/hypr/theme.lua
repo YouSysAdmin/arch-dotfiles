@@ -55,7 +55,22 @@ end
 M.dir = (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/hypr-theme"
 
 -- Fonts (settings.fonts) for fontconfig, GTK and FreeType.
-local fonts = settings.fonts
+-- Normalized here: the names go into shell (fonts.sh), mpv, XML and other
+-- files, and the rest into shell variables and fontconfig constants.
+local fonts = {}
+for k, v in pairs(settings.fonts) do fonts[k] = v end
+do
+  local defaults = { sans = "sans-serif", serif = "serif", mono = "monospace", emoji = "emoji" }
+  for key, default in pairs(defaults) do
+    local name = type(fonts[key]) == "string" and fonts[key]:gsub("[%c\"'\\`$]", "") or ""
+    fonts[key] = name ~= "" and name or default
+  end
+  local antialias = { none = true, grayscale = true, rgb = true, bgr = true, vrgb = true, vbgr = true }
+  local hinting = { none = true, slight = true, medium = true, full = true }
+  if not antialias[fonts.antialias] then fonts.antialias = "grayscale" end
+  if not hinting[fonts.hinting] then fonts.hinting = "slight" end
+  fonts.ui_size = math.floor(math.max(6, math.min(48, tonumber(fonts.ui_size) or 11)))
+end
 local function xml(s)
   return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
@@ -145,7 +160,7 @@ if lock.background == "image" then
 end
 lock_path = lock_path or "screenshot"
 -- `dotfiles fingerprint` installs fprintd. lock.fingerprint = false turns it off.
-local fingerprint = lock.fingerprint ~= false and io.open("/usr/bin/fprintd-verify") ~= nil
+local fingerprint = lock.fingerprint ~= false and require("hypr.lib").exists("/usr/bin/fprintd-verify")
 -- `dotfiles fido2` put a FIDO2 key into hyprlock's PAM stack: an empty Enter
 -- then means "ask the key" (otherwise hyprlock ignores it).
 local lock_fido2 = false
@@ -287,7 +302,7 @@ local files = {
   }, "\n"),
 
   ["mako.conf"] = table.concat({
-    "font=" .. fonts.mono:gsub("%c", "") .. " 11",
+    "font=" .. fonts.mono .. " 11",
     "background-color=" .. c.bg,
     "text-color=" .. c.fg,
     "border-color=" .. c.accent,
@@ -347,7 +362,7 @@ local files = {
     "}",
   }, "\n"),
 
-  ["ghostty.conf"] = 'font-family = "' .. fonts.mono:gsub('[%c"]', "") .. '"\n'
+  ["ghostty.conf"] = 'font-family = "' .. fonts.mono .. '"\n'
     .. (info.terminal_theme and ("theme = " .. info.terminal_theme) or table.concat({
     "background = " .. c.bg,
     "foreground = " .. c.fg,

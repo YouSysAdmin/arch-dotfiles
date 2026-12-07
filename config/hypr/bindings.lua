@@ -97,8 +97,8 @@ for _, d in ipairs({ { "LEFT", "l", "left" }, { "RIGHT", "r", "right" }, { "UP",
 end
 
 -- Resize: SUPER + minus/equal (+SHIFT for height).
-bind("SUPER + code:20", "Grow width", hl.dsp.window.resize({ x = -100, y = 0, relative = true }), { repeating = true })
-bind("SUPER + code:21", "Shrink width", hl.dsp.window.resize({ x = 100, y = 0, relative = true }), { repeating = true })
+bind("SUPER + code:20", "Shrink width", hl.dsp.window.resize({ x = -100, y = 0, relative = true }), { repeating = true })
+bind("SUPER + code:21", "Grow width", hl.dsp.window.resize({ x = 100, y = 0, relative = true }), { repeating = true })
 bind("SUPER + SHIFT + code:20", "Shrink height", hl.dsp.window.resize({ x = 0, y = -100, relative = true }), { repeating = true })
 bind("SUPER + SHIFT + code:21", "Grow height", hl.dsp.window.resize({ x = 0, y = 100, relative = true }), { repeating = true })
 

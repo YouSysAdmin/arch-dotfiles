@@ -339,6 +339,8 @@ local function copy(t)
   return out
 end
 
+local lib = require("hypr.lib")
+
 -- Defaults plus the hardware profile: what "Reset" in the panel goes back to.
 local base = merge(defaults, require("hypr.hardware").settings)
 
@@ -393,7 +395,7 @@ for s = #schema, 1, -1 do
       if not field.options then table.remove(section.fields, i) end
     end
     if field.requires == "battery" and not battery then table.remove(section.fields, i) end
-    if field.requires == "fprintd" and not io.open("/usr/bin/fprintd-verify") then table.remove(section.fields, i) end
+    if field.requires == "fprintd" and not lib.exists("/usr/bin/fprintd-verify") then table.remove(section.fields, i) end
   end
   if #section.fields == 0 then table.remove(schema, s) end
 end
@@ -455,10 +457,16 @@ end
 local settings = merge(copy(base), ui)
 
 -- Through require (not dofile) so Hyprland watches the file and reloads on save.
-local ok, user = pcall(require, "hypr.settings-local")
-if not (ok and type(user) == "table") then
-  user = {}
+-- A broken file is reported, not silently dropped.
+local load_errors = {}
+local user, user_err = lib.require_optional("hypr.settings-local")
+if user_err then
+  table.insert(load_errors, "settings-local.lua: " .. user_err)
+  lib.notify("settings-local.lua has an error, its settings are ignored: " .. user_err)
+elseif user ~= nil and type(user) ~= "table" then
+  table.insert(load_errors, "settings-local.lua: should return a table")
 end
+if type(user) ~= "table" then user = {} end
 merge(settings, user)
 
 -- Theme: the picker's choice if there is one, else `theme` above. The final
@@ -483,7 +491,16 @@ local theme = require("hypr.themes." .. theme_id)
 
 settings.theme = theme_id
 settings.theme_info = { id = theme_id, name = theme.name, mode = theme.mode or "dark", terminal_theme = theme.terminal_theme }
-settings.colors = merge(merge({}, theme.colors), settings.colors)
+-- Overrides must be #rrggbb: other tools build rgb()/rgba() and luminance from them.
+local own_colors = {}
+for name, value in pairs(type(settings.colors) == "table" and settings.colors or {}) do
+  if type(value) == "string" and value:match("^#%x%x%x%x%x%x$") then
+    own_colors[name] = value
+  else
+    table.insert(load_errors, "colors." .. tostring(name) .. ": " .. tostring(value) .. " is not #rrggbb, ignored")
+  end
+end
+settings.colors = merge(merge({}, theme.colors), own_colors)
 
 -- All themes, for the picker: id, name, mode and palette.
 local themes = {}
@@ -502,9 +519,10 @@ if ls then
 end
 
 -- Minimal JSON for the bar: tables with string keys, strings, numbers, booleans.
+-- An empty table is written as []. Lua can't tell the two apart, and QML reads it as either.
 local function json(value)
   local t = type(value)
-  if t == "table" and is_list(value) then
+  if t == "table" and (next(value) == nil or is_list(value)) then
     local parts = {}
     for _, v in ipairs(value) do
       table.insert(parts, json(v))
@@ -513,7 +531,7 @@ local function json(value)
   elseif t == "table" then
     local parts = {}
     for k, v in pairs(value) do
-      table.insert(parts, string.format("%q:%s", tostring(k), json(v)))
+      table.insert(parts, json(tostring(k)) .. ":" .. json(v))
     end
     return "{" .. table.concat(parts, ",") .. "}"
   elseif t == "string" then
@@ -530,7 +548,7 @@ local shell = merge({ terminal = settings.apps.terminal, editor = settings.apps.
 -- The settings panel: the schema with each field's current value, the value
 -- "Reset" goes back to, whether the panel changed it and whether
 -- settings-local.lua pins it.
-local panel = { sections = {}, errors = {} }
+local panel = { sections = {}, errors = load_errors }
 for _, section in ipairs(schema) do
   local fields = {}
   for _, field in ipairs(section.fields) do

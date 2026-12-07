@@ -57,4 +57,27 @@ function M.window(match, rules)
   return hl.window_rule(rules)
 end
 
+-- require() for a per-machine file that may not exist. Returns its value. For
+-- a file that exists but fails (a syntax error, ...) returns nil and the error.
+function M.require_optional(name)
+  local ok, value = pcall(require, name)
+  if ok then return value end
+  value = tostring(value)
+  if value:find("module '" .. name .. "' not found", 1, true) then return nil end
+  return nil, value
+end
+
+function M.exists(path)
+  local f = io.open(path, "r")
+  if f then f:close() end
+  return f ~= nil
+end
+
+-- A message at the top of the screen (Hyprland's own notifications).
+function M.notify(text, timeout_ms)
+  pcall(function()
+    hl.notification.create({ text = text, timeout = timeout_ms or 10000 })
+  end)
+end
+
 return M

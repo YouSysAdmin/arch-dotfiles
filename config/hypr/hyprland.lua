@@ -7,8 +7,9 @@
 -- require("hypr.foo") loads ~/.config/hypr/foo.lua
 package.path = os.getenv("HOME") .. "/.config/?.lua;" .. package.path
 
--- Lua state survives config reloads, so drop our cached modules. Otherwise
--- require() would keep returning the old versions of the files.
+-- Each reload starts a fresh Lua state (checked on 0.57), so this is only a
+-- guard: should a later Hyprland keep the state, require() would otherwise
+-- return the old versions of the files.
 for name in pairs(package.loaded) do
   if name:match("^hypr%.") then
     package.loaded[name] = nil
@@ -28,4 +29,6 @@ require("hypr.bindings")
 require("hypr.autostart")
 
 -- Per-machine overrides, not tracked in git.
-pcall(require, "hypr.local")
+local lib = require("hypr.lib")
+local _, local_err = lib.require_optional("hypr.local")
+if local_err then lib.notify("local.lua has an error: " .. local_err) end
