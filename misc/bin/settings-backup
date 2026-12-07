@@ -201,13 +201,14 @@ import_from() {
     allowed "$entry" || die "$archive: unexpected entry '$entry', not importing"
   done < <(tar -tzf "$archive")
   # Plain files and folders only (no links), before anything is unpacked.
-  if tar -tvzf "$archive" | grep -qv '^[-d]'; then
+  # (Not `tar | grep -q`: grep stops early, tar dies of SIGPIPE, pipefail fails the test.)
+  if grep -qv '^[-d]' < <(tar -tvzf "$archive"); then
     die "$archive: holds links or special files, not importing"
   fi
 
   temp
   tar -C "$tmp" --no-same-owner --no-same-permissions -xzf "$archive"
-  [[ -f $tmp/MANIFEST ]] && head -1 "$tmp/MANIFEST" | grep -q '^settings-backup ' || die "$archive: not a settings backup"
+  [[ -f $tmp/MANIFEST && $(head -1 "$tmp/MANIFEST") == 'settings-backup '* ]] || die "$archive: not a settings backup"
   [[ -z $(find "$tmp" ! -type f ! -type d) ]] || die "$archive: holds links or special files, not importing"
 
   mapfile -t incoming < <(cd "$tmp" && find state config bin -type f 2>/dev/null | grep -v -e '^state/wallpaper' | sort)
@@ -248,8 +249,14 @@ import_from() {
     target=$(head -1 "$tmp/state/wallpaper.link")
     if [[ $target == /* && $target != *$'\n'* ]]; then
       image=$({ find "$tmp/state/wallpaper-image" -type f 2>/dev/null || true; } | head -1)
+      # Written only as an image under your home, outside hidden folders
+      # (never e.g. into ~/.config).
       if [[ ! -e $target && -n $image ]]; then
-        install -D -m 644 "$image" "$target"
+        if [[ $target == "$HOME"/* && $target != */.* && ${target,,} =~ \.(jpe?g|png|webp|gif|bmp|jxl|avif)$ ]]; then
+          install -D -m 644 "$image" "$target"
+        else
+          echo "settings-backup: not writing the wallpaper image to $target" >&2
+        fi
       fi
       if [[ -e $target ]]; then
         ln -sfn "$target" "$state/wallpaper"
@@ -259,7 +266,7 @@ import_from() {
     fi
   fi
   echo "Imported $n files. The previous ones are in $keep."
-  if printf '%s\n' "${incoming[@]}" | grep -q '^config/plymouth/'; then
+  if [[ " ${incoming[*]} " == *' config/plymouth/'* ]]; then
     echo "The boot screen takes the logo after: dotfiles boot-screen"
   fi
 

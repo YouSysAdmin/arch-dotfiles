@@ -56,7 +56,13 @@ else
   setsid -f swaybg -c "$BG" >/dev/null 2>&1
 fi
 
+# Only once the new one runs: a failed start keeps the old wallpaper.
 if [[ -n $old ]]; then
   sleep 0.5
-  kill $old 2>/dev/null
+  new=$(pgrep -x swaybg | grep -vxF -f <(printf '%s\n' $old) || true)
+  if [[ -n $new ]]; then
+    kill $old 2>/dev/null
+  else
+    echo "wallpaper: swaybg didn't start, keeping the old one" >&2
+  fi
 fi

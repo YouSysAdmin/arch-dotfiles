@@ -23,7 +23,7 @@ if [[ -d $HOME/.goenv ]]; then
 fi
 
 # Python: pyenv (the Arch package, or a clone in ~/.pyenv)
-if (( $+commands[pyenv] )) || [[ -d $HOME/.pyenv ]]; then
+if (( $+commands[pyenv] )) || [[ -x $HOME/.pyenv/bin/pyenv ]]; then
   export PYENV_ROOT=$HOME/.pyenv
   [[ -d $PYENV_ROOT/bin ]] && path=($PYENV_ROOT/bin $path)
   eval "$(pyenv init - --no-rehash zsh)"
