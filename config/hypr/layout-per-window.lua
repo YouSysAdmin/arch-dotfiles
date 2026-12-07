@@ -12,8 +12,9 @@
 -- reloads and is gone after logout.
 
 local kb = require("hypr.settings").keyboard
+local u = require("hypr.lib")
 
-local state_file = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/hypr-window-layouts"
+local state_file = u.xdg("runtime") .. "/hypr-window-layouts"
 
 -- { layouts = { [address] = index }, current = address }
 local function load()
@@ -42,11 +43,7 @@ local function save()
   for address, index in pairs(state.layouts) do
     table.insert(out, address .. " " .. index)
   end
-  local f = io.open(state_file, "w")
-  if f then
-    f:write(table.concat(out, "\n"), "\n")
-    f:close()
-  end
+  u.write(state_file, table.concat(out, "\n") .. "\n")
 end
 
 -- Index of each layout name in keyboard.layouts ("us,ua": us = 0, ua = 1).
@@ -62,19 +59,9 @@ end
 -- Layout for a new window of `class`: the most specific window_layouts match,
 -- else the first layout.
 local function default_for(class)
-  local best, best_len = 0, -1
-  if type(kb.window_layouts) ~= "table" or not class or class == "" then return best end
-  for pattern, name in pairs(kb.window_layouts) do
-    local index = type(pattern) == "string" and layout_index[name]
-    if index then
-      local re = "^" .. pattern:gsub("[%-%.%+%[%]%(%)%$%^%%%?]", "%%%0"):gsub("%*", ".*") .. "$"
-      local len = pattern == class and math.huge or #pattern
-      if class:match(re) and len > best_len then
-        best, best_len = index, len
-      end
-    end
-  end
-  return best
+  if not class then return 0 end
+  local name = u.glob_best(kb.window_layouts, class, function(value) return layout_index[value] ~= nil end)
+  return name ~= nil and layout_index[name] or 0
 end
 
 local function main_keyboard()

@@ -49,8 +49,8 @@ u.window({ class = "firefox", title = "^Picture-in-Picture$" }, {
 -- without taking the keyboard from the window you're in.
 do
   local shell = require("hypr.settings").shell
-  local size = math.floor(tonumber(shell.camera_size) or 240)
-  size = math.max(80, math.min(1000, size))
+  -- The same range as the settings panel offers (settings-schema.lua).
+  local size = math.floor(u.clamp(shell.camera_size, 120, 600, 240))
   local corner = tostring(shell.camera_corner or "bottom-right")
   local margin = 20
   local x = corner:match("left$") and tostring(margin) or ("monitor_w-" .. (size + margin))
@@ -90,12 +90,11 @@ u.window("^steam_app_\\d+$", { float = true, idle_inhibit = "fullscreen" })
 u.window({ tag = "steam-game" }, { idle_inhibit = "fullscreen" })
 
 local function steam_game_id(pid)
-  local f = pid and pid > 0 and io.open("/proc/" .. pid .. "/environ", "rb")
-  if not f then
+  local environ = pid and pid > 0 and u.read("/proc/" .. pid .. "/environ")
+  if not environ then
     return nil
   end
-  local env = "\0" .. (f:read("*a") or "")
-  f:close()
+  local env = "\0" .. environ
   local id = env:match("%zSteamGameId=(%d+)%z")
   return id ~= "0" and id or nil
 end
@@ -106,14 +105,8 @@ hl.on("window.open", function(window)
     return
   end
   -- Browsers and terminals started from a game inherit SteamGameId too.
-  local tags = window.tags or {}
-  if type(tags) == "string" then
-    tags = { tags }
-  end
-  for _, tag in ipairs(tags) do
-    if tag:gsub("%*$", "") == "terminal" then
-      return
-    end
+  if u.has_tag(window, "terminal") then
+    return
   end
   if class:match("firefox") or not steam_game_id(window.pid) then
     return
@@ -137,16 +130,7 @@ local function is_game(window)
   if (window.class or ""):match("^steam_app_%d+$") then
     return true
   end
-  local tags = window.tags or {}
-  if type(tags) == "string" then
-    tags = { tags }
-  end
-  for _, tag in ipairs(tags) do
-    if tag:gsub("%*$", "") == "steam-game" then
-      return true
-    end
-  end
-  return false
+  return u.has_tag(window, "steam-game")
 end
 
 local function update_dwt()

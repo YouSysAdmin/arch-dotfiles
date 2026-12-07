@@ -11,17 +11,7 @@ local profiles = {
   { match = "G614J", name = "laptop-asus-hybrid" }, -- ASUS ROG Strix G16 (2023)
 }
 
-local function product_name()
-  local f = io.open("/sys/class/dmi/id/product_name", "r")
-  if not f then
-    return ""
-  end
-  local name = f:read("*l") or ""
-  f:close()
-  return name
-end
-
-local product = product_name()
+local product = require("hypr.lib").read_line("/sys/class/dmi/id/product_name") or ""
 for _, profile in ipairs(profiles) do
   if product:find(profile.match, 1, true) then
     return require("hypr.hardware." .. profile.name)

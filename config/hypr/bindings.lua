@@ -149,12 +149,7 @@ bind("SUPER + ALT + S", "Move window to scratchpad", hl.dsp.window.move({ worksp
 -- terminals (Ctrl+Shift+C/V) and in regular apps (Ctrl+C/V).
 ---------------------------------------------------------------------------
 local function is_terminal(window)
-  for _, tag in ipairs((window and window.tags) or {}) do
-    if tag:gsub("%*$", "") == "terminal" then
-      return true
-    end
-  end
-  return false
+  return u.has_tag(window, "terminal")
 end
 
 -- send_shortcut can leave the key stuck down, so send press and release

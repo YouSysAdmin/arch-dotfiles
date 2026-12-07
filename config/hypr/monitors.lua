@@ -16,17 +16,14 @@ local u = require("hypr.lib")
 
 -- Scale picked in the display panel, per output. Kept in ~/.local/state, so it
 -- survives reboots. "Default" in the panel removes it.
-local scale_dir = (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/hypr-monitors"
+local scale_dir = u.xdg("state") .. "/hypr-monitors"
 
 local function scale_file(output)
   return scale_dir .. "/scale-" .. output
 end
 
 local function picked_scale(output)
-  local f = output ~= "" and io.open(scale_file(output), "r")
-  local scale = f and tonumber(f:read("*l"))
-  if f then f:close() end
-  return scale
+  return output ~= "" and tonumber(u.read_line(scale_file(output)) or "") or nil
 end
 
 -- Most specific scale entry for an output name: the panel's choice, then the
@@ -36,45 +33,25 @@ local function scale_for(name)
   if picked then
     return picked
   end
-  local best, best_len = settings.scale["*"] or "auto", -1
-  for pattern, scale in pairs(settings.scale) do
-    if pattern ~= "*" then
-      local re = "^" .. pattern:gsub("[%-%.%+%[%]%(%)%$%^%%%?]", "%%%0"):gsub("%*", ".*") .. "$"
-      local len = pattern == name and math.huge or #pattern
-      if name:match(re) and len > best_len then
-        best, best_len = scale, len
-      end
-    end
-  end
+  local best = u.glob_best(settings.scale, name, function(_, pattern) return pattern ~= "*" end)
+  if best == nil then best = settings.scale["*"] or "auto" end
   return best
 end
 
 -- Color profile for a monitor: the most specific `icc` pattern matching its
 -- output name or its description ("BOE NE160WUM-NX2"), if the file is there.
-local config_dir = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr"
+local config_dir = u.xdg("config") .. "/hypr"
 local function icc_for(monitor)
   if not settings.color_profiles or type(settings.icc) ~= "table" then return nil end
   local names = { monitor.name or "", ((monitor.description or ""):gsub("%s+$", "")) }
-  local best, best_len = nil, -1
-  for pattern, path in pairs(settings.icc) do
-    local re = "^" .. pattern:gsub("[%-%.%+%[%]%(%)%$%^%%%?]", "%%%0"):gsub("%*", ".*") .. "$"
-    for _, name in ipairs(names) do
-      local len = pattern == name and math.huge or #pattern
-      if name ~= "" and type(path) == "string" and name:match(re) and len > best_len then
-        best, best_len = path, len
-      end
-    end
-  end
+  local best = u.glob_best(settings.icc, names, function(path) return type(path) == "string" end)
   if not best then return nil end
   if best:sub(1, 2) == "~/" then
     best = os.getenv("HOME") .. best:sub(2)
   elseif best:sub(1, 1) ~= "/" then
     best = config_dir .. "/" .. best
   end
-  local f = io.open(best, "r")
-  if not f then return nil end
-  f:close()
-  return best
+  return u.exists(best) and best or nil
 end
 
 -- Colors, HDR and VRR, per monitor model, chosen in the display panel
@@ -105,11 +82,7 @@ local function hdr_capable(monitor)
   return type(monitor.hardware_details) == "table" and monitor.hardware_details.hdr == true
 end
 
-local function clamp(x, lo, hi, default)
-  x = tonumber(x)
-  if not x then return default end
-  return math.max(lo, math.min(hi, x))
-end
+local clamp = u.clamp
 
 -- The monitor's gamut (red, green, blue primaries from its EDID) as a share
 -- of sRGB's area in CIE xy: 1 is sRGB, about 1.36 DCI-P3. nil when unknown.
@@ -196,7 +169,6 @@ local function save_choices(monitor, changes)
   local entry = type(all[key]) == "table" and all[key] or {}
   for k, v in pairs(changes) do entry[k] = v end
   all[key] = entry
-  os.execute("mkdir -p '" .. scale_dir .. "'")
   local out = { "-- Written by hypr/monitors.lua (display panel): colors, HDR and VRR per monitor model.", "return {" }
   for k, v in pairs(all) do
     if type(k) == "string" and type(v) == "table" then
@@ -210,11 +182,7 @@ local function save_choices(monitor, changes)
     end
   end
   table.insert(out, "}")
-  local f = io.open(choices_file, "w")
-  if f then
-    f:write(table.concat(out, "\n"), "\n")
-    f:close()
-  end
+  u.write(choices_file, table.concat(out, "\n") .. "\n")
 end
 
 -- Every monitor not configured otherwise.
@@ -229,14 +197,11 @@ hl.monitor({
 -- fresh Lua state on every config reload, so the choice lives in
 -- $XDG_RUNTIME_DIR: it survives reloads and is gone after logout or reboot.
 local function choice_file(output)
-  return (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/hypr-refresh-" .. output
+  return u.xdg("runtime") .. "/hypr-refresh-" .. output
 end
 
 local function read_choice(output)
-  local f = io.open(choice_file(output), "r")
-  local hz = f and tonumber(f:read("*l"))
-  if f then f:close() end
-  return hz
+  return tonumber(u.read_line(choice_file(output)) or "")
 end
 
 -- The monitor's own mode closest to `hz` at its current resolution, if it is
@@ -253,7 +218,7 @@ end
 -- in ~/.local/state/hypr-monitors/layouts.lua. The current one also goes to
 -- $XDG_RUNTIME_DIR/hypr-layout.json for the display panel.
 local layouts_file = scale_dir .. "/layouts.lua"
-local layout_json = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/hypr-layout.json"
+local layout_json = u.xdg("runtime") .. "/hypr-layout.json"
 local modes = { extend = true, mirror = true, external = true, internal = true }
 local sides = { right = "auto-right", left = "auto-left", above = "auto-up", below = "auto-down" }
 
@@ -324,25 +289,26 @@ local function current_layout(list)
   return { key = key, mode = mode, main = list[1], positions = positions, list = list }
 end
 
-local function json_str(s)
-  return '"' .. tostring(s):gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"'
-end
-
 local function write_layout_json(layout, list)
   local items = {}
   for _, e in ipairs(list) do
-    table.insert(items, string.format('{"name":%s,"id":%s,"internal":%s,"enabled":%s,"position":%s,"wide":%s,"icc":%s,"vrr":%d}',
-      json_str(e.name), json_str(e.id), tostring(e.internal), tostring(e.monitor.enabled ~= false),
-      json_str(layout and layout.positions[e.id] or ""), tostring(wide_capable(e.monitor)), tostring(icc_for(e.monitor) ~= nil),
-      vrr_shown(e.monitor)))
+    table.insert(items, {
+      name = tostring(e.name),
+      id = tostring(e.id),
+      internal = e.internal,
+      enabled = e.monitor.enabled ~= false,
+      position = tostring(layout and layout.positions[e.id] or ""),
+      wide = wide_capable(e.monitor),
+      icc = icc_for(e.monitor) ~= nil,
+      vrr = math.floor(vrr_shown(e.monitor)),
+    })
   end
-  local f = io.open(layout_json, "w")
-  if f then
-    f:write(string.format('{"key":%s,"mode":%s,"main":%s,"monitors":[%s]}\n',
-      json_str(layout and layout.key or ""), json_str(layout and layout.mode or ""),
-      json_str(layout and layout.main.name or ""), table.concat(items, ",")))
-    f:close()
-  end
+  u.write(layout_json, u.json({
+    key = layout and layout.key or "",
+    mode = layout and layout.mode or "",
+    main = layout and layout.main.name or "",
+    monitors = items,
+  }) .. "\n")
 end
 
 -- The monitor rule for one output: its mode and scale, plus where the
@@ -416,7 +382,7 @@ hl.on("monitor.removed", function(monitor) arrange(monitor and monitor.name) end
 -- $XDG_RUNTIME_DIR (reloads start a fresh Lua state), so only a real change
 -- acts, not every reload.
 local function last_scale_file(output)
-  return (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/hypr-scale-" .. output
+  return u.xdg("runtime") .. "/hypr-scale-" .. output
 end
 
 -- Shrink floating windows on `monitor` to its usable area and move them inside.
@@ -449,17 +415,11 @@ end
 -- Record each output's scale. True when it differs from an earlier record.
 local function scale_changed(monitor)
   local file = last_scale_file(monitor.name)
-  local f = io.open(file, "r")
-  local last = f and tonumber(f:read("*l"))
-  if f then f:close() end
+  local last = tonumber(u.read_line(file) or "")
   if last == monitor.scale then
     return false
   end
-  f = io.open(file, "w")
-  if f then
-    f:write(tostring(monitor.scale), "\n")
-    f:close()
-  end
+  u.write(file, tostring(monitor.scale) .. "\n")
   return last ~= nil
 end
 
@@ -488,11 +448,7 @@ end)
 --   hyprctl dispatch 'function() set_color("DP-1", true) end'        (colors from EDID; false: sRGB)
 --   hyprctl dispatch 'function() set_vrr("eDP-1", 2) end'           (0 off, 1 always, 2 fullscreen)
 function _G.set_refresh(output, hz)
-  local f = io.open(choice_file(output), "w")
-  if f then
-    f:write(tostring(hz), "\n")
-    f:close()
-  end
+  u.write(choice_file(output), tostring(hz) .. "\n")
   for _, monitor in ipairs(hl.get_monitors()) do
     if monitor.name == output then
       apply(monitor, hz)
@@ -513,7 +469,6 @@ function _G.set_layout(mode, positions)
     if sides[side] then saved.positions[e.id] = side end
   end
   all[layout.key] = saved
-  os.execute("mkdir -p '" .. scale_dir .. "'")
   local out = { "-- Written by hypr/monitors.lua (display panel): arrangement per set of monitors.", "return {" }
   for key, l in pairs(all) do
     if type(key) == "string" and type(l) == "table" and modes[l.mode] then
@@ -525,22 +480,13 @@ function _G.set_layout(mode, positions)
     end
   end
   table.insert(out, "}")
-  local f = io.open(layouts_file, "w")
-  if f then
-    f:write(table.concat(out, "\n"), "\n")
-    f:close()
-  end
+  u.write(layouts_file, table.concat(out, "\n") .. "\n")
   arrange()
 end
 
 function _G.set_scale(output, scale)
   if scale then
-    os.execute("mkdir -p '" .. scale_dir .. "'")
-    local f = io.open(scale_file(output), "w")
-    if f then
-      f:write(tostring(scale), "\n")
-      f:close()
-    end
+    u.write(scale_file(output), tostring(scale) .. "\n")
   else
     os.remove(scale_file(output))
   end

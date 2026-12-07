@@ -27,7 +27,8 @@ bootstrap/              arch-install.sh: the installer run from the Arch ISO
 dotbot/                 submodule
 bin/                    setup steps (install-*.sh), first-login.sh, lib.sh helpers
 config/hypr/            Hyprland (Lua): hyprland.lua requires the modules, settings.lua,
-                        settings-schema.lua, theme.lua, themes/, hardware/, hyprlock, hypridle
+                        settings-schema.lua, theme.lua, themes/, hardware/, hyprlock, hypridle,
+                        lib.lua (shared helpers: bind, xdg, read, atomic write, json, shq, ...)
 config/quickshell/      the shell: Bar.qml, panels, widgets/, ui/ (shared pieces), plugins/
 config/systemd/user/    quickshell.service, swayosd.service (OSD; theme.lua restarts it on a theme change)
 config/uwsm/            session environment (env, env-hyprland)
@@ -43,6 +44,8 @@ home/                   zsh files linked into ~ (zshenv, zprofile, zshrc)
 shell/                  default zsh modules -> ~/.local/share/shell
 misc/bin/               helper scripts -> ~/.local/bin (dotfiles, nmtui, screenshot, toolchain,
                         tui-float, update-system, user-dir, wallpaper, settings-backup, ...)
+misc/lib/runtime.sh     shared helpers for misc/bin (die, ask, user_dir, XDG dirs, pid_is,
+                        theme_colors: the default theme's colors under the generated colors.sh)
 misc/plymouth/          default boot logo
 wallpapers/             default wallpapers -> <Pictures>/Wallpapers
 packages/               package lists: base.txt + one per hardware or feature profile

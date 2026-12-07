@@ -19,6 +19,11 @@
 -- $XDG_RUNTIME_DIR/hypr-settings.json for the Quickshell bar, which picks up
 -- changes right away.
 
+local lib = require("hypr.lib")
+
+-- The theme when neither the picker nor `theme` below names one that exists.
+local default_theme = "retro-stripes"
+
 local defaults = {
   monitors = {
     -- Scale per output, by name (`hyprctl monitors` shows them). `*` matches
@@ -219,7 +224,7 @@ local defaults = {
   -- Color theme: a file in hypr/themes/ (retro-stripes, tokyo-night, catppuccin,
   -- gruvbox, nord, rose-pine, everforest, kanagawa, matte-black). The theme picker
   -- (SUPER+CTRL+T) overrides this for this computer, see hypr/theme.lua.
-  theme = "retro-stripes",
+  theme = default_theme,
 
   -- Single colors on top of the theme, e.g. { accent = "#9ece6a" }. Keys:
   -- accent, bg, bg_dark, bg_darker, bg_light, selection, muted, fg, fg_dark,
@@ -309,15 +314,7 @@ local defaults = {
 
 -- Lists ({ "a", "b" }) are values: an override replaces them instead of
 -- merging item by item.
-local function is_list(t)
-  if type(t) ~= "table" then return false end
-  local n = 0
-  for _ in pairs(t) do n = n + 1 end
-  for i = 1, n do
-    if t[i] == nil then return false end
-  end
-  return n > 0
-end
+local is_list = lib.is_list
 
 local function merge(base, over)
   for key, value in pairs(over or {}) do
@@ -338,8 +335,6 @@ local function copy(t)
   for k, v in pairs(t) do out[k] = copy(v) end
   return out
 end
-
-local lib = require("hypr.lib")
 
 -- Defaults plus the hardware profile: what "Reset" in the panel goes back to.
 local base = merge(defaults, require("hypr.hardware").settings)
@@ -377,9 +372,7 @@ local function has_battery()
   if not p then return false end
   local found = false
   for path in p:lines() do
-    local f = io.open((path:gsub("/type$", "/scope")))
-    local scope = f and f:read("l") or "System"
-    if f then f:close() end
+    local scope = lib.read_line((path:gsub("/type$", "/scope"))) or "System"
     if scope ~= "Device" then found = true end
   end
   p:close()
@@ -406,7 +399,7 @@ for i = #(schema.pages or {}), 1, -1 do
   end
   if not used then table.remove(schema.pages, i) end
 end
-local ui_file = (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/hypr/settings-ui.lua"
+local ui_file = lib.xdg("state") .. "/hypr/settings-ui.lua"
 local ui = {}
 local ok_ui, ui_raw = pcall(dofile, ui_file)
 if ok_ui and type(ui_raw) == "table" then
@@ -471,22 +464,15 @@ merge(settings, user)
 
 -- Theme: the picker's choice if there is one, else `theme` above. The final
 -- palette is the theme's colors with `colors` on top.
-local config_dir = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr"
-local state_dir = (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/hypr-theme"
+local config_dir = lib.xdg("config") .. "/hypr"
+local state_dir = lib.xdg("state") .. "/hypr-theme"
 
 local function theme_exists(id)
-  local f = id and io.open(config_dir .. "/themes/" .. id .. ".lua", "r")
-  if f then f:close() end
-  return f ~= nil
+  return id ~= nil and lib.exists(config_dir .. "/themes/" .. id .. ".lua")
 end
 
-local selected
-local sf = io.open(state_dir .. "/selected", "r")
-if sf then
-  selected = (sf:read("*l") or ""):match("^[%w%-_]+$")
-  sf:close()
-end
-local theme_id = theme_exists(selected) and selected or (theme_exists(settings.theme) and settings.theme or "retro-stripes")
+local selected = (lib.read_line(state_dir .. "/selected") or ""):match("^[%w%-_]+$")
+local theme_id = theme_exists(selected) and selected or (theme_exists(settings.theme) and settings.theme or default_theme)
 local theme = require("hypr.themes." .. theme_id)
 
 settings.theme = theme_id
@@ -504,7 +490,7 @@ settings.colors = merge(merge({}, theme.colors), own_colors)
 
 -- All themes, for the picker: id, name, mode and palette.
 local themes = {}
-local ls = io.popen("ls '" .. config_dir .. "/themes' 2>/dev/null")
+local ls = io.popen("ls " .. lib.shq(config_dir .. "/themes") .. " 2>/dev/null")
 if ls then
   for file in ls:lines() do
     local id = file:match("^([%w%-_]+)%.lua$")
@@ -516,31 +502,6 @@ if ls then
     end
   end
   ls:close()
-end
-
--- Minimal JSON for the bar: tables with string keys, strings, numbers, booleans.
--- An empty table is written as []. Lua can't tell the two apart, and QML reads it as either.
-local function json(value)
-  local t = type(value)
-  if t == "table" and (next(value) == nil or is_list(value)) then
-    local parts = {}
-    for _, v in ipairs(value) do
-      table.insert(parts, json(v))
-    end
-    return "[" .. table.concat(parts, ",") .. "]"
-  elseif t == "table" then
-    local parts = {}
-    for k, v in pairs(value) do
-      table.insert(parts, json(tostring(k)) .. ":" .. json(v))
-    end
-    return "{" .. table.concat(parts, ",") .. "}"
-  elseif t == "string" then
-    return '"' .. value:gsub('[%c"\\]', function(c)
-      return string.format("\\u%04x", c:byte())
-    end) .. '"'
-  else
-    return tostring(value)
-  end
 end
 
 local shell = merge({ terminal = settings.apps.terminal, editor = settings.apps.editor }, settings.shell)
@@ -576,12 +537,7 @@ shell.theme = theme_id
 shell.themes = themes
 
 -- Plugins, resolved to directories that exist, with which entry points they have.
-local qs_plugins = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/quickshell/plugins"
-local function file_exists(path)
-  local h = io.open(path, "r")
-  if h then h:close() end
-  return h ~= nil
-end
+local qs_plugins = lib.xdg("config") .. "/quickshell/plugins"
 local plugins = {}
 for _, entry in ipairs(settings.shell.plugins or {}) do
   if type(entry) == "string" then entry = { path = entry } end
@@ -590,7 +546,7 @@ for _, entry in ipairs(settings.shell.plugins or {}) do
     or path:sub(1, 2) == "~/" and (os.getenv("HOME") .. path:sub(2))
     or (qs_plugins .. "/" .. path)
   dir = dir:gsub("/+$", "")
-  local main, bar = file_exists(dir .. "/Main.qml"), file_exists(dir .. "/BarWidget.qml")
+  local main, bar = lib.exists(dir .. "/Main.qml"), lib.exists(dir .. "/BarWidget.qml")
   if main or bar then
     table.insert(plugins, {
       id = dir:match("([^/]+)$"),
@@ -608,10 +564,7 @@ shell.plugins = plugins
 -- Quick notes folder: notes_dir, or <Documents>/Notes (misc/bin/user-dir).
 local notes_dir = settings.shell.notes_dir
 if type(notes_dir) ~= "string" or notes_dir == "" then
-  local p = io.popen("'" .. os.getenv("HOME") .. "/.local/bin/user-dir' DOCUMENTS 2>/dev/null")
-  local docs = p and p:read("*l")
-  if p then p:close() end
-  notes_dir = ((docs and docs:match("^/")) and docs or (os.getenv("HOME") .. "/Documents")) .. "/Notes"
+  notes_dir = lib.user_dir("DOCUMENTS") .. "/Notes"
 end
 shell.notes_path = (notes_dir:gsub("^~/", os.getenv("HOME") .. "/"):gsub("/+$", ""))
 shell.settings_panel = panel
@@ -619,10 +572,6 @@ shell.nightlight = settings.nightlight
 shell.screenrecord = settings.screenrecord
 shell.power = settings.power
 shell.firewall = settings.firewall
-local f = io.open((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/hypr-settings.json", "w")
-if f then
-  f:write(json({ shell = shell }), "\n")
-  f:close()
-end
+lib.write(lib.xdg("runtime") .. "/hypr-settings.json", lib.json({ shell = shell }) .. "\n")
 
 return settings
