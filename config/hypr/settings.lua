@@ -308,6 +308,11 @@ local defaults = {
       disabled = {},
     },
     update_check_minutes = 30,    -- how often to look for package updates
+    -- Next to the battery icon in the bar: "low" (the percent at 20% and below,
+    -- on battery), "percent", "time" (left on battery, until full while
+    -- charging), "both" or "none" (the icon still turns yellow and red when
+    -- the charge gets low).
+    battery_label = "low",
     -- Public IP in the network panel, fetched each time it opens.
     -- Any URL that answers with the bare address. "" turns it off.
     public_ip_url = "https://checkip.amazonaws.com",

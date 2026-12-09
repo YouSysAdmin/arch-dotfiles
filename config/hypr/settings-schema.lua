@@ -221,6 +221,14 @@ return {
     },
   },
   {
+    page = "power", id = "shell", title = "In the bar",
+    fields = {
+      { key = "battery_label", type = "choice", label = "Next to the icon", note = "Low: the % at 20% and below, on battery. Time: left, or until full while charging", requires = "battery", options = {
+        { value = "low", label = "Low" }, { value = "percent", label = "%" }, { value = "time", label = "Time" },
+        { value = "both", label = "Both" }, { value = "none", label = "Off" } } },
+    },
+  },
+  {
     page = "power", id = "power", title = "Alerts",
     fields = {
       { key = "battery_warning", type = "number", label = "Low battery warning at", note = "percent, 0: off", min = 0, max = 50, step = 5, requires = "battery" },

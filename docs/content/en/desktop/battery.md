@@ -9,6 +9,10 @@ where the hardware has it, the charge limit.
 
 ![Battery panel](/screenshots/battery.webp)
 
+Next to the bar icon there can be the charge only when it's low (20% and below, the default), the
+charge, the time left (until full while charging), both or nothing: Settings → Battery → In the
+bar, `shell.battery_label` in settings.lua. The icon turns yellow at 20% and red at 10% either way.
+
 ## Automatic
 
 A notification comes at 20% and a critical one at 10% (it goes away when you plug in, optionally
