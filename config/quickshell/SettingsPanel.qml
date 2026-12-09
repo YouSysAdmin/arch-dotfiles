@@ -194,8 +194,11 @@ Scope {
       Layout.fillWidth: true
       spacing: 16
 
+      // Takes what the control leaves (a preferred width of 0, so the wrapped
+      // texts' full length doesn't push the control out). Label and note wrap.
       ColumnLayout {
         Layout.fillWidth: true
+        Layout.preferredWidth: 0
         spacing: 1
 
         Text {
@@ -205,7 +208,7 @@ Scope {
           color: row.locked ? Theme.fgDark : Theme.fg
           font.family: Theme.font
           font.pixelSize: 13
-          elide: Text.ElideRight
+          wrapMode: Text.Wrap
         }
         Text {
           textFormat: Text.PlainText
@@ -217,7 +220,7 @@ Scope {
           color: row.locked ? Theme.yellow : Theme.fgDark
           font.family: Theme.font
           font.pixelSize: 11
-          elide: Text.ElideRight
+          wrapMode: Text.Wrap
         }
       }
 
