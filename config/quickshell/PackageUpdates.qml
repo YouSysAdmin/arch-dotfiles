@@ -33,6 +33,28 @@ Singleton {
     onExited: root.refresh()
   }
 
+  // Updated some other way (pacman/yay in a terminal): pacman's local database
+  // changes, so count again. Polled once a minute (a stat, cheap), and only
+  // after the transaction ends (no db.lck), so the count isn't taken halfway.
+  property string dbStamp: ""
+  Command {
+    id: dbState
+    command: ["sh", "-c", "[ -e /var/lib/pacman/db.lck ] && exit 1; stat -c %Y /var/lib/pacman/local"]
+    onDone: (out, err, code) => {
+      const stamp = out.trim();
+      if (code !== 0 || !stamp) return;
+      if (root.dbStamp && stamp !== root.dbStamp) root.refresh();
+      root.dbStamp = stamp;
+    }
+  }
+  Timer {
+    interval: 60 * 1000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: dbState.run()
+  }
+
   Timer {
     interval: Settings.get("update_check_minutes", 30) * 60 * 1000
     running: true
