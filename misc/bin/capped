@@ -1,0 +1,52 @@
+#!/bin/bash
+# Run a command with a memory cap, in its own cgroup scope: a heavy build that
+# runs out of memory is killed by itself, instead of systemd-oomd killing the
+# whole terminal window (or the kernel killing the browser).
+#
+#   capped ninja -C build             cap at half the RAM
+#   capped -m 6G make -j20            cap at 6 GiB
+#
+# Over 90% of the cap the kernel slows the command down and reclaims its
+# memory. At the cap the kernel kills it.
+
+set -euo pipefail
+
+usage() { echo "usage: capped [-m SIZE] command [args...]   (SIZE like 6G or 4096M)" >&2; exit 1; }
+
+max=""
+while getopts ":m:h" opt; do
+  case $opt in
+    m) max=$OPTARG ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+(($#)) || usage
+
+# Size in bytes: plain number or a K/M/G/T suffix.
+to_bytes() {
+  local n=${1%[KkMmGgTt]} unit=${1: -1}
+  [[ $n =~ ^[0-9]+$ ]] || { echo "capped: bad size: $1" >&2; exit 1; }
+  case $unit in
+    [Kk]) echo $((n << 10)) ;;
+    [Mm]) echo $((n << 20)) ;;
+    [Gg]) echo $((n << 30)) ;;
+    [Tt]) echo $((n << 40)) ;;
+    *) echo "$n" ;;
+  esac
+}
+
+if [[ -n $max ]]; then
+  max_bytes=$(to_bytes "$max")
+else
+  ram_kib=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+  max_bytes=$((ram_kib * 1024 / 2))
+fi
+high_bytes=$((max_bytes * 9 / 10))
+
+exec systemd-run --user --scope --quiet --collect \
+  --unit="capped-$$" \
+  -p MemoryHigh="$high_bytes" \
+  -p MemoryMax="$max_bytes" \
+  -p MemorySwapMax="$((max_bytes / 4))" \
+  -- "$@"

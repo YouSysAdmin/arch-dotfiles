@@ -37,7 +37,7 @@ screenshot directory.
    - `install-plymouth.sh`: writes the Plymouth theme from the current colors and logo, rebuilds
      the initramfs only when it or the mkinitcpio config changed.
    - `install-services.sh`: system services (NetworkManager, bluetooth, power-profiles-daemon,
-     timesyncd, fstrim, tailscaled, snapper-cleanup on Btrfs, per-profile ones) and the user services (quickshell, hypridle,
+     timesyncd, fstrim, systemd-oomd, tailscaled, snapper-cleanup on Btrfs, per-profile ones) and the user services (quickshell, hypridle,
      hyprpolkitagent, mako, cliphist, hyprsunset, ssh-agent). `--user` does only the latter.
    - `install-editor.sh`: [duck-editor](https://github.com/YouSysAdmin/duck-editor) into
      `~/.local/bin` from its latest release, SHA256-checked.

@@ -21,6 +21,8 @@ user_services() {
     systemctl --user enable "$unit" || warn "couldn't enable $unit"
   done
   systemctl --user enable --now ssh-agent.socket
+  # Pick up app.slice.d/10-oomd.conf (systemd-oomd watches app.slice).
+  in_chroot || systemctl --user daemon-reload
   # ~/.config/user-dirs.dirs and the directories in it (Downloads, Pictures, ...).
   xdg-user-dirs-update
 }
@@ -41,7 +43,8 @@ sudo systemctl enable "${now[@]}" \
   power-profiles-daemon.service \
   systemd-timesyncd.service \
   fstrim.timer \
-  firewall.service
+  firewall.service \
+  systemd-oomd.service
 
 # Keep systemd-boot itself updated after systemd upgrades.
 if sudo bootctl is-installed >/dev/null 2>&1; then
