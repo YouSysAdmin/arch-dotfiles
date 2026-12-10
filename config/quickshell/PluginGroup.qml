@@ -1,7 +1,8 @@
 // One bar icon for a group of plugins (Plugins.qml, "Groups"). With one plugin
 // of the group available, that plugin's own BarWidget.qml shows as usual. With
 // more, one icon (the first plugin's): bright while any of them is on, yellow
-// when one is busy or warns, red on an error; a number when more than one is on.
+// when one is busy, red on an error, a yellow dot when one warns (a warning
+// doesn't hide whether something is on); a number when more than one is on.
 //   left click: the panel opened last (tabs in it switch to the others)
 
 import QtQuick
@@ -53,11 +54,22 @@ Item {
       text: String(Plugins.instances[root.lead]?.icon || "󰖂")
       color: root.anyOpen ? Theme.accent
         : root.statuses.includes("error") ? Theme.red
-        : root.statuses.includes("warning") || root.statuses.includes("busy") ? Theme.yellow
+        : root.statuses.includes("busy") ? Theme.yellow
         : root.onCount > 0 ? Theme.fg
         : Theme.fgDark
       font.family: Theme.font
       font.pixelSize: Theme.fontSize
+
+      Rectangle {
+        visible: root.statuses.includes("warning")
+        width: Math.max(4, Math.round(Theme.fontSize * 0.35))
+        height: width
+        radius: width / 2
+        color: Theme.yellow
+        border.width: 1
+        border.color: Theme.bg
+        anchors { right: parent.right; top: parent.top; rightMargin: -2; topMargin: Math.round(parent.height * 0.1) }
+      }
     }
 
     Text {
