@@ -12,6 +12,9 @@ Open and Save dialogs are Luciole's too, through the FileChooser portal
 uses the portal by the policy in `/etc/firefox/policies/policies.json` (`system/base`), a default
 you can change in `about:config` (`widget.use-xdg-desktop-portal.file-picker`).
 
+Text files and folders can also open in `dk` (Duck Editor in the launcher and in Open With). It
+runs in the terminal, and it's the default for text where no other editor is set.
+
 To change one, use the app's "set as default" or:
 
 ```sh

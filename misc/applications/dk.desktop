@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Duck Editor
+GenericName=Text Editor
+Comment=Edit text files in the terminal (dk)
+Icon=accessories-text-editor
+# Terminal=true: the launcher and Luciole run it in the terminal (settings.apps.terminal, $TERMINAL).
+Exec=dk %F
+Terminal=true
+Categories=Utility;TextEditor;
+Keywords=dk;duck;editor;text;code;
+# text/plain covers its subtypes (code, scripts, JSON, YAML, ...). Folders open in dk's browser.
+MimeType=text/plain;text/markdown;application/json;application/toml;application/x-yaml;application/xml;application/x-shellscript;inode/directory;

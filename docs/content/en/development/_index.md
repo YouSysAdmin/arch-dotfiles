@@ -39,7 +39,8 @@ config/mpv/             mpv (hardware decoding, yt-dlp at most 1080p, safe playl
 misc/applications/      desktop entries linked into ~/.local/share/applications (play-audio:
                         audio files play in one background mpv, driven over its IPC socket
                         $XDG_RUNTIME_DIR/play-audio.sock; defaults in system/base/etc/xdg/mimeapps.list;
-                        playlists: <Music>/Playlists/*.m3u, names and links checked by play-audio)
+                        playlists: <Music>/Playlists/*.m3u, names and links checked by play-audio.
+                        dk: the editor in the launcher and Open With, run in the terminal)
 config/fontconfig/      includes the font rules generated from settings.lua
 config/{mako,ghostty,gtk-3.0,gtk-4.0}/
 home/                   zsh files linked into ~ (zshenv, zprofile, zshrc)
