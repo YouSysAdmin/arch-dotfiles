@@ -1,0 +1,17 @@
+#!/bin/bash
+# Lock screen: hypridle's lock_cmd (loginctl lock-session, SUPER+CTRL+L).
+# hyprlock types with whatever layout is active, and with layout_per_window
+# that is the last focused window's (Ukrainian in a chat, say). The password
+# is always typed in the first layout of keyboard.layouts, and after unlocking
+# the layout from before the lock comes back.
+
+pidof hyprlock >/dev/null && exit 0
+
+before=$(hyprctl devices -j 2>/dev/null | jq -r '.keyboards[] | select(.main) | .active_layout_index' 2>/dev/null)
+hyprctl switchxkblayout all 0 >/dev/null 2>&1
+
+hyprlock "$@"
+status=$?
+
+[[ $before =~ ^[0-9]+$ ]] && hyprctl switchxkblayout all "$before" >/dev/null 2>&1
+exit $status

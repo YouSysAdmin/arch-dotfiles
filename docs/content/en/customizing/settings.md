@@ -44,7 +44,8 @@ Tables merge key by key, but lists like `bar.right` replace the default list as 
 - **Layouts** (`keyboard` in the settings panel or settings-local.lua): Caps Lock switches them,
   and each window remembers its own (`layout_per_window`), also across settings changes. New
   windows start with the first layout, or with one picked by window class (`hyprctl clients`
-  shows it): `keyboard = { window_layouts = { ["org.telegram.desktop"] = "ua" } }`.
+  shows it): `keyboard = { window_layouts = { ["org.telegram.desktop"] = "ua" } }`. The lock
+  screen always starts with the first layout, and the one from before comes back after unlocking.
 - **Main modifier:** every shortcut is written with SUPER (the Windows key, Cmd on a Mac with
   Asahi). Settings → Keyboard → Main modifier switches them all to ALT (SUPER and ALT trade
   places), e.g. in a VM or a remote session where the host takes SUPER.
