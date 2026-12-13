@@ -8,7 +8,7 @@
 // through NoteMarkdown.js (raw HTML escaped, links checked). The file itself is
 // only ever written as typed. In the view, images alone on a line show (local
 // ones, https:// with shell.notes_remote_images) and task boxes toggle on a click.
-// Ctrl+V with an image in the clipboard saves it to <note folder>/img/ and links it.
+// Ctrl+V (SUPER+V) with an image in the clipboard saves it to <note folder>/img/ and links it.
 // Edit opens the note's file in apps.editor ($EDITOR when empty) in the terminal.
 // Full (or F11) spreads the panel over the screen. Full and View stay that way
 // next time.
@@ -178,6 +178,8 @@ Scope {
     onShown: item => item.load()
     // The view has no field of its own: its keys come here.
     onKeyPressed: event => item?.handleKey(event)
+    // SUPER+V in the editor: the same paste as Ctrl+V (an image too).
+    pasteHandler: field => item?.pasteInto(field) ?? false
 
     Item {
       id: content
@@ -245,6 +247,11 @@ Scope {
       readonly property var imageTypes: ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" })
       property int pasteNote: -1
       property int pastePos: 0
+      function pasteInto(field) {
+        if (root.view || field !== editor) return false;
+        paste();
+        return true;
+      }
       function paste() {
         pasteNote = root.current;
         pastePos = editor.cursorPosition;

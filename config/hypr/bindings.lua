@@ -66,14 +66,20 @@ bind("SUPER + PRINT", "Color picker", "pkill hyprpicker || hyprpicker -a")
 ---------------------------------------------------------------------------
 -- Windows
 ---------------------------------------------------------------------------
--- A shell panel (Settings, a picker, ...) holds the keyboard over the windows,
--- but Hyprland's binds still go to the window under it: close the panel then.
-local function close()
+-- A shell panel (Settings, notes, a picker, ...) holds the keyboard over the
+-- windows, but Hyprland's binds still go to the window under it.
+local function shell_panel_open()
   for _, layer in ipairs(hl.get_layers() or {}) do
-    if layer.mapped and layer.keyboard_interactivity ~= 0 then
-      hl.dispatch(hl.dsp.exec_cmd("qs ipc call panels closeAll"))
-      return
-    end
+    if layer.mapped and layer.keyboard_interactivity ~= 0 then return true end
+  end
+  return false
+end
+
+-- Close the panel then, not the window.
+local function close()
+  if shell_panel_open() then
+    hl.dispatch(hl.dsp.exec_cmd("qs ipc call panels closeAll"))
+    return
   end
   hl.dispatch(hl.dsp.window.close())
 end
@@ -164,17 +170,23 @@ local function send(mods, key)
   end, { timeout = 50, type = "oneshot" })
 end
 
-local function clip(key, terminal_aware)
+-- Over a shell panel the keys would reach the window under it: the shell does
+-- the action on the panel's focused field instead (ui/PopupPanel.qml).
+local function clip(key, action, terminal_aware)
   return function()
+    if shell_panel_open() then
+      hl.dispatch(hl.dsp.exec_cmd("qs ipc call panels edit " .. action))
+      return
+    end
     local mods = (terminal_aware and is_terminal(hl.get_active_window())) and "CTRL SHIFT" or "CTRL"
     send(mods, key)
   end
 end
 
-bind("SUPER + C", "Copy", clip("C", true))
-bind("SUPER + V", "Paste", clip("V", true))
-bind("SUPER + X", "Cut", clip("X", false))
-bind("SUPER + A", "Select all", clip("A", false))
+bind("SUPER + C", "Copy", clip("C", "copy", true))
+bind("SUPER + V", "Paste", clip("V", "paste", true))
+bind("SUPER + X", "Cut", clip("X", "cut", false))
+bind("SUPER + A", "Select all", clip("A", "selectAll", false))
 
 ---------------------------------------------------------------------------
 -- Media keys (swayosd shows the level on screen)

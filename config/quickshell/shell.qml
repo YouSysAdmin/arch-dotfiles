@@ -167,8 +167,11 @@ ShellRoot {
   // `qs ipc call panels closeAll`: every panel, picker and plugin panel shut.
   // SUPER+W / SUPER+Q call it while one of them has the keyboard, so the window
   // under the panel stays (hypr/bindings.lua).
+  // `qs ipc call panels edit copy|cut|paste|selectAll`: SUPER+C/X/V/A over a
+  // panel, done on its focused field (ui/PopupPanel.qml).
   IpcHandler {
     target: "panels"
+    function edit(action: string): void { Panels.edit(action) }
     function closeAll(): void {
       for (const key in Panels) {
         if (typeof Panels[key] === "boolean") Panels[key] = false;

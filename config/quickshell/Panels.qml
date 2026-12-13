@@ -7,6 +7,10 @@ import Quickshell
 import QtQuick
 
 Singleton {
+  // SUPER+C/X/V/A over a panel: copy, cut, paste or selectAll on the focused
+  // field of the open panel (ui/PopupPanel.qml).
+  signal edit(string action)
+
   property bool network: false
   property bool bluetooth: false
   property bool power: false

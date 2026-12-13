@@ -60,6 +60,22 @@ Scope {
   signal keyPressed(var event)
   // The panel came up on a screen (after the keyboard went to it).
   signal shown(var item)
+  // SUPER+V over the panel, given the focused field: return true when it was
+  // pasted here (e.g. an image), false for the field's own paste.
+  property var pasteHandler: null
+
+  // SUPER+C/X/V/A (Panels.edit, from hypr/bindings.lua): Hyprland would send
+  // the keys to the window under the panel, so the focused field gets the
+  // action here.
+  readonly property var editActions: ["copy", "cut", "paste", "selectAll"]
+  Connections {
+    target: Panels
+    enabled: root.open
+    function onEdit(action) {
+      if (!root.editActions.includes(action)) return;
+      for (const w of variants.instances) w.edit(action);
+    }
+  }
 
   // The keyboard back to the panel itself (e.g. off a text field).
   function focusKeys() {
@@ -76,6 +92,12 @@ Scope {
 
       readonly property Item body: root.scrollable ? scrollLoader.item : fixedLoader.item
       function focusKeys() { keys.forceActiveFocus(); }
+      function edit(action) {
+        const field = visible ? keys.Window.activeFocusItem : null;
+        if (!field || typeof field[action] !== "function") return;
+        if (action === "paste" && root.pasteHandler && root.pasteHandler(field)) return;
+        field[action]();
+      }
 
       screen: modelData
       visible: root.open && Hyprland.focusedMonitor?.name === modelData.name
