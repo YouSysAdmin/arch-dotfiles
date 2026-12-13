@@ -64,6 +64,9 @@
     ~/.config/mpv:
       path: config/mpv/*
       glob: true
+    ~/.config/xdg-desktop-portal:
+      path: config/xdg-desktop-portal/*
+      glob: true
     ~/.config/fontconfig:
       path: config/fontconfig/*
       glob: true

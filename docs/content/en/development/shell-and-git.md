@@ -23,7 +23,7 @@ empty one turns it off.
 
 ## Default apps
 
-The dotfiles' default apps (Thunar for folders, Firefox for links and PDFs, imv for images) are
+The dotfiles' default apps (Luciole for folders, Firefox for links and PDFs, imv for images) are
 in `system/base/etc/xdg/mimeapps.list`, installed as `/etc/xdg/mimeapps.list`: the lowest
 priority. `~/.config/mimeapps.list` belongs to the user and stays out of the repo. Apps write
 their associations there, and it wins over the defaults.

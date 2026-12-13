@@ -75,7 +75,7 @@ local defaults = {
   apps = {
     terminal = "ghostty",     -- SUPER+RETURN (here), SUPER+SHIFT+RETURN (home)
     browser = "firefox",      -- SUPER+SHIFT+B
-    files = "thunar",         -- SUPER+SHIFT+F
+    files = "luciole",        -- SUPER+SHIFT+F
     editor = "",              -- terminal editor (quick notes' Edit), "" = $EDITOR
   },
 
@@ -115,7 +115,7 @@ local defaults = {
     rounding = 0,             -- window corner radius
     animations = true,
     terminal_opacity = "0.97 0.9", -- active / inactive
-    files_opacity = "",       -- Thunar, active / inactive; "" = as terminal_opacity
+    files_opacity = "",       -- file manager, active / inactive, "" = as terminal_opacity
     -- Folder icons: "auto" (the Papirus color closest to the theme's accent),
     -- "blue" (Papirus as it comes) or another Papirus color (folder-icons --colors).
     folder_color = "auto",

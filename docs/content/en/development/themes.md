@@ -41,4 +41,8 @@ flips `gtk-theme` away and back), `gtk4.css` (the same colors as CSS variables f
 `$lock_path`, `$lock_blur`, `$lock_brightness` and `$lock_clock` (`$TIME`, or a
 `cmd[update:1000] date +'...'` label when `clock_format` is set; the format is limited to safe
 characters, and `#` in paths is escaped as `##`). When one changes, it
-reloads the running tool. Never write hex colors into other configs.
+reloads the running tool. Luciole watches only its own folder, so `theme.lua` writes its
+`colors.toml` (its palette roles from the theme's colors) and `config.toml` (`corner_radius_scale`
+from `appearance.rounding`) straight into `~/.config/luciole/`. Luciole reloads both itself, and
+what you change in its Settings goes to `settings.toml`, which wins. Never write hex colors into
+other configs.

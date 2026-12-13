@@ -25,12 +25,7 @@ u.window("(TUI\\.float.*|org\\.pulseaudio\\.pavucontrol|blueman-manager|nm-conne
 u.window({ tag = "floating-window", class = "TUI\\.float\\.btop" }, { size = "monitor_w*0.85 monitor_h*0.85" })
 
 -- Portal dialogs (file pickers, permission prompts) always float.
-u.window("(xdg-desktop-portal-gtk|hyprland-share-picker|hyprpolkitagent)", { tag = "+floating-window" })
--- Thunar's small dialogs (copy progress, rename, properties) float too.
-u.window({
-  class = "^[Tt]hunar$",
-  title = "^(File Operation Progress|Rename .*|.* - Properties|Confirm to .*|Create New .*|Attention)$",
-}, { tag = "+floating-window" })
+u.window("(xdg-desktop-portal-gtk|dev\\.noctalia\\.luciole-chooser|hyprland-share-picker|hyprpolkitagent)", { tag = "+floating-window" })
 u.window({
   class = "firefox",
   title = "^(Open.*Files?|Open [Ff]older.*|Save.*Files?|Save.*As|Save|All Files|[Cc]hoose.*|File Upload)",
@@ -159,10 +154,11 @@ u.window("imv", { float = true, center = true, size = "monitor_w*0.8 monitor_h*0
 u.window("(com.mitchellh.ghostty|kitty|Alacritty|foot)", { tag = "+terminal" })
 u.window({ tag = "terminal" }, { opacity = require("hypr.settings").appearance.terminal_opacity })
 
--- Thunar: the same transparency as terminals, unless files_opacity says otherwise.
+-- Luciole: the same transparency as terminals, unless files_opacity says otherwise.
+-- Its dialogs are drawn inside the window, so they need no rules of their own.
 do
   local appearance = require("hypr.settings").appearance
   local opacity = appearance.files_opacity
   if opacity == nil or opacity == "" then opacity = appearance.terminal_opacity end
-  u.window("^[Tt]hunar$", { opacity = opacity })
+  u.window("^dev\\.noctalia\\.luciole$", { opacity = opacity })
 end

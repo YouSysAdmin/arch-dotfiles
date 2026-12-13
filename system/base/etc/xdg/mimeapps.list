@@ -2,7 +2,7 @@
 # choices, and those apps write, go in ~/.config/mimeapps.list, which wins.
 
 [Default Applications]
-inode/directory=thunar.desktop
+inode/directory=dev.noctalia.luciole.desktop
 x-scheme-handler/http=firefox.desktop
 x-scheme-handler/https=firefox.desktop
 text/html=firefox.desktop

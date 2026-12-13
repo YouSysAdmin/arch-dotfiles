@@ -96,10 +96,9 @@ upower
 
 # Applications
 ghostty
-thunar          # file manager (light, GTK3: follows the theme; no indexer running)
-tumbler         # thumbnails in Thunar
-ffmpegthumbnailer # video thumbnails
-thunar-volman   # USB drives and phones
+luciole         # file manager (native Wayland, colors from the theme by hypr/theme.lua)
+ffmpeg          # video thumbnails and metadata in Luciole
+ffmpegthumbnailer # filmstrip edges on video thumbnails
 gvfs            # trash, phones (MTP), network places
 gvfs-mtp
 udisks2         # mounting drives
