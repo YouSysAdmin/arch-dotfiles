@@ -86,10 +86,34 @@ Scope {
     setSudo.running = true;
   }
 
+  // Autologin on tty1: on while ~/.autologin exists. getty looks for the file at
+  // every start (bin/install-system.sh), so creating or removing it is enough.
+  readonly property string autologinFile: Quickshell.env("HOME") + "/.autologin"
+  property bool autologin: false
+  property string autologinError: ""
+  Command {
+    id: checkAutologin
+    command: ["test", "-e", root.autologinFile]
+    onDone: (out, err, code) => root.autologin = code === 0
+  }
+  Command {
+    id: setAutologin
+    onDone: (out, err, code) => {
+      root.autologinError = code === 0 ? "" : err.trim();
+      checkAutologin.run();
+    }
+  }
+  function toggleAutologin() {
+    root.autologinError = "";
+    setAutologin.run(root.autologin ? ["rm", "-f", root.autologinFile] : ["touch", root.autologinFile]);
+  }
+
   onOpenChanged: if (open) {
     checkSnapshots.running = true;
     checkSudo.run();
     root.sudoError = "";
+    checkAutologin.run();
+    root.autologinError = "";
     root.query = "";
     root.values = JSON.parse(JSON.stringify(data?.ui ?? {}));
     if (Panels.settingsPage !== "" && pages.some(p => p.id === Panels.settingsPage)) root.page = Panels.settingsPage;
@@ -712,7 +736,7 @@ Scope {
           // System: the machine's state rather than settings.lua values.
           ColumnLayout {
             readonly property bool shown: root.query === "" ? root.pageInfo.id === "system"
-                : ["system", "sudo", "password", "passwordless"].some(w => w.includes(root.query.trim().toLowerCase()))
+                : ["system", "sudo", "password", "passwordless", "autologin", "login"].some(w => w.includes(root.query.trim().toLowerCase()))
             visible: shown
             Layout.fillWidth: true
             spacing: 2
@@ -762,6 +786,42 @@ Scope {
               Toggle {
                 checked: root.sudoNoPasswd
                 onToggled: if (!setSudo.running) root.setSudoNoPasswd(!root.sudoNoPasswd)
+              }
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              Layout.leftMargin: 10
+              Layout.rightMargin: 10
+              Layout.topMargin: 4
+              Layout.bottomMargin: 4
+              spacing: 16
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Text {
+                  textFormat: Text.PlainText
+                  Layout.fillWidth: true
+                  text: "Autologin"
+                  color: Theme.fg
+                  font.family: Theme.font
+                  font.pixelSize: 13
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  Layout.fillWidth: true
+                  text: root.autologinError || "Straight to the desktop at boot, without the login password (~/.autologin)"
+                  color: root.autologinError ? Theme.red : Theme.fgDark
+                  font.family: Theme.font
+                  font.pixelSize: 11
+                  wrapMode: Text.WordWrap
+                }
+              }
+
+              Toggle {
+                checked: root.autologin
+                onToggled: if (!setAutologin.running) root.toggleAutologin()
               }
             }
           }

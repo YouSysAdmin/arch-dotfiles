@@ -40,6 +40,13 @@ has_profile() {
   [[ " $(hardware_profiles) $(feature_profiles) " == *" $1 "* ]]
 }
 
+# Whether / is on an encrypted (dm-crypt) device.
+root_encrypted() {
+  local src
+  src=$(findmnt -nvo SOURCE /) # -v: without a Btrfs [/subvol] suffix
+  grep -qx crypt < <(lsblk -s -no TYPE "$src" 2>/dev/null)
+}
+
 # ---- systemd-boot: kernel parameters on the default entry ----
 # Only the default entry is edited: the fallback one stays a way back.
 

@@ -58,13 +58,14 @@ if [[ ! -e $config/mpv/local.conf ]]; then
     "# so they win. All options: https://mpv.io/manual/stable/" >"$config/mpv/local.conf"
 fi
 
-# A default keyring without a password when tty1 logs in automatically (/ is
-# encrypted, see install-system.sh): nothing types a login password to unlock
+# A default keyring without a password when tty1 logs in automatically
+# (~/.autologin, see install-system.sh) and / is encrypted: nothing types a login password to unlock
 # it, so apps using the Secret Service (Proton VPN, browsers, ...) would ask
 # for one every session. The keyring file is then stored unencrypted, on the
-# encrypted disk. Only on a fresh home: an existing keyring is left alone.
+# encrypted disk, so not when / isn't encrypted: secrets would be readable from
+# the disk. Only on a fresh home: an existing keyring is left alone.
 keyrings="${XDG_DATA_HOME:-$HOME/.local/share}/keyrings"
-if [[ -f /etc/systemd/system/getty@tty1.service.d/autologin.conf ]] \
+if [[ -e $HOME/.autologin ]] && root_encrypted \
   && ! compgen -G "$keyrings/*.keyring" >/dev/null; then
   log "Creating a passwordless default keyring (autologin)"
   install -d -m 700 "$keyrings"

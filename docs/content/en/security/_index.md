@@ -17,6 +17,8 @@ One switch or command away:
 - [DNS over HTTPS](/security/dns-over-https/): every DNS lookup encrypted.
 - [Fingerprint and FIDO2](/security/fingerprint-and-fido2/): for sudo, polkit, the lock screen and
   the disk.
+- [Autologin](/security/disk-encryption/#autologin): Settings → System. On by default with an
+  encrypted disk.
 - **Passwordless sudo:** Settings → System. On asks for the password once (polkit), off doesn't.
 
 How these work inside: [Development → Security internals](/development/security/).

@@ -32,8 +32,9 @@ screenshot directory.
      (`feature_profiles` in `bin/lib.sh`): `btrfs` when `/` is on Btrfs.
    - `install-system.sh`: generates locales (en_US, the system's `LANG` and any in `DOTFILES_LOCALES`, e.g. `DOTFILES_LOCALES="uk_UA.UTF-8" ./install`), copies `system/base` and `system/<profile>` into `/`
      (keeping each file's mode), adds `kernel-params/base` and `kernel-params/<profile>` to the
-     default systemd-boot entry only, hides the boot menu (`timeout 0`), enables tty1 autologin
-     when `/` is on dm-crypt and, on Btrfs, makes sure `/.snapshots` exists (mode 750).
+     default systemd-boot entry only, hides the boot menu (`timeout 0`), sets up tty1 autologin
+     (a getty drop-in that checks for `~/.autologin` at every start, the file itself is created only
+     on the first run and only when `/` is on dm-crypt) and, on Btrfs, makes sure `/.snapshots` exists (mode 750).
    - `install-plymouth.sh`: writes the Plymouth theme from the current colors and logo, rebuilds
      the initramfs only when it or the mkinitcpio config changed.
    - `install-services.sh`: system services (NetworkManager, bluetooth, power-profiles-daemon,
@@ -45,8 +46,8 @@ screenshot directory.
      exist before Hyprland starts, `launcher-hidden.local`, git's `config.local` and `ignore.local`,
      mako's `config.local` and mpv's `local.conf`, which the repo's configs include: mako fails on a
      missing include, mpv complains) and builds the global git ignore file. Ghostty (`?` prefix),
-     fontconfig (`ignore_missing`) and uwsm's env (`[ -r ]`) skip a missing local file. With tty1 autologin and no keyring yet, it creates a passwordless default
-     gnome-keyring (nothing types a login password to unlock it, and the disk is encrypted anyway).
+     fontconfig (`ignore_missing`) and uwsm's env (`[ -r ]`) skip a missing local file. With `~/.autologin`, an encrypted `/` and no keyring yet, it creates a passwordless default
+     gnome-keyring (nothing types a login password to unlock it, and the disk is encrypted anyway). Without encryption it doesn't: the secrets would be readable from the disk.
    - `install-theme.sh`: GTK settings through gsettings (adw-gtk3-palette, Papirus light or dark from `mode`, then `folder-icons`; fonts).
 
 ## Running in the installer's chroot

@@ -16,6 +16,24 @@ dotfiles disk-header-backup   # save the header to Documents: keep a copy elsewh
 dotfiles disk-fido2           # unlock with a FIDO2 key too, see Fingerprint and FIDO2
 ```
 
+## Autologin
+
+tty1 logs in without a password while `~/.autologin` exists, and asks for it otherwise. The first
+install creates the file when `/` is encrypted, since the disk password already proves who is
+there. Without encryption it doesn't, but you can turn it on yourself: Settings → System →
+Autologin, or
+
+```sh
+touch ~/.autologin   # on
+rm ~/.autologin      # off
+```
+
+It applies from the next boot (or logout). Later `./install` runs don't bring a removed file back.
+
+{{< callout type="warning" title="Without disk encryption" >}}
+Anyone who turns the computer on gets straight into your session.
+{{< /callout >}}
+
 ## Back up the LUKS header
 
 A damaged header means all data is lost, and the passphrase won't help. Make a copy and keep it

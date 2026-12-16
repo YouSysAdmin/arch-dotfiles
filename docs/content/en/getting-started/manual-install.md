@@ -7,7 +7,7 @@ weight: 20
 The base Arch install these dotfiles expect: GPT with an unencrypted ESP and a LUKS2 partition
 holding either LVM with ext4 or Btrfs subvolumes, unlocked by `sd-encrypt` in a systemd initramfs, booted by
 systemd-boot. The dotfiles build on exactly this: their kernel parameters go into systemd-boot
-entries, Plymouth hooks in before `sd-encrypt`, and tty1 autologin turns on only when `/` is
+entries, Plymouth hooks in before `sd-encrypt`, and tty1 autologin turns on by itself only when `/` is
 encrypted. This guide covers just enough to boot and run `./install`, which then takes care of the
 rest (swap on zram, TRIM, the desktop). When it boots, continue with [First steps](/getting-started/first-steps/).
 
@@ -366,7 +366,7 @@ tampering.
 
    Besides the desktop, `./install` sets up the boot side: swap on zram, `fstrim.timer`,
    systemd-boot updates, the Plymouth password prompt in the theme's colors, a quiet boot, the
-   hidden boot menu and tty1 autologin (because `/` is encrypted). Reboot once more, and from then
+   hidden boot menu and tty1 autologin (`~/.autologin`, created because `/` is encrypted). Reboot once more, and from then
    on the disk passphrase is the only password, followed by the desktop. See
    [First steps](/getting-started/first-steps/).
 

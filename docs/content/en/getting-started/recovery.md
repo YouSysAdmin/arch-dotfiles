@@ -6,7 +6,7 @@ weight: 50
 
 ## Quick fixes
 
-- **No desktop:** Ctrl+Alt+F2 for a console. (tty1 logs in on its own and starts Hyprland again,
+- **No desktop:** Ctrl+Alt+F2 for a console. (With autologin, tty1 logs in on its own and starts Hyprland again,
   so use tty2.)
 - **Doesn't boot:** hold Space while booting and pick "Arch Linux (fallback)". That entry has none
   of the extra kernel parameters and no boot splash.

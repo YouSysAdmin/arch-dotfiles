@@ -22,8 +22,8 @@ There are two ways in:
   Reboot afterwards. Run `~/.dotfiles/install` again after pulling changes.
 
 The dotfiles expect the base the installer makes: an encrypted `/` (LUKS2) and systemd-boot. On
-another layout most of the desktop works, but the boot side (kernel parameters, the boot screen,
-tty1 autologin) doesn't.
+another layout most of the desktop works, but the boot side (kernel parameters, the boot screen)
+doesn't. Autologin is off without encryption, `touch ~/.autologin` turns it on.
 
 Then: [First steps](/getting-started/first-steps/) for the keys and where things are,
 [Updating](/getting-started/updating/) for keeping it current and moving to a new install, and
