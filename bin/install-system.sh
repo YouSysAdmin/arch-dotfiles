@@ -95,6 +95,44 @@ if has_profile btrfs; then
   sudo chmod 750 /.snapshots
 fi
 
+# Hibernation (laptops on Btrfs): a swapfile the size of the RAM on its own
+# subvolume @swap, mounted at /swap, so snapshots leave it out. zram stays the
+# swap in use (higher priority). This one holds the image when hibernating.
+# It sits inside LUKS when / is encrypted, so the image is encrypted too. On
+# resume sd-encrypt unlocks the disk first and systemd finds the image by
+# itself (UEFI, no resume= needed).
+if has_profile btrfs && grep -qsx Battery /sys/class/power_supply/*/type; then
+  if [[ $(findmnt -no FSROOT /) != /@ ]]; then
+    log "Hibernation: skipped (/ is not the @ subvolume)"
+  else
+    if ! grep -qE '^[^#]\S*\s+/swap\s' /etc/fstab; then
+      log "Hibernation: subvolume @swap at /swap"
+      top=$(mktemp -d)
+      sudo mount -o subvolid=5 "$(findmnt -nvo SOURCE /)" "$top"
+      sudo test -d "$top/@swap" || sudo btrfs subvolume create "$top/@swap" >/dev/null
+      sudo umount "$top" && rmdir "$top"
+      printf '\n# Swapfile for hibernation (bin/install-system.sh)\nUUID=%s\t/swap\tbtrfs\tnoatime,subvol=/@swap\t0 0\n' \
+        "$(findmnt -no UUID /)" | sudo tee -a /etc/fstab >/dev/null
+    fi
+    sudo install -d -m 700 /swap
+    findmnt -n /swap >/dev/null || sudo mount /swap
+    if ! sudo test -f /swap/swapfile; then
+      gib=$(awk '/^MemTotal/ { print int(($2 + 1048575) / 1048576) }' /proc/meminfo)
+      if (( $(df --output=avail -BG /swap | tail -1 | tr -dc 0-9) < gib + 20 )); then
+        log "Hibernation: skipped, less than $((gib + 20)) GiB free for a $gib GiB swapfile"
+      else
+        log "Hibernation: $gib GiB swapfile /swap/swapfile"
+        sudo btrfs filesystem mkswapfile --size "${gib}g" /swap/swapfile >/dev/null
+      fi
+    fi
+    if sudo test -f /swap/swapfile; then
+      grep -qE '^/swap/swapfile\s' /etc/fstab \
+        || printf '/swap/swapfile\tnone\tswap\tdefaults,pri=10\t0 0\n' | sudo tee -a /etc/fstab >/dev/null
+      in_chroot || swapon --show=NAME --noheadings | grep -qx /swap/swapfile || sudo swapon -p 10 /swap/swapfile
+    fi
+  fi
+fi
+
 # udev rules, modprobe options and logind.conf.d take effect on the next boot.
 # Do NOT run `udevadm trigger` for drm here: on a live Hyprland session it
 # re-probes the GPUs and froze the laptop.

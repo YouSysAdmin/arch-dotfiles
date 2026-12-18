@@ -180,9 +180,8 @@ tampering.
 
    Logs and the pacman cache get subvolumes of their own, so snapshots of `/` don't carry them, and
    rolling `/` back doesn't lose logs. Btrfs trims free space by itself on SSDs (`discard=async` is
-   the default), which works through the LUKS `allow-discards` flag. If you need hibernation,
-   create a swap file: `btrfs filesystem mkswapfile --size <RAM size> /swap/swapfile` on a
-   subvolume of its own.
+   the default), which works through the LUKS `allow-discards` flag. On a laptop, `./install`
+   adds a swapfile for hibernation later (`@swap` at `/swap`, the size of the RAM).
 
    In both layouts, swap goes to zram (the dotfiles set it up), so there's no swap volume.
    `fmask`/`dmask` on the ESP stop `bootctl` from complaining that `random-seed` is world readable,
