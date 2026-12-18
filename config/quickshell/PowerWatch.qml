@@ -4,6 +4,10 @@
 //
 //   battery_warning / battery_critical   one notification per discharge each;
 //                                         the critical one goes when plugged in
+//   critical_action                       with the critical one: "none", "sound",
+//                                         or "suspend" / "hibernate" / "poweroff" a
+//                                         minute later unless plugged in by then
+//                                         (hibernate falls back to suspend)
 //   saver_below                           Power saver at this charge on battery
 //   on_battery / on_ac                    a profile per power source; "" leaves
 //                                         it (on_ac "": the one before our switch)
@@ -33,7 +37,8 @@ Scope {
   }
   readonly property int warning: pct(cfg.battery_warning, 20)
   readonly property int critical: pct(cfg.battery_critical, 10)
-  readonly property bool criticalSound: cfg.critical_sound === true
+  readonly property string criticalAction: ["sound", "suspend", "hibernate", "poweroff"].includes(cfg.critical_action)
+    ? cfg.critical_action : "none"
   readonly property int saverBelow: pct(cfg.saver_below, 20)
   readonly property string batteryProfile: String(cfg.on_battery || "")
   readonly property string acProfile: String(cfg.on_ac || "")
@@ -185,8 +190,11 @@ Scope {
     const saverNote = saver ? " Power saver is on until you plug in." : "";
     if (critical > 0 && percent <= critical && !state.criticalSent) {
       state.criticalSent = state.warned = true;
-      notifyCritical(saverNote);
-      if (criticalSound) Quickshell.execDetached(["pw-play", "--", "/usr/share/sounds/freedesktop/stereo/dialog-warning.oga"]);
+      const act = { suspend: " Suspending in a minute.", hibernate: " Hibernating in a minute.",
+                    poweroff: " Powering off in a minute." }[criticalAction] ?? "";
+      notifyCritical(act + saverNote);
+      if (criticalAction === "sound") Quickshell.execDetached(["pw-play", "--", "/usr/share/sounds/freedesktop/stereo/dialog-warning.oga"]);
+      if (act !== "") criticalTimer.restart();
     } else if (warning > 0 && percent <= warning && !state.warned) {
       state.warned = true;
       note("normal", "Battery low", `${percent}% left${timeLeft()}.${saverNote}`, "battery-low");
@@ -197,6 +205,7 @@ Scope {
 
   function pluggedIn() {
     state.warned = state.criticalSent = state.saverDone = false;
+    criticalTimer.stop();
     if (state.criticalId !== "") {
       Quickshell.execDetached(["makoctl", "dismiss", "-n", state.criticalId]);
       state.criticalId = "";
@@ -228,6 +237,22 @@ Scope {
     critProc.command = ["notify-send", "-p", "-a", "Battery", "-u", "critical", "-i", "battery-caution",
       "--", "Battery critical", `${percent}% left${timeLeft()}. Plug in now.${extra}`];
     critProc.running = true;
+  }
+  // The critical action, a minute after the warning. Plugging in stops it, and
+  // it checks again first (a missed plug-in signal, a setting changed meanwhile).
+  Timer {
+    id: criticalTimer
+    interval: 60000
+    onTriggered: {
+      if (!root.discharging || root.percent > root.critical) return;
+      const cmd = {
+        suspend: ["systemctl", "suspend"],
+        // No swapfile for the image (or not allowed): suspend instead.
+        hibernate: ["sh", "-c", "systemctl hibernate || systemctl suspend"],
+        poweroff: ["systemctl", "poweroff"],
+      }[root.criticalAction];
+      if (cmd) Quickshell.execDetached(cmd);
+    }
   }
   Process {
     id: critProc

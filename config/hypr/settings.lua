@@ -175,7 +175,10 @@ local defaults = {
   power = {
     battery_warning = 20,   -- a notification once per discharge
     battery_critical = 10,  -- a critical one, until dismissed or plugged in
-    critical_sound = false, -- and a sound with it
+    -- And with it: "none", "sound", or "suspend" / "hibernate" / "poweroff" a
+    -- minute later unless plugged in by then. Hibernate needs the swapfile from
+    -- bin/install-system.sh (laptops on Btrfs), without it: suspend.
+    critical_action = "none",
     saver_below = 20,       -- switch to Power saver at this charge on battery
     -- Profile on unplugging: "power-saver", "balanced", "performance", or ""
     -- to leave it. On plugging in: one of those, or "" for the one before.

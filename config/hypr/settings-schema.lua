@@ -233,7 +233,10 @@ return {
     fields = {
       { key = "battery_warning", type = "number", label = "Low battery warning at", note = "percent, 0: off", min = 0, max = 50, step = 5, requires = "battery" },
       { key = "battery_critical", type = "number", label = "Critical warning at", note = "percent, 0: off", min = 0, max = 30, step = 1, requires = "battery" },
-      { key = "critical_sound", type = "bool", label = "Sound with the critical warning", requires = "battery" },
+      { key = "critical_action", type = "choice", label = "With the critical warning", note = "Suspend, Hibernate, Power off: a minute later, unless plugged in", requires = "battery", options = {
+        { value = "none", label = "Nothing" }, { value = "sound", label = "Sound" },
+        { value = "suspend", label = "Suspend" }, { value = "hibernate", label = "Hibernate" },
+        { value = "poweroff", label = "Power off" } } },
     },
   },
   {
