@@ -1,0 +1,15 @@
+#!/bin/bash
+# hypridle's after_sleep_cmd: screens back on after suspend or hibernation.
+# On the hybrid GPU, after hibernation the panel came back on but showed no new
+# frames until the next full commit (night light's color, up to a minute
+# later). hyprlock had taken the password but waited on a frame to unlock, so
+# typing seemed to do nothing. Turning the screens off and on once more,
+# after the devices settle, forces that commit.
+
+dpms() { hyprctl dispatch "hl.dsp.dpms({ action = \"$1\" })" >/dev/null 2>&1; }
+
+dpms on
+sleep 2
+dpms off
+sleep 0.3
+dpms on
