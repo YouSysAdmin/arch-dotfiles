@@ -1,9 +1,12 @@
 // Power menu: big buttons over a dimmed screen.
 // Opened with `qs ipc call power toggle` (SUPER+ESCAPE, power button).
 //   Left/Right, Tab   choose      Enter, click   run
-//   1-5               run directly                Esc   close
+//   1-6               run directly                Esc   close
+// Hibernate shows only when logind can (a swapfile big enough, see
+// bin/install-system.sh), asked each time the menu opens.
 
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import QtQuick
@@ -12,14 +15,30 @@ import "ui"
 Scope {
   id: root
 
+  property bool canHibernate: false
   readonly property var items: [
     { icon: "󰌾", label: "Lock", cmd: ["loginctl", "lock-session"] },
     { icon: "󰤄", label: "Suspend", cmd: ["systemctl", "suspend"] },
+  ].concat(canHibernate ? [
+    { icon: "󰋊", label: "Hibernate", cmd: ["systemctl", "hibernate"] },
+  ] : []).concat([
     { icon: "󰍃", label: "Log out", cmd: ["uwsm", "stop"] },
     { icon: "󰜉", label: "Reboot", cmd: ["systemctl", "reboot"] },
     { icon: "󰐥", label: "Shutdown", cmd: ["systemctl", "poweroff"] },
-  ]
+  ])
   property int selected: 0
+
+  Process {
+    id: hibernateCheck
+    running: true
+    command: ["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
+      "org.freedesktop.login1.Manager", "CanHibernate"]
+    stdout: StdioCollector { onStreamFinished: root.canHibernate = text.trim() === 's "yes"' }
+  }
+  Connections {
+    target: Panels
+    function onPowerChanged() { if (Panels.power) hibernateCheck.running = true; }
+  }
 
   function run(i) {
     if (i < 0 || i >= items.length) return;
