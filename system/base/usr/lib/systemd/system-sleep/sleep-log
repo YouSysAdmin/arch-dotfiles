@@ -1,0 +1,36 @@
+#!/bin/sh
+# Kernel log on screen while sleeping, to see where suspend or hibernation
+# hangs: on while any user's ~/.sleep-log exists (Settings → System).
+#
+# Before sleeping: the text console on tty2, every kernel message on it, the
+# console kept on while devices power off (console_suspend=N), and a line for
+# every driver call (pm_print_times). After waking: back to the VT from before
+# and the usual settings. A hang leaves its last lines on screen.
+#
+# systemd-sleep runs hooks from /usr/lib/systemd/system-sleep only, not /etc.
+
+state=/run/sleep-log.vt
+case "$1" in
+  pre)
+    on=
+    for f in /home/*/.sleep-log /root/.sleep-log; do [ -e "$f" ] && on=1; done
+    [ -n "$on" ] || exit 0
+    fgconsole > "$state" 2>/dev/null || echo 1 > "$state"
+    echo 1 > /sys/power/pm_print_times
+    echo N > /sys/module/printk/parameters/console_suspend
+    dmesg -n 8
+    chvt 2
+    sleep 1
+    ;;
+  post)
+    [ -e "$state" ] || exit 0
+    echo 0 > /sys/power/pm_print_times
+    echo Y > /sys/module/printk/parameters/console_suspend
+    # The loglevel from the kernel command line (quiet: 4, loglevel=3 here).
+    level=$(sed -n 's/.*\bloglevel=\([0-9]\).*/\1/p' /proc/cmdline)
+    dmesg -n "${level:-4}"
+    chvt "$(cat "$state")"
+    rm -f "$state"
+    ;;
+esac
+exit 0

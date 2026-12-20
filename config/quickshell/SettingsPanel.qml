@@ -108,6 +108,20 @@ Scope {
     setAutologin.run(root.autologin ? ["rm", "-f", root.autologinFile] : ["touch", root.autologinFile]);
   }
 
+  // Kernel log while sleeping: on while ~/.sleep-log exists. The sleep hook
+  // (system/base/usr/lib/systemd/system-sleep/sleep-log) looks for it each time.
+  readonly property string sleepLogFile: Quickshell.env("HOME") + "/.sleep-log"
+  property bool sleepLog: false
+  Command {
+    id: checkSleepLog
+    command: ["test", "-e", root.sleepLogFile]
+    onDone: (out, err, code) => root.sleepLog = code === 0
+  }
+  Command {
+    id: setSleepLog
+    onDone: () => checkSleepLog.run()
+  }
+
   // Desks page: the desk being renamed, and the one asked to delete (a second
   // click deletes it).
   property string deskRenaming: ""
@@ -122,6 +136,7 @@ Scope {
     root.sudoError = "";
     checkAutologin.run();
     root.autologinError = "";
+    checkSleepLog.run();
     root.query = "";
     root.values = JSON.parse(JSON.stringify(data?.ui ?? {}));
     if (Panels.settingsPage !== "" && pages.some(p => p.id === Panels.settingsPage)) root.page = Panels.settingsPage;
@@ -744,7 +759,7 @@ Scope {
           // System: the machine's state rather than settings.lua values.
           ColumnLayout {
             readonly property bool shown: root.query === "" ? root.pageInfo.id === "system"
-                : ["system", "sudo", "password", "passwordless", "autologin", "login"].some(w => w.includes(root.query.trim().toLowerCase()))
+                : ["system", "sudo", "password", "passwordless", "autologin", "login", "kernel", "log", "sleep", "hibernate", "suspend", "debug"].some(w => w.includes(root.query.trim().toLowerCase()))
             visible: shown
             Layout.fillWidth: true
             spacing: 2
@@ -830,6 +845,54 @@ Scope {
               Toggle {
                 checked: root.autologin
                 onToggled: if (!setAutologin.running) root.toggleAutologin()
+              }
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              Layout.leftMargin: 10
+              Layout.topMargin: 8
+              Layout.bottomMargin: 2
+              text: root.query === "" ? "Troubleshooting" : "System · Troubleshooting"
+              color: Theme.accent
+              font.family: Theme.font
+              font.pixelSize: 12
+              font.bold: true
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              Layout.leftMargin: 10
+              Layout.rightMargin: 10
+              Layout.topMargin: 4
+              Layout.bottomMargin: 4
+              spacing: 16
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Text {
+                  textFormat: Text.PlainText
+                  Layout.fillWidth: true
+                  text: "Kernel log while sleeping"
+                  color: Theme.fg
+                  font.family: Theme.font
+                  font.pixelSize: 13
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  Layout.fillWidth: true
+                  text: "Suspend and hibernate show the kernel's messages on a text console (tty2), so a hang leaves its last lines on screen (~/.sleep-log)"
+                  color: Theme.fgDark
+                  font.family: Theme.font
+                  font.pixelSize: 11
+                  wrapMode: Text.WordWrap
+                }
+              }
+
+              Toggle {
+                checked: root.sleepLog
+                onToggled: if (!setSleepLog.running) setSleepLog.run(root.sleepLog ? ["rm", "-f", root.sleepLogFile] : ["touch", root.sleepLogFile])
               }
             }
           }

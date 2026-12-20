@@ -47,3 +47,11 @@ and in `/etc`:
 ```sh
 find ~/.dotfiles -size 0 -not -path '*/.git/*'
 ```
+
+## Suspend or hibernation hangs
+
+Settings → System → Kernel log while sleeping (`~/.sleep-log`): suspend and hibernate then switch
+to a text console (tty2) and print every kernel message there, one line per driver call, without
+turning the console off while devices power down. When it hangs, the last lines stay on screen:
+take a photo. Waking up goes back to the desktop. The hook is
+`/usr/lib/systemd/system-sleep/sleep-log` (systemd-sleep reads hooks only from there).
