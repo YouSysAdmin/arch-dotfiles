@@ -1,20 +1,20 @@
-// The open desk (Desks.qml): its icon and name, an hourglass with what it
-// waits for while one opens. Click: the desks under it (DesksPanel.qml).
+// Desks (Desks.qml): an icon, dim while the open desk has no window on its
+// workspaces (a click on it in the list brings them back), an hourglass while
+// one opens. Click: the desks under it (DesksPanel.qml).
 // Right click: Settings → Desks.
 
+import Quickshell.Hyprland
 import QtQuick
 import ".."
 
 BarText {
   id: root
   readonly property string name: Desks.current
-  text: Desks.busy !== "" ? "󰔟 " + Desks.busy
-      : name !== "" ? "󰕰 " + name
-      : "󰕰"
+  readonly property var ids: Desks.list.find(d => d.name === name)?.workspaces ?? []
+  readonly property bool empty: !Hyprland.workspaces.values.some(ws => ids.includes(ws.id) && ws.toplevels.values.length > 0)
+  text: Desks.busy !== "" ? "󰔟" : "󰕰"
   open: Panels.desks
-  tint: Desks.busy !== "" ? Theme.yellow : Theme.fg
-  readonly property real maxWidth: 220
-  elide: Text.ElideRight
+  tint: Desks.busy !== "" ? Theme.yellow : name !== "" && empty ? Theme.fgDark : Theme.fg
 
   function place() { Panels.desksX = mapToItem(null, width / 2, 0).x; }
   Component.onCompleted: place()

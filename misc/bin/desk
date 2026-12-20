@@ -6,7 +6,8 @@ opened again. The bar's Desks widget and Settings → Desks run this.
   desk capture <name>          save the windows open now as <name> (replaces it)
   desk open <name> [--keep]    switch to <name>: close the windows open now
                                (unless --keep or desks.close_on_switch is off),
-                               then open the desk's
+                               then open the desk's. The open desk again: its
+                               workspaces left without windows come back
   desk empty                   close every window, no desk open
   desk rename <old> <new>
   desk delete <name>
@@ -483,17 +484,27 @@ def open_desk(name: str, keep: bool) -> int:
         notify("No such desk", name)
         return 1
     opts = settings()
-    if not keep and opts["close_on_switch"] and not leave(data, opts, name):
+    workspaces = desk.get("workspaces") or []
+    # The desk open now (or the one from before a login): nothing closes, and
+    # its workspaces that lost all their windows come back. The ones with
+    # windows stay as they are.
+    again = name == data.get("current")
+    if again:
+        used = {int(c["workspace"]["id"]) for c in clients() if on_desk(c)}
+        workspaces = [ws for ws in workspaces if int(ws["id"]) not in used]
+        if not workspaces:
+            notify(f"Desk {name} is open", "Every one of its workspaces has windows. "
+                   "Close a workspace's windows to get it back as saved.")
+            return 0
+    elif not keep and opts["close_on_switch"] and not leave(data, opts, name):
         return 1
     data = load()  # leave() may have saved the desk being left
     data["current"] = name
     store(data)
     problems: list[str] = []
-    for ws in desk.get("workspaces") or []:
+    for ws in workspaces:
         build(ws, opts, problems)
-    first = (desk.get("workspaces") or [{}])[0].get("id")
-    if first:
-        dispatch(f'hl.dsp.focus({{ workspace = "{first}" }})')
+    dispatch(f'hl.dsp.focus({{ workspace = "{workspaces[0]["id"]}" }})')
     if problems:
         notify(f"Desk {name} opened, not all of it", "\n".join(problems), "critical")
     return 0

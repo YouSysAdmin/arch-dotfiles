@@ -911,8 +911,8 @@ Scope {
                 }
 
                 TextAction {
-                  visible: !deskRow.renaming && !deskRow.isOpen
-                  text: "Open"
+                  visible: !deskRow.renaming
+                  text: deskRow.isOpen ? "Reopen" : "Open"
                   onClicked: {
                     Panels.settings = false;
                     Desks.open(deskRow.modelData.name);
