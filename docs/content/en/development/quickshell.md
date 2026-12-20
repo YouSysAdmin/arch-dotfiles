@@ -140,6 +140,14 @@ replaces the file): restart the service then.
   `hl.dsp.window.move({ workspace = <focused id>, follow = true, window = "address:0x..." })`
   (address checked as hex); close is `hl.dsp.window.close`, and a window still there a second later
   (asking to save) is brought back. IPC target `minimized`: `toggle`, `restoreLast`, `restoreAll`.
+- **Desks:** the work is in `misc/bin/desk` (Python, one call at a time through a lock in
+  `$XDG_RUNTIME_DIR`). `Desks.qml` (singleton) runs `desk list` whenever
+  `~/.local/state/desks.json` changes, and reads `$XDG_RUNTIME_DIR/desks-busy` (what an opening
+  desk waits for) every second for a while after a start, since a watch can't see a file that
+  doesn't exist yet. `widgets/Desks.qml` and `DesksPanel.qml` (`Panels.desksX`) switch, Settings →
+  Desks lists them (a section of its own in `SettingsPanel.qml`, like System). Options:
+  `desks` in settings.lua, passed through `hypr-settings.json`. `hypr/autostart.lua` runs
+  `desk login`. IPC target `desks`: `toggle`, `open <name>`.
 
 - **Quick notes:** `NotesPanel.qml`, one `FileView` per note (`watchChanges`, so edits elsewhere
   show up unless that note has unsaved typing), saved 700 ms after typing stops and on close.

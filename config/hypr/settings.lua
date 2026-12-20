@@ -189,6 +189,15 @@ local defaults = {
     on_ac = "",
   },
 
+  -- Desks: named desktops, their workspaces and windows, saved and opened
+  -- again (misc/bin/desk, the bar's desks widget, Settings → Desks).
+  desks = {
+    restore = "last",        -- at login: "last" (the desk open last) or "off"
+    close_on_switch = true,  -- switching closes the windows open now first
+    save_on_leave = false,   -- and saves them into the desk being left
+    window_wait = 20,        -- seconds a window gets to appear
+  },
+
   -- Firewall for incoming connections (nftables, /usr/local/bin/firewall):
   -- everything nobody asked for is dropped. Replies to your own connections
   -- always get through. Applied by the shell when this changes (no password
@@ -293,9 +302,10 @@ local defaults = {
 
     -- Bar widgets, left to right, per area. In `center` the clock stays in the
     -- middle. What comes before it sits on its left, what comes after on its
-    -- right. Names: workspaces, minimized (count of minimized windows, SUPER+M; shown
-    -- while there are some), clock, media, updates, capture (screenshots and
-    -- recording, red while recording), notes, timer (countdown and stopwatch),
+    -- right. Names: workspaces, desks (the open desk, click: switch), minimized
+    -- (count of minimized windows, SUPER+M, shown while there are some), clock,
+    -- media, updates, capture (screenshots and recording, red while
+    -- recording), notes, timer (countdown and stopwatch),
     -- tray, keyboard, network, bluetooth, volume, display, battery,
     -- notifications (the notification center's bell, unread count, do not
     -- disturb; the old name dnd works too), plugins (the widgets of every plugin
@@ -304,7 +314,7 @@ local defaults = {
     -- goes in `hidden` for that. `disabled` turns it off entirely: a plugin there
     -- isn't loaded at all (e.g. when its app has a tray icon of its own).
     bar = {
-      left = { "workspaces", "minimized", "media" },
+      left = { "workspaces", "desks", "minimized", "media" },
       center = { "clock", "timer", "updates" },
       right = { "capture", "notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications" },
       hidden = {},
@@ -592,6 +602,7 @@ shell.nightlight = settings.nightlight
 shell.screenrecord = settings.screenrecord
 shell.power = settings.power
 shell.firewall = settings.firewall
+shell.desks = settings.desks
 lib.write(lib.xdg("runtime") .. "/hypr-settings.json", lib.json({ shell = shell }) .. "\n")
 
 return settings

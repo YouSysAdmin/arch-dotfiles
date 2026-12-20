@@ -10,4 +10,5 @@ local u = require("hypr.lib")
 
 hl.on("hyprland.start", function()
   hl.exec_cmd(u.launch("wallpaper"))      -- swaybg (misc/bin/wallpaper)
+  hl.exec_cmd("desk login")               -- the desk open last (misc/bin/desk, desks.restore)
 end)

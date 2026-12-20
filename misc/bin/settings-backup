@@ -10,7 +10,7 @@
 #   choices made in the UI (~/.local/state): the settings panel
 #   (hypr/settings-ui.lua), the theme, the wallpaper (where it points; the image
 #   too when it isn't one of the repo's), monitor layouts and scales, the
-#   capture panel's switches, night light
+#   capture panel's switches, night light, the desks
 #   your own files (~/.config): hypr/settings-local.lua,
 #   quickshell/launcher-hidden.local, ghostty/config.local, mako/config.local,
 #   mpv/local.conf, uwsm/env.local, fontconfig/fonts.local.conf, mimeapps.list,
@@ -53,6 +53,7 @@ files=(
   state/hypr-theme/selected
   state/screenrecord.json
   state/quickshell-nightlight.json
+  state/desks.json
   config/hypr/settings-local.lua
   config/quickshell/launcher-hidden.local
   config/ghostty/config.local

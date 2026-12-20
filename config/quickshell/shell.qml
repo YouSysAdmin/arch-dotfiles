@@ -98,6 +98,12 @@ ShellRoot {
     function restoreLast(): void { Minimized.restoreLast() }
     function restoreAll(): void { Minimized.restoreAll() }
   }
+  // `qs ipc call desks toggle`, `... open Work` (switches to that desk).
+  IpcHandler {
+    target: "desks"
+    function toggle(): void { Panels.desks = !Panels.desks }
+    function open(name: string): void { Desks.open(name) }
+  }
   // `qs ipc call capture toggle` (CTRL+PRINT).
   IpcHandler {
     target: "capture"
@@ -154,6 +160,7 @@ ShellRoot {
   TimerPanel {}
   CapturePanel {}
   MinimizedPanel {}
+  DesksPanel {}
   NotificationsPanel {}
   NotesPanel { id: notesPanel }
   ThemePicker {}

@@ -1,0 +1,579 @@
+#!/usr/bin/env -S python3 -I
+"""desk: named desktops ("desks"), their workspaces and windows, saved and
+opened again. The bar's Desks widget and Settings → Desks run this.
+
+  desk list                    the desks and the open one, as JSON
+  desk capture <name>          save the windows open now as <name> (replaces it)
+  desk open <name> [--keep]    switch to <name>: close the windows open now
+                               (unless --keep or desks.close_on_switch is off),
+                               then open the desk's
+  desk empty                   close every window, no desk open
+  desk rename <old> <new>
+  desk delete <name>
+  desk login                   at login: the desk open last, when desks.restore
+                               is "last" (hypr/autostart.lua)
+
+Desks live in ~/.local/state/desks.json. Options come from `desks` in
+hypr/settings.lua (through $XDG_RUNTIME_DIR/hypr-settings.json).
+
+A desk is a list of workspaces, each a row of columns, each a stack of
+windows with relative sizes. Only tiled windows on normal workspaces are
+saved: floating ones, minimized ones and scratchpads stay out. A terminal is
+saved as its working directory plus what runs in it (the shell's child), an
+app as its desktop entry (from the window class) or else its command line.
+
+Opening builds every workspace with dwindle splits, one window at a time,
+then sizes them.
+"""
+
+import fcntl
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+DESKS = STATE / "desks.json"
+BUSY = RUNTIME / "desks-busy"
+LOCK = RUNTIME / "desks.lock"
+
+SHELLS = {"bash", "zsh", "fish", "sh", "dash", "nu", "login"}
+TERMINAL_EXES = {"ghostty", "alacritty", "foot", "footclient", "kitty", "wezterm",
+                 "wezterm-gui", "xterm", "konsole", "gnome-terminal-server"}
+
+
+# ---- settings and storage ----
+
+def settings() -> dict:
+    try:
+        shell = json.loads((RUNTIME / "hypr-settings.json").read_text()).get("shell", {})
+    except (OSError, ValueError):
+        shell = {}
+    opts = {"restore": "last", "close_on_switch": True, "save_on_leave": False, "window_wait": 20}
+    opts.update(shell.get("desks") or {})
+    opts["terminal"] = shell.get("terminal") or "ghostty"
+    return opts
+
+
+def load() -> dict:
+    try:
+        data = json.loads(DESKS.read_text())
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data.get("desks"), list):
+        data["desks"] = []
+    data.setdefault("current", "")
+    return data
+
+
+def store(data: dict) -> None:
+    DESKS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = DESKS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    tmp.replace(DESKS)
+
+
+def find(data: dict, name: str) -> dict | None:
+    return next((d for d in data["desks"] if d.get("name") == name), None)
+
+
+def busy(text: str) -> None:
+    if text:
+        BUSY.write_text(text + "\n")
+    else:
+        BUSY.unlink(missing_ok=True)
+
+
+def notify(title: str, body: str = "", urgency: str = "normal") -> None:
+    subprocess.run(["notify-send", "-a", "Desks", "-u", urgency, "-i", "view-grid", "--", title, body],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ---- Hyprland ----
+
+def hyprctl(*args: str) -> str:
+    try:
+        return subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def hypr_json(what: str):
+    try:
+        return json.loads(hyprctl(what, "-j") or "[]")
+    except ValueError:
+        return []
+
+
+def dispatch(lua: str) -> None:
+    hyprctl("dispatch", lua)
+
+
+def clients() -> list[dict]:
+    return [c for c in hypr_json("clients") if c.get("mapped", True)]
+
+
+def on_desk(c: dict) -> bool:
+    """Windows that make up a desk: on a normal workspace (not minimized, not a scratchpad)."""
+    return int((c.get("workspace") or {}).get("id") or 0) > 0
+
+
+def addr(c: dict) -> str:
+    return f'address:{c["address"]}'
+
+
+# ---- reading the desktop ----
+
+def cmdline(pid: int) -> list[str]:
+    try:
+        return [a for a in Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0") if a]
+    except OSError:
+        return []
+
+
+def exe(pid: int) -> str:
+    try:
+        return Path(os.readlink(f"/proc/{pid}/exe")).name
+    except OSError:
+        return ""
+
+
+def cwd(pid: int) -> str:
+    try:
+        return os.readlink(f"/proc/{pid}/cwd")
+    except OSError:
+        return ""
+
+
+def children(pid: int) -> list[int]:
+    """Child processes, oldest first. From every process's parent, not
+    /proc/<pid>/task/<pid>/children: ghostty starts the shell from another thread."""
+    kids = []
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            stat = (d / "stat").read_text()
+        except OSError:
+            continue
+        fields = stat.rsplit(")", 1)[-1].split()
+        if len(fields) > 1 and fields[1] == str(pid):
+            kids.append(int(d.name))
+    return sorted(kids)
+
+
+_entries: dict[str, str] | None = None
+
+
+def desktop_entries() -> dict[str, str]:
+    """Window class (lowercase) -> desktop entry id, from the file names and StartupWMClass."""
+    global _entries
+    if _entries is not None:
+        return _entries
+    data_home = os.environ.get("XDG_DATA_HOME") or str(HOME / ".local/share")
+    dirs = [data_home] + (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    found: dict[str, str] = {}
+    for base in reversed(dirs):  # earlier dirs win, so they go last
+        apps = Path(base) / "applications"
+        if not apps.is_dir():
+            continue
+        for f in apps.glob("*.desktop"):
+            try:
+                text = f.read_text(errors="replace")
+            except OSError:
+                continue
+            if "\nHidden=true" in text or "\nType=Application" not in text:
+                continue
+            found[f.stem.lower()] = f.name
+            for line in text.splitlines():
+                if line.startswith("StartupWMClass="):
+                    found[line.split("=", 1)[1].strip().lower()] = f.name
+    _entries = found
+    return found
+
+
+def window_spec(c: dict) -> dict:
+    pid = int(c.get("pid") or 0)
+    tags = {t.rstrip("*") for t in c.get("tags") or []}
+    cls = c.get("class") or ""
+    if "terminal" in tags or exe(pid) in TERMINAL_EXES:
+        spec: dict = {"term": ""}
+        shell = (children(pid) or [0])[-1]
+        where = cwd(shell) if shell else cwd(pid)
+        # What runs in the shell: its newest child (one level down, the
+        # command itself, not what that command started).
+        # A terminal started with -e has the command itself there, no shell.
+        kids = children(shell) if shell else []
+        if shell and Path((cmdline(shell) or [""])[0]).name.lstrip("-") not in SHELLS:
+            kids = [shell]
+        if kids:
+            argv = cmdline(kids[-1])
+            if argv and Path(argv[0]).name not in SHELLS:
+                # A rewritten process title (one argv element with spaces) can't
+                # be run back: keep its first word.
+                if len(argv) == 1 and " " in argv[0]:
+                    argv = argv[0].split()[:1]
+                spec["term"] = shlex.join(argv)
+                where = cwd(kids[-1]) or where
+        if where and where != str(HOME) and os.path.isdir(where):
+            spec["dir"] = "~" + where[len(str(HOME)):] if where.startswith(str(HOME) + "/") else where
+        return spec
+    entry = desktop_entries().get(cls.lower())
+    if entry:
+        return {"app": entry, "class": cls}
+    argv = cmdline(pid)
+    # Chromium puts its whole command line in argv[0].
+    if len(argv) == 1 and " " in argv[0]:
+        argv = shlex.split(argv[0])
+    return {"cmd": argv or [cls], "class": cls}
+
+
+def weights(sizes: list[int]) -> list[int]:
+    """Pixel sizes as small whole numbers (2:1 rather than 1255:627), equal when nothing simple fits."""
+    total = sum(sizes) or 1
+    parts = [s / total for s in sizes]
+    for d in range(1, 9):
+        cand = [max(1, round(p * d)) for p in parts]
+        if all(abs(c / sum(cand) - p) < 0.06 for c, p in zip(cand, parts)):
+            return cand
+    return [1] * len(sizes)
+
+
+def capture() -> list[dict]:
+    monitors = {m["id"]: m["name"] for m in hypr_json("monitors")}
+    by_ws: dict[int, list[dict]] = {}
+    for c in clients():
+        if on_desk(c) and not c.get("floating"):
+            by_ws.setdefault(int(c["workspace"]["id"]), []).append(c)
+    workspaces = []
+    for wid in sorted(by_ws):
+        # Columns: windows whose horizontal spans mostly overlap, left to right.
+        columns: list[list[dict]] = []
+        for c in sorted(by_ws[wid], key=lambda c: (c["at"][0], c["at"][1])):
+            a0, a1 = c["at"][0], c["at"][0] + c["size"][0]
+            for col in columns:
+                b0, b1 = col[0]["at"][0], col[0]["at"][0] + col[0]["size"][0]
+                if max(0, min(a1, b1) - max(a0, b0)) > 0.6 * min(a1 - a0, b1 - b0):
+                    col.append(c)
+                    break
+            else:
+                columns.append([c])
+        cols = []
+        for col, w in zip(columns, weights([col[0]["size"][0] for col in columns])):
+            col.sort(key=lambda c: c["at"][1])
+            wins = []
+            for c, h in zip(col, weights([c["size"][1] for c in col])):
+                spec = window_spec(c)
+                if len(col) > 1:
+                    spec["height"] = h
+                wins.append(spec)
+            cols.append({"width": w, "windows": wins})
+        ws = {"id": wid, "columns": cols}
+        mon = monitors.get(by_ws[wid][0].get("monitor"))
+        if mon:
+            ws["monitor"] = mon
+        workspaces.append(ws)
+    return workspaces
+
+
+# ---- building the desktop ----
+
+def spawn(win: dict, opts: dict) -> None:
+    where = os.path.expanduser(win.get("dir") or "~")
+    if not os.path.isdir(where):
+        where = str(HOME)
+    if "term" in win:
+        argv = shlex.split(opts["terminal"])
+        if win["term"]:
+            argv += ["-e", *shlex.split(win["term"])]
+    elif "app" in win:
+        argv = [win["app"]]
+    else:
+        argv = list(win.get("cmd") or [])
+    if not argv:
+        return
+    subprocess.Popen(["uwsm-app", "--", *argv], cwd=where, start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def wait_window(before: set[str], timeout: float, want: str) -> dict | None:
+    """The first window that wasn't there before (by address: an app started
+    through uwsm or a running instance has another pid). One of class `want` if it comes."""
+    end = time.time() + timeout
+    other = None
+    while time.time() < end:
+        for c in clients():
+            if c["address"] in before:
+                continue
+            if not want or want.lower() == (c.get("class") or "").lower():
+                time.sleep(0.2)  # let it settle before it's measured
+                return c
+            other = other or c
+        time.sleep(0.12)
+    return other
+
+
+def label(win: dict) -> str:
+    if "term" in win:
+        return Path((win["term"].split() or ["terminal"])[0]).name
+    if "app" in win:
+        return win["app"].removesuffix(".desktop").split(".")[-1]
+    return Path((win.get("cmd") or ["?"])[0]).name
+
+
+def build(ws: dict, opts: dict, problems: list[str]) -> None:
+    wid = int(ws["id"])
+    names = {m["name"] for m in hypr_json("monitors")}
+    if ws.get("monitor") in names and len(names) > 1:
+        hyprctl("eval", f'hl.workspace_rule({{ workspace = "{wid}", monitor = {json.dumps(ws["monitor"])} }})')
+    dispatch(f'hl.dsp.focus({{ workspace = "{wid}" }})')
+    time.sleep(0.15)
+    placed: list[list[dict]] = []
+    columns = [col for col in ws.get("columns") or [] if col.get("windows")]
+    for ci, col in enumerate(columns):
+        stack: list[dict] = []
+        for wi, win in enumerate(col["windows"]):
+            # A new column goes right of the previous column's top window, the
+            # next window of a column below the one above it.
+            anchor = stack[-1] if stack else (placed[-1][0] if placed else None)
+            if anchor:
+                dispatch(f'hl.dsp.focus({{ window = "{addr(anchor)}" }})')
+                dispatch(f'hl.dsp.layout("preselect {"d" if stack else "r"}")')
+            busy(f"{label(win)} (workspace {wid})")
+            before = {c["address"] for c in clients()}
+            spawn(win, opts)
+            c = wait_window(before, float(win.get("wait") or opts["window_wait"]), win.get("class", ""))
+            if c is None:
+                problems.append(f"{label(win)} didn't open")
+                return
+            if int(c["workspace"]["id"]) != wid:
+                dispatch(f'hl.dsp.window.move({{ window = "{addr(c)}", workspace = "{wid}", follow = false }})')
+                time.sleep(0.15)
+            if c.get("floating"):
+                dispatch(f'hl.dsp.window.float({{ action = "off", window = "{addr(c)}" }})')
+                time.sleep(0.15)
+            stack.append(c)
+        if stack:
+            placed.append(stack)
+    resize(wid, columns, placed)
+
+
+def shares(total: float, parts: list[float]) -> list[int]:
+    out = [max(60, round(total * p / (sum(parts) or 1))) for p in parts]
+    if out:
+        out[-1] += round(total) - sum(out)
+    return out
+
+
+def resize(wid: int, columns: list[dict], placed: list[list[dict]]) -> None:
+    """Sizes from the area the windows cover, so gaps and the bar count already."""
+    live = {c["address"]: c for c in clients() if int(c["workspace"]["id"]) == wid}
+    boxes = [live[c["address"]] for col in placed for c in col if c["address"] in live]
+    if len(boxes) < 2:
+        return
+    x0, y0 = min(b["at"][0] for b in boxes), min(b["at"][1] for b in boxes)
+    x1 = max(b["at"][0] + b["size"][0] for b in boxes)
+    y1 = max(b["at"][1] + b["size"][1] for b in boxes)
+    heads = sorted((live[col[0]["address"]] for col in placed if col[0]["address"] in live), key=lambda c: c["at"][0])
+    gap = max(0, heads[1]["at"][0] - heads[0]["at"][0] - heads[0]["size"][0]) if len(heads) > 1 else 0
+    widths = shares((x1 - x0) - gap * (len(placed) - 1),
+                    [float(col.get("width") or 1) for col in columns[:len(placed)]])
+    for ci, stack in enumerate(placed):
+        heights = shares((y1 - y0) - gap * (len(stack) - 1),
+                         [float(w.get("height") or 1) for w in columns[ci]["windows"][:len(stack)]])
+        for c, h in zip(stack, heights):
+            dispatch(f'hl.dsp.window.resize({{ x = {widths[ci]}, y = {h}, window = "{addr(c)}" }})')
+            time.sleep(0.05)
+
+
+def close_all(grace: float) -> list[dict]:
+    """Ask every desk window to close. The ones still there after `grace` seconds."""
+    for c in clients():
+        if on_desk(c):
+            dispatch(f'hl.dsp.window.close({{ window = "{addr(c)}" }})')
+    end = time.time() + grace
+    while time.time() < end:
+        left = [c for c in clients() if on_desk(c)]
+        if not left:
+            return []
+        time.sleep(0.25)
+    return [c for c in clients() if on_desk(c)]
+
+
+def leave(data: dict, opts: dict, target: str) -> bool:
+    """Close the desktop for the next desk. False when a window refused (an
+    unsaved file, say): nothing more is closed then, and nothing opened."""
+    current = data.get("current") or ""
+    if opts["save_on_leave"] and current and current != target and find(data, current):
+        busy(f"saving {current}")
+        find(data, current)["workspaces"] = capture()
+        store(data)
+    if not any(on_desk(c) for c in clients()):
+        return True
+    busy("closing windows")
+    left = close_all(8)
+    if left:
+        names = ", ".join(sorted({c.get("class") or c.get("title") or "?" for c in left}))
+        notify("Desk not switched", f"Still open: {names}. Close or save them, then switch again.", "critical")
+        return False
+    return True
+
+
+# ---- commands ----
+
+def with_lock(fn):
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOCK, "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            notify("Desks", "Another desk is still opening.")
+            return 1
+        try:
+            return fn()
+        finally:
+            busy("")
+
+
+def cmd_list(_args) -> int:
+    data = load()
+    out = []
+    for d in data["desks"]:
+        wss = d.get("workspaces") or []
+        wins = [w for ws in wss for col in ws.get("columns") or [] for w in col.get("windows") or []]
+        out.append({"name": d["name"], "icon": d.get("icon") or "",
+                    "workspaces": [ws["id"] for ws in wss], "windows": [label(w) for w in wins]})
+    print(json.dumps({"current": data["current"], "desks": out}, ensure_ascii=False))
+    return 0
+
+
+def cmd_capture(args) -> int:
+    if len(args) != 1 or not args[0].strip():
+        return usage()
+    name = args[0].strip()[:40]
+
+    def run():
+        data = load()
+        wss = capture()
+        if not wss:
+            notify("Nothing to save", "No tiled windows on the workspaces.")
+            return 1
+        desk = find(data, name)
+        if desk is None:
+            desk = {"name": name}
+            data["desks"].append(desk)
+        desk["workspaces"] = wss
+        data["current"] = name
+        store(data)
+        n = sum(len(col["windows"]) for ws in wss for col in ws["columns"])
+        notify(f"Desk {name} saved", f"{n} window{'s' if n != 1 else ''} on {len(wss)} workspace{'s' if len(wss) != 1 else ''}")
+        return 0
+    return with_lock(run)
+
+
+def open_desk(name: str, keep: bool) -> int:
+    data = load()
+    desk = find(data, name)
+    if desk is None:
+        notify("No such desk", name)
+        return 1
+    opts = settings()
+    if not keep and opts["close_on_switch"] and not leave(data, opts, name):
+        return 1
+    data = load()  # leave() may have saved the desk being left
+    data["current"] = name
+    store(data)
+    problems: list[str] = []
+    for ws in desk.get("workspaces") or []:
+        build(ws, opts, problems)
+    first = (desk.get("workspaces") or [{}])[0].get("id")
+    if first:
+        dispatch(f'hl.dsp.focus({{ workspace = "{first}" }})')
+    if problems:
+        notify(f"Desk {name} opened, not all of it", "\n".join(problems), "critical")
+    return 0
+
+
+def cmd_open(args) -> int:
+    keep = "--keep" in args
+    args = [a for a in args if a != "--keep"]
+    if len(args) != 1:
+        return usage()
+    return with_lock(lambda: open_desk(args[0], keep))
+
+
+def cmd_empty(_args) -> int:
+    def run():
+        data = load()
+        if not leave(data, settings(), ""):
+            return 1
+        data = load()
+        data["current"] = ""
+        store(data)
+        return 0
+    return with_lock(run)
+
+
+def cmd_rename(args) -> int:
+    if len(args) != 2 or not args[1].strip():
+        return usage()
+    data = load()
+    desk, new = find(data, args[0]), args[1].strip()[:40]
+    if desk is None or (new != args[0] and find(data, new)):
+        print(f"desk: no desk {args[0]!r}, or {new!r} exists", file=sys.stderr)
+        return 1
+    desk["name"] = new
+    if data["current"] == args[0]:
+        data["current"] = new
+    store(data)
+    return 0
+
+
+def cmd_delete(args) -> int:
+    if len(args) != 1:
+        return usage()
+    data = load()
+    data["desks"] = [d for d in data["desks"] if d.get("name") != args[0]]
+    if data["current"] == args[0]:
+        data["current"] = ""
+    store(data)
+    return 0
+
+
+def cmd_login(_args) -> int:
+    data = load()
+    if not find(data, data["current"]):
+        return 0
+    # Apps start through uwsm, which needs the session up. Hyprland writes the
+    # settings at its first config load.
+    for _ in range(60):
+        up = subprocess.run(["systemctl", "--user", "is-active", "-q", "graphical-session.target"]).returncode == 0
+        if up and (RUNTIME / "hypr-settings.json").exists():
+            break
+        time.sleep(0.5)
+    if settings()["restore"] != "last":
+        return 0
+    # Windows started at login (autostart) stay: --keep.
+    return with_lock(lambda: open_desk(data["current"], True))
+
+
+def usage() -> int:
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+def main() -> int:
+    cmds = {"list": cmd_list, "capture": cmd_capture, "open": cmd_open, "empty": cmd_empty,
+            "rename": cmd_rename, "delete": cmd_delete, "login": cmd_login}
+    if len(sys.argv) < 2 or sys.argv[1] not in cmds:
+        return usage()
+    return cmds[sys.argv[1]](sys.argv[2:])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

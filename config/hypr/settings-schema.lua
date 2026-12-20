@@ -37,6 +37,7 @@ return {
     { id = "display", title = "Display", icon = "󰍹" },
     { id = "capture", title = "Screen capture", icon = "󰄀" },
     { id = "lock", title = "Lock screen", icon = "󰌾" },
+    { id = "desks", title = "Desks", icon = "󰕰" },
     { id = "power", title = "Battery", icon = "󰁹" },
     { id = "firewall", title = "Firewall", icon = "󰒃" },
     { id = "keyboard", title = "Keyboard", icon = "󰌌" },
@@ -81,7 +82,7 @@ return {
     page = "bar", id = "shell", title = "Widgets",
     fields = {
       { key = "bar", type = "bar", label = "Widgets", note = "pick one, then move it. Hidden: off the bar, its panel, keys and plugin keep working. Disabled: off entirely, a plugin isn't loaded",
-        options = { "workspaces", "minimized", "clock", "media", "updates", "notifications", "capture", "notes", "timer", "tray", "keyboard",
+        options = { "workspaces", "desks", "minimized", "clock", "media", "updates", "notifications", "capture", "notes", "timer", "tray", "keyboard",
                     "network", "bluetooth", "volume", "display", "battery", "plugins" } },
     },
   },
@@ -207,6 +208,16 @@ return {
       { key = "lock", type = "number", label = "Lock after", note = "minutes, 0: never", min = 0, max = 60, step = 0.5 },
       { key = "screen_off", type = "number", label = "Screen off after", note = "minutes, 0: never", min = 0, max = 60, step = 0.5 },
       { key = "suspend", type = "number", label = "Suspend after", note = "minutes, 0: never", min = 0, max = 240, step = 5 },
+    },
+  },
+  {
+    page = "desks", id = "desks", title = "Switching",
+    fields = {
+      { key = "restore", type = "choice", label = "At login", note = "Last: opens the desk open when you logged out",
+        options = { { value = "last", label = "Last" }, { value = "off", label = "Nothing" } } },
+      { key = "close_on_switch", type = "bool", label = "Close the windows open now", note = "off: a desk opens next to them" },
+      { key = "save_on_leave", type = "bool", label = "Save the desk you leave", note = "its windows as they are, before they close" },
+      { key = "window_wait", type = "number", label = "Wait for a window", note = "seconds, then the rest of that workspace is skipped", min = 5, max = 60, step = 5 },
     },
   },
   {

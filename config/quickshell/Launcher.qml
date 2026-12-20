@@ -74,6 +74,7 @@ Scope {
     { text: "Log out", detail: "End the session", icon: "󰍃", cmd: ["uwsm", "stop"], confirm: "Enter again to log out", keywords: "logout log out exit session power" },
     { text: "Reboot", detail: "Restart the computer", icon: "󰜉", cmd: ["systemctl", "reboot"], confirm: "Enter again to reboot", keywords: "restart reboot power" },
     { text: "Shutdown", detail: "Turn the computer off", icon: "󰐥", cmd: ["systemctl", "poweroff"], confirm: "Enter again to shut down", keywords: "shutdown power off poweroff turn off" },
+    { text: "Desks", detail: Desks.current !== "" ? `Open: ${Desks.current}` : "Switch between saved desktops", icon: "󰕰", ipc: ["desks", "toggle"], keywords: "desk desks layout workspace session switch" },
     { text: "Power menu", detail: "Lock, suspend, hibernate, log out, reboot, shut down", icon: "󰐥", ipc: ["power", "toggle"], bind: "Power menu", keywords: "power session" },
     { text: "Do not disturb", detail: Notifications.dnd ? "On: turn off" : "Off: turn on", icon: Notifications.dnd ? "󰂛" : "󰂚", ipc: ["notifications", "toggleDnd"], bind: "Toggle do not disturb", keywords: "dnd notifications silence quiet focus" },
     { text: "Night light", detail: Nightlight.active ? "On: turn off" : "Off: turn on", icon: "󰖔", ipc: ["nightlight", "toggle"], bind: "Night light on/off", keywords: "night light warm sunset blue" },

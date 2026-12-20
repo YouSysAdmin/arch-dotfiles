@@ -23,7 +23,7 @@ PanelWindow {
   color: Theme.bg
 
   readonly property var layout: Settings.get("bar", {
-    left: ["workspaces", "minimized"],
+    left: ["workspaces", "desks", "minimized"],
     center: ["media", "clock", "timer", "updates"],
     right: ["capture", "notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications"],
   })
@@ -31,6 +31,7 @@ PanelWindow {
   readonly property var widgets: ({
     workspaces: workspaces,
     minimized: minimized,
+    desks: desks,
     clock: clock,
     media: media,
     updates: updates,
@@ -51,6 +52,7 @@ PanelWindow {
 
   Component { id: workspaces; Workspaces {} }
   Component { id: minimized; MinimizedWindows {} }
+  Component { id: desks; Desks {} }
   Component { id: clock; Clock {} }
   Component { id: media; Media {} }
   Component { id: updates; Updates {} }

@@ -108,7 +108,15 @@ Scope {
     setAutologin.run(root.autologin ? ["rm", "-f", root.autologinFile] : ["touch", root.autologinFile]);
   }
 
+  // Desks page: the desk being renamed, and the one asked to delete (a second
+  // click deletes it).
+  property string deskRenaming: ""
+  property string deskDeleting: ""
+
   onOpenChanged: if (open) {
+    root.deskRenaming = "";
+    root.deskDeleting = "";
+    Desks.refresh();
     checkSnapshots.running = true;
     checkSudo.run();
     root.sudoError = "";
@@ -823,6 +831,176 @@ Scope {
                 checked: root.autologin
                 onToggled: if (!setAutologin.running) root.toggleAutologin()
               }
+            }
+          }
+
+          // Desks: the saved desks (misc/bin/desk), not settings.lua values.
+          ColumnLayout {
+            visible: root.query === "" ? root.pageInfo.id === "desks"
+                : ["desks", "desk", "save", "layout"].some(w => w.includes(root.query.trim().toLowerCase()))
+            Layout.fillWidth: true
+            spacing: 2
+
+            Text {
+              textFormat: Text.PlainText
+              Layout.leftMargin: 10
+              Layout.topMargin: 8
+              Layout.bottomMargin: 2
+              text: root.query === "" ? "Your desks" : "Desks · Your desks"
+              color: Theme.accent
+              font.family: Theme.font
+              font.pixelSize: 12
+              font.bold: true
+            }
+
+            Repeater {
+              model: Desks.list
+
+              RowLayout {
+                id: deskRow
+                required property var modelData
+                readonly property bool isOpen: modelData.name === Desks.current
+                readonly property bool renaming: root.deskRenaming === modelData.name
+                Layout.fillWidth: true
+                Layout.leftMargin: 10
+                Layout.rightMargin: 10
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                spacing: 12
+
+                ColumnLayout {
+                  Layout.fillWidth: true
+                  spacing: 1
+                  visible: !deskRow.renaming
+                  Text {
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    text: (deskRow.isOpen ? "󰄬 " : "") + deskRow.modelData.name
+                    color: deskRow.isOpen ? Theme.accent : Theme.fg
+                    font.family: Theme.font
+                    font.pixelSize: 13
+                    elide: Text.ElideRight
+                  }
+                  Text {
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    text: (deskRow.modelData.workspaces.length > 1 ? "workspaces " : "workspace ")
+                        + deskRow.modelData.workspaces.join(", ") + " · " + deskRow.modelData.windows.join(", ")
+                    color: Theme.fgDark
+                    font.family: Theme.font
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                  }
+                }
+                InputField {
+                  id: renameField
+                  visible: deskRow.renaming
+                  Layout.fillWidth: true
+                  placeholder: "New name, then Enter"
+                  maximumLength: 40
+                  onVisibleChanged: if (visible) {
+                    text = deskRow.modelData.name;
+                    focusInput();
+                  }
+                  onAccepted: {
+                    const name = text.trim();
+                    if (name !== "" && name !== deskRow.modelData.name) Desks.rename(deskRow.modelData.name, name);
+                    root.deskRenaming = "";
+                  }
+                  onEscaped: root.deskRenaming = ""
+                }
+
+                TextAction {
+                  visible: !deskRow.renaming && !deskRow.isOpen
+                  text: "Open"
+                  onClicked: {
+                    Panels.settings = false;
+                    Desks.open(deskRow.modelData.name);
+                  }
+                }
+                TextAction {
+                  visible: !deskRow.renaming
+                  text: "Save windows"
+                  onClicked: Desks.capture(deskRow.modelData.name)
+                }
+                TextAction {
+                  visible: !deskRow.renaming
+                  text: "Rename"
+                  onClicked: {
+                    root.deskDeleting = "";
+                    root.deskRenaming = deskRow.modelData.name;
+                  }
+                }
+                TextAction {
+                  visible: !deskRow.renaming
+                  text: root.deskDeleting === deskRow.modelData.name ? "Sure?" : "Delete"
+                  hover: Theme.red
+                  onClicked: {
+                    if (root.deskDeleting === deskRow.modelData.name) {
+                      Desks.remove(deskRow.modelData.name);
+                      root.deskDeleting = "";
+                    } else {
+                      root.deskDeleting = deskRow.modelData.name;
+                    }
+                  }
+                }
+              }
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              visible: Desks.list.length === 0
+              Layout.fillWidth: true
+              Layout.leftMargin: 10
+              Layout.rightMargin: 10
+              Layout.topMargin: 4
+              text: "None yet. Arrange windows on your workspaces for a task, then save them here. The bar's desk icon switches between desks."
+              color: Theme.fgDark
+              font.family: Theme.font
+              font.pixelSize: 11
+              wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              Layout.leftMargin: 10
+              Layout.rightMargin: 10
+              Layout.topMargin: 8
+              Layout.bottomMargin: 4
+              spacing: 8
+
+              InputField {
+                id: newDesk
+                Layout.fillWidth: true
+                icon: "󰕰"
+                placeholder: "Save the windows open now as…"
+                maximumLength: 40
+                onAccepted: saveNew.clicked()
+              }
+              Button {
+                id: saveNew
+                Layout.fillWidth: false
+                implicitWidth: 80
+                text: "Save"
+                primary: newDesk.text.trim() !== ""
+                onClicked: {
+                  const name = newDesk.text.trim();
+                  if (name === "") return;
+                  Desks.capture(name);
+                  newDesk.text = "";
+                }
+              }
+            }
+            Text {
+              textFormat: Text.PlainText
+              Layout.fillWidth: true
+              Layout.leftMargin: 10
+              Layout.rightMargin: 10
+              text: "Tiled windows on the workspaces. Floating and minimized ones stay out. A name that exists is replaced."
+              color: Theme.fgDark
+              font.family: Theme.font
+              font.pixelSize: 11
+              wrapMode: Text.WordWrap
             }
           }
 

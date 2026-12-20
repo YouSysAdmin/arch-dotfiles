@@ -30,6 +30,9 @@ Singleton {
   property bool timer: false
   property bool capture: false
   property bool minimized: false
+  property bool desks: false
+  // Desks panel: the bar icon's x on screen.
+  property real desksX: 0
   property bool notifications: false
   // Notification center: the bell's x on screen.
   property real notificationsX: 0
