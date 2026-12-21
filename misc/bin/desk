@@ -1,6 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """desk: named desktops ("desks"), their workspaces and windows, saved and
-opened again. The bar's Desks widget and Settings → Desks run this.
+opened again. The desk icon in the bar's workspaces widget and Settings →
+Workspaces run this.
 
   desk list                    the desks and the open one, as JSON
   desk capture <name>          save the windows open now as <name> (replaces it)
@@ -11,8 +12,8 @@ opened again. The bar's Desks widget and Settings → Desks run this.
   desk empty                   close every window, no desk open
   desk rename <old> <new>
   desk delete <name>
-  desk login                   at login: the desk open last, when desks.restore
-                               is "last" (hypr/autostart.lua)
+  desk login                   at login: the desk open last, when desks.enabled
+                               and desks.restore is "last" (hypr/autostart.lua)
 
 Desks live in ~/.local/state/desks.json. Options come from `desks` in
 hypr/settings.lua (through $XDG_RUNTIME_DIR/hypr-settings.json).
@@ -55,7 +56,7 @@ def settings() -> dict:
         shell = json.loads((RUNTIME / "hypr-settings.json").read_text()).get("shell", {})
     except (OSError, ValueError):
         shell = {}
-    opts = {"restore": "last", "close_on_switch": True, "save_on_leave": False, "window_wait": 20}
+    opts = {"enabled": True, "restore": "last", "close_on_switch": True, "save_on_leave": False, "window_wait": 20}
     opts.update(shell.get("desks") or {})
     opts["terminal"] = shell.get("terminal") or "ghostty"
     return opts
@@ -567,7 +568,8 @@ def cmd_login(_args) -> int:
         if up and (RUNTIME / "hypr-settings.json").exists():
             break
         time.sleep(0.5)
-    if settings()["restore"] != "last":
+    opts = settings()
+    if not opts["enabled"] or opts["restore"] != "last":
         return 0
     # Windows started at login (autostart) stay: --keep.
     return with_lock(lambda: open_desk(data["current"], True))

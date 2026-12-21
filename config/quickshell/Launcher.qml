@@ -159,7 +159,7 @@ Scope {
     { text: "Display", detail: "Night light, refresh rate and scale", icon: "󰍹", panel: "display", bind: "Display panel (refresh rate, scale)", keywords: "monitor screen resolution hz night light sunset" },
     { text: "Theme", detail: "Color theme", icon: "󰏘", panel: "themes", bind: "Theme picker", keywords: "colors palette dark light" },
     { text: "Wallpaper", detail: "Desktop background", icon: "󰸉", panel: "wallpaper", bind: "Wallpaper picker", keywords: "background image" },
-    ...root.system,
+    ...root.system.filter(p => p.ipc?.[0] !== "desks" || Desks.enabled),
     ...(root.hasSnapshots ? [{ text: "Snapshots", detail: "Btrfs snapshots of /, roll back", icon: "󰁯", panel: "snapshots", keywords: "snapper btrfs backup restore rollback undo update" }] : []),
   ]
 

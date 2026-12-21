@@ -2,7 +2,7 @@
 // Empty first (closes every window), then the desks. Click one or Enter to
 // switch to it (the open one: its workspaces left without windows come back),
 // Up/Down to move, Esc or a click outside closes. Saving, renaming and the
-// options are in Settings → Desks.
+// options are in Settings → Workspaces.
 
 import Quickshell
 import QtQuick
@@ -30,7 +30,7 @@ Scope {
   }
   function settings() {
     Panels.desks = false;
-    Panels.settingsPage = "desks";
+    Panels.settingsPage = "workspaces";
     Panels.settings = true;
   }
 
@@ -128,7 +128,7 @@ Scope {
         Layout.fillWidth: true
         Layout.topMargin: 4
         Layout.bottomMargin: 4
-        text: "No desks yet. Arrange your windows, then save them in Settings → Desks."
+        text: "No desks yet. Arrange your windows, then save them in Settings → Workspaces."
         color: Theme.muted
         font.pixelSize: 11
         wrapMode: Text.WordWrap

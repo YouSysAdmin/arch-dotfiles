@@ -1,5 +1,6 @@
-// Workspaces: the first shell.workspaces_shown (hypr/settings.lua) always shown,
-// others only when they exist.
+// Workspaces: the desk icon (DeskIcon.qml, while desks are on), then the first
+// shell.workspaces_shown (hypr/settings.lua) always shown, others only when
+// they exist.
 
 import Quickshell
 import Quickshell.Hyprland
@@ -25,6 +26,8 @@ Row {
   function occupied(id) {
     return Hyprland.workspaces.values.some(ws => ws.id === id && ws.toplevels.values.length > 0);
   }
+
+  DeskIcon {}
 
   Repeater {
     model: root.ids

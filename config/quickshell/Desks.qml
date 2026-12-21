@@ -17,6 +17,8 @@ import "ui"
 Singleton {
   id: root
 
+  // desks.enabled in hypr/settings.lua. Off: no icon, panel or launcher entry.
+  readonly property bool enabled: Settings.get("desks", {}).enabled !== false
   // [{ name, icon, workspaces: [ids], windows: [labels] }]
   property var list: []
   property string current: ""

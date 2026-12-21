@@ -101,8 +101,8 @@ ShellRoot {
   // `qs ipc call desks toggle`, `... open Work` (switches to that desk).
   IpcHandler {
     target: "desks"
-    function toggle(): void { Panels.desks = !Panels.desks }
-    function open(name: string): void { Desks.open(name) }
+    function toggle(): void { Panels.desks = Desks.enabled && !Panels.desks }
+    function open(name: string): void { if (Desks.enabled) Desks.open(name) }
   }
   // `qs ipc call capture toggle` (CTRL+PRINT).
   IpcHandler {

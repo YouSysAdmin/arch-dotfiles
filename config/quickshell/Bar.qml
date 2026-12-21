@@ -23,7 +23,7 @@ PanelWindow {
   color: Theme.bg
 
   readonly property var layout: Settings.get("bar", {
-    left: ["workspaces", "desks", "minimized"],
+    left: ["workspaces", "minimized"],
     center: ["media", "clock", "timer", "updates"],
     right: ["capture", "notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications"],
   })
@@ -31,7 +31,6 @@ PanelWindow {
   readonly property var widgets: ({
     workspaces: workspaces,
     minimized: minimized,
-    desks: desks,
     clock: clock,
     media: media,
     updates: updates,
@@ -52,7 +51,6 @@ PanelWindow {
 
   Component { id: workspaces; Workspaces {} }
   Component { id: minimized; MinimizedWindows {} }
-  Component { id: desks; Desks {} }
   Component { id: clock; Clock {} }
   Component { id: media; Media {} }
   Component { id: updates; Updates {} }
@@ -85,7 +83,8 @@ PanelWindow {
       out.push({ group: p.group, plugins: Plugins.list.filter(q => q.group === p.group) });
     };
     for (const name of names || []) {
-      if (bar.disabled.includes(name)) continue;
+      // "desks" was a widget of its own, now it's in "workspaces".
+      if (bar.disabled.includes(name) || name === "desks") continue;
       if (name === "plugins") {
         for (const p of Plugins.list.filter(p => p.bar && !bar.placed.includes("plugin:" + p.id))) add(p);
       } else if (String(name).startsWith("plugin:")) {

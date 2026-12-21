@@ -190,8 +190,11 @@ local defaults = {
   },
 
   -- Desks: named desktops, their workspaces and windows, saved and opened
-  -- again (misc/bin/desk, the bar's desks widget, Settings → Desks).
+  -- again (misc/bin/desk, the desk icon in the bar's workspaces widget,
+  -- Settings → Workspaces). Off: no icon, panel or launcher entry, and nothing
+  -- opens at login. Saved desks stay, `desk` still works in a terminal.
   desks = {
+    enabled = true,
     restore = "last",        -- at login: "last" (the desk open last) or "off"
     close_on_switch = true,  -- switching closes the windows open now first
     save_on_leave = false,   -- and saves them into the desk being left
@@ -284,7 +287,7 @@ local defaults = {
     clipboard_max_items = 100,
     clipboard_clear = "never",
     clipboard_clear_minutes = 0,
-    workspaces_shown = 5,         -- always shown, even when empty
+    workspaces_shown = 5,         -- always shown, even when empty (and the desk icon before them, see desks)
     -- Music: the launcher's "Add link to playlist" puts the clipboard's link in
     -- <Music>/Playlists/<music_playlist>.m3u (misc/bin/play-audio).
     music_playlist = "Links",
@@ -302,7 +305,7 @@ local defaults = {
 
     -- Bar widgets, left to right, per area. In `center` the clock stays in the
     -- middle. What comes before it sits on its left, what comes after on its
-    -- right. Names: workspaces, desks (the open desk, click: switch), minimized
+    -- right. Names: workspaces (with the desk icon, see desks), minimized
     -- (count of minimized windows, SUPER+M, shown while there are some), clock,
     -- media, updates, capture (screenshots and recording, red while
     -- recording), notes, timer (countdown and stopwatch),
@@ -314,7 +317,7 @@ local defaults = {
     -- goes in `hidden` for that. `disabled` turns it off entirely: a plugin there
     -- isn't loaded at all (e.g. when its app has a tray icon of its own).
     bar = {
-      left = { "workspaces", "desks", "minimized", "media" },
+      left = { "workspaces", "minimized", "media" },
       center = { "clock", "timer", "updates" },
       right = { "capture", "notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications" },
       hidden = {},

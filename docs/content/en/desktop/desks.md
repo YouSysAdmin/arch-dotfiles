@@ -8,10 +8,14 @@ A desk is a set of workspaces with their windows: terminals in their folders
 running what they ran, apps, and how the windows sit next to each other. Save
 one per task (coding, writing, a project) and switch between them from the bar.
 
+Desks are on by default. Settings → Workspaces → Desks turns them off: the
+desk icon, its panel and the launcher entry go away, and nothing opens at
+login. Saved desks stay, for when you turn them on again.
+
 ## Saving a desk
 
-Arrange the windows for a task, then Settings → Desks (right click on the
-desk icon in the bar): type a name next to "Save the windows open now as…"
+Arrange the windows for a task, then Settings → Workspaces (right click on
+the desk icon in the bar): type a name next to "Save the windows open now as…"
 and press Enter. "Save windows" on a desk in the list replaces it with what's
 open now.
 
@@ -28,7 +32,7 @@ What goes in:
 
 ## Switching
 
-The desk icon right of the workspaces shows the desk that's open. Click it
+The desk icon before the workspace numbers shows the desk that's open. Click it
 and pick another one. Switching closes the windows open now, then opens the
 desk's one by one. While it opens, the icon shows what it waits for.
 
@@ -36,7 +40,8 @@ A window that doesn't close (a terminal still running something, an unsaved
 file) stops the switch: nothing more closes and nothing opens, and a
 notification says which. Close or save it and switch again.
 
-Options in Settings → Desks:
+Options in Settings → Workspaces, next to how many workspaces the bar always
+shows:
 
 - **At login**: Last opens the desk that was open when you logged out
 - **Close the windows open now**: off, a desk opens next to them

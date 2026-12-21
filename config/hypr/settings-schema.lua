@@ -37,7 +37,7 @@ return {
     { id = "display", title = "Display", icon = "󰍹" },
     { id = "capture", title = "Screen capture", icon = "󰄀" },
     { id = "lock", title = "Lock screen", icon = "󰌾" },
-    { id = "desks", title = "Desks", icon = "󰕰" },
+    { id = "workspaces", title = "Workspaces", icon = "󰕰" },
     { id = "power", title = "Battery", icon = "󰁹" },
     { id = "firewall", title = "Firewall", icon = "󰒃" },
     { id = "keyboard", title = "Keyboard", icon = "󰌌" },
@@ -82,7 +82,7 @@ return {
     page = "bar", id = "shell", title = "Widgets",
     fields = {
       { key = "bar", type = "bar", label = "Widgets", note = "pick one, then move it. Hidden: off the bar, its panel, keys and plugin keep working. Disabled: off entirely, a plugin isn't loaded",
-        options = { "workspaces", "desks", "minimized", "clock", "media", "updates", "notifications", "capture", "notes", "timer", "tray", "keyboard",
+        options = { "workspaces", "minimized", "clock", "media", "updates", "notifications", "capture", "notes", "timer", "tray", "keyboard",
                     "network", "bluetooth", "volume", "display", "battery", "plugins" } },
     },
   },
@@ -92,7 +92,6 @@ return {
       { key = "bar_height", type = "number", label = "Height", min = 20, max = 40, step = 1 },
       { key = "font", type = "string", label = "Font" },
       { key = "font_size", type = "number", label = "Font size", min = 8, max = 20, step = 1 },
-      { key = "workspaces_shown", type = "number", label = "Workspaces always shown", min = 1, max = 10, step = 1 },
     },
   },
   {
@@ -211,8 +210,15 @@ return {
     },
   },
   {
-    page = "desks", id = "desks", title = "Switching",
+    page = "workspaces", id = "shell", title = "Bar",
     fields = {
+      { key = "workspaces_shown", type = "number", label = "Workspaces always shown", min = 1, max = 10, step = 1 },
+    },
+  },
+  {
+    page = "workspaces", id = "desks", title = "Desks",
+    fields = {
+      { key = "enabled", type = "bool", label = "Desks", note = "named sets of workspaces and their windows. Off: no desk icon, nothing opens at login" },
       { key = "restore", type = "choice", label = "At login", note = "Last: opens the desk open when you logged out",
         options = { { value = "last", label = "Last" }, { value = "off", label = "Nothing" } } },
       { key = "close_on_switch", type = "bool", label = "Close the windows open now", note = "off: a desk opens next to them" },

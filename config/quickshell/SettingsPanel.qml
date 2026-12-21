@@ -122,8 +122,8 @@ Scope {
     onDone: () => checkSleepLog.run()
   }
 
-  // Desks page: the desk being renamed, and the one asked to delete (a second
-  // click deletes it).
+  // Workspaces page, its desks: the desk being renamed, and the one asked to
+  // delete (a second click deletes it).
   property string deskRenaming: ""
   property string deskDeleting: ""
 
@@ -897,10 +897,25 @@ Scope {
             }
           }
 
-          // Desks: the saved desks (misc/bin/desk), not settings.lua values.
+          // Groups: the page's, or every matching one while searching.
+          Repeater {
+            model: root.query === "" ? root.groupsOf(root.pageInfo.id)
+                : root.sections.filter(sec => sec.fields.some(f => root.matches(sec, f)))
+                    .map(sec => Object.assign({}, sec, {
+                      title: root.pageTitle(sec.page) + " · " + sec.title,
+                      fields: sec.fields.filter(f => root.matches(sec, f)),
+                    }))
+            FieldGroup {
+              required property var modelData
+              section: modelData
+            }
+          }
+
+          // Desks: the saved desks (misc/bin/desk), not settings.lua values. After
+          // the Workspaces page's groups, shown while desks are on.
           ColumnLayout {
-            visible: root.query === "" ? root.pageInfo.id === "desks"
-                : ["desks", "desk", "save", "layout"].some(w => w.includes(root.query.trim().toLowerCase()))
+            visible: Desks.enabled && (root.query === "" ? root.pageInfo.id === "workspaces"
+                : ["desks", "desk", "save", "layout", "workspaces"].some(w => w.includes(root.query.trim().toLowerCase())))
             Layout.fillWidth: true
             spacing: 2
 
@@ -1064,20 +1079,6 @@ Scope {
               font.family: Theme.font
               font.pixelSize: 11
               wrapMode: Text.WordWrap
-            }
-          }
-
-          // Groups: the page's, or every matching one while searching.
-          Repeater {
-            model: root.query === "" ? root.groupsOf(root.pageInfo.id)
-                : root.sections.filter(sec => sec.fields.some(f => root.matches(sec, f)))
-                    .map(sec => Object.assign({}, sec, {
-                      title: root.pageTitle(sec.page) + " · " + sec.title,
-                      fields: sec.fields.filter(f => root.matches(sec, f)),
-                    }))
-            FieldGroup {
-              required property var modelData
-              section: modelData
             }
           }
 
