@@ -254,17 +254,6 @@ local defaults = {
     clock_format = "dddd HH:mm",  -- Qt date format. Right-click the clock for clock_format_long
     clock_format_long = "dddd, d MMMM yyyy  HH:mm",
     clock_locale = "en_US",
-    -- Calendar (click the clock).
-    calendar_week_start = 1,      -- 1 Monday, 0 Sunday, 6 Saturday
-    calendar_week_numbers = true, -- ISO week numbers
-    -- Events in the calendar: links to .ics feeds or local .ics paths, one per
-    -- line. For Google Calendar: its settings, "Secret address in iCal
-    -- format" (it's a password to that calendar: keep it in settings-local.lua or
-    -- the settings panel, not in git).
-    calendar_urls = "",
-    calendar_refresh_minutes = 15,
-    calendar_remind_minutes = 10,  -- notification before an event, 0 for none
-    calendar_agenda_days = 7,      -- the agenda beside the month: today and the next days
     -- Clipboard history (SUPER+CTRL+V, misc/bin/clipboard-history): entries kept,
     -- and when it's emptied along with the clipboard itself. clipboard_clear:
     -- "never", "logout" (when the session ends, so a shutdown too) or "shutdown"
@@ -333,7 +322,7 @@ local defaults = {
   -- Plugins in ~/.config/quickshell/plugins turned on or off by name, like
   -- { tunnels = true }. Settings, Plugins writes it. A plugin's own settings go
   -- under its name, like ["plugin:timer"] = { presets = { 5, 15 } }.
-  plugins = { asus = true, capture = true, media = true, notes = true, snapshots = true, timer = true },
+  plugins = { asus = true, calendar = true, capture = true, media = true, notes = true, snapshots = true, timer = true },
 }
 
 -- Lists ({ "a", "b" }) are values: an override replaces them instead of
@@ -466,6 +455,12 @@ end
 -- has under their old names is read as the plugin's.
 local moved_widgets = { capture = "plugin:capture", media = "plugin:media", notes = "plugin:notes", timer = "plugin:timer" }
 local moved_settings = {
+  calendar_week_start = { "plugin:calendar", "week_start" },
+  calendar_week_numbers = { "plugin:calendar", "week_numbers" },
+  calendar_urls = { "plugin:calendar", "urls" },
+  calendar_refresh_minutes = { "plugin:calendar", "refresh_minutes" },
+  calendar_remind_minutes = { "plugin:calendar", "remind_minutes" },
+  calendar_agenda_days = { "plugin:calendar", "agenda_days" },
   notes_count = { "plugin:notes", "count" },
   notes_dir = { "plugin:notes", "dir" },
   notes_width = { "plugin:notes", "width" },

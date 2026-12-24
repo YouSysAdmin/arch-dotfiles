@@ -122,24 +122,6 @@ replaces the file): restart the service then.
   `~/Pictures/Wallpapers`). Keep the repo's defaults few and compressed (WebP, at most 2560x1600):
   every image stays in the git history.
 
-- **Calendar:** `CalendarPanel.qml`, opened by the clock. Month grid built in JS (six weeks from
-  `shell.calendar_week_start`), ISO week numbers from each row's Thursday, names from
-  `shell.clock_locale`. Beside it `listDays`: the agenda (days with events among the next
-  `shell.calendar_agenda_days`) or the clicked day (`daySelected`); `detail` replaces the list with
-  one event.
-
-- **Calendar events:** `Events.qml` (singleton, loaded from shell.qml for its reminders) runs
-  `misc/bin/calendar-events --from --to -- <links>` (python-icalendar plus
-  python-recurring-ical-events for RRULE/EXDATE/time zones) and keeps `{ calendars, events }`.
-  Links are checked (http/https/webcal, no whitespace, at most 2048 chars) or must be absolute
-  paths; downloads are capped (20 MB, 20 s) and cached in `~/.cache/calendar-events/` (0700, files
-  0600: descriptions hold call passcodes) as the offline copy. At start `Events.qml` runs the
-  script with `--offline` first (cache only, well under a second), then the network fetch. Titles, places and descriptions are shown as plain text only (Google's HTML
-  descriptions are reduced to text in the script). Each event also gets `links` (https only, from
-  URL, CONFERENCE, X-GOOGLE-CONFERENCE, location and description, google.com/url redirects
-  unwrapped) and `meeting`, the first video call link among them. The panel checks a link again
-  before opening it (`xdg-open` through `uwsm-app`, as one argv entry).
-
 - **Minimized windows:** SUPER+M moves the active window to `special:minimized` (bindings.lua,
   `follow = false`). `Minimized.qml` (singleton) lists `Hyprland.toplevels` on that workspace,
   newest first (minimize times kept in memory, else `focusHistoryID`), with names and icons from

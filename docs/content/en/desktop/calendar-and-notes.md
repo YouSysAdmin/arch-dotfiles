@@ -7,22 +7,23 @@ weight: 50
 ## Calendar
 
 The clock opens a calendar: arrows, [ ] or the wheel change the month, Home goes back to today.
-Right click on the clock shows the full date. Week start and week numbers are in Settings → Clock
-and calendar.
+Right click on the clock shows the full date. Week start and week numbers are in Settings →
+Calendar. The calendar is a plugin that's on by default, Settings → Plugins turns it off (the clock
+stays).
 
 ![Calendar with the agenda](/screenshots/calendar.webp)
 
 ### Events
 
-Paste .ics links in Settings → Clock and calendar → Links, one per line. For Google Calendar it's
+Paste .ics links in Settings → Calendar → Links, one per line. For Google Calendar it's
 the calendar's "Secret address in iCal format".
 
-Beside the month is the agenda: today and the next 6 days (`calendar_agenda_days`), grouped by
+Beside the month is the agenda: today and the next 6 days (**Agenda days**), grouped by
 day. Days with events get a dot per calendar. Click a day for that day alone (again, or Esc, for
 the agenda). Click an event (or Enter, then Tab for the next) for its details: description, links
 and a **Join call** button for Zoom, Meet, Teams and other video calls.
 
-A notification comes 10 minutes before an event (`calendar_remind_minutes`). The calendar is
+A notification comes 10 minutes before an event (**Reminder**). The calendar is
 read-only, refreshed every 15 minutes and when you open it. The last copy is used offline.
 
 ## Timer

@@ -12,8 +12,6 @@ ShellRoot {
   property bool barVisible: true
   // Loads the night light at startup (singletons load on first use).
   readonly property bool nightlight: Nightlight.active
-  // Loads the calendar events at startup, for their reminders.
-  readonly property int calendarEvents: Events.events.length
 
   // `qs ipc call bar toggle` (SUPER+SHIFT+SPACE)
   IpcHandler {
@@ -58,10 +56,6 @@ ShellRoot {
   IpcHandler {
     target: "battery"
     function toggle(): void { Panels.battery = !Panels.battery }
-  }
-  IpcHandler {
-    target: "calendar"
-    function toggle(): void { Panels.calendar = !Panels.calendar }
   }
   // `qs ipc call nightlight toggle` (SUPER+CTRL+M), `... on`, `... off`, `... auto` (back to the schedule).
   IpcHandler {
@@ -125,7 +119,6 @@ ShellRoot {
   FirewallSync {}
   DisplayPanel {}
   SettingsPanel {}
-  CalendarPanel {}
   MinimizedPanel {}
   DesksPanel {}
   NotificationsPanel {}

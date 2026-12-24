@@ -1,11 +1,9 @@
-pragma Singleton
-
-// Calendar events for the calendar panel, from shell.calendar_urls (links to
+// Calendar events for the calendar panel, from the `urls` setting (links to
 // .ics feeds, e.g. Google Calendar's secret iCal address, or local .ics paths,
 // one per line). misc/bin/calendar-events fetches and
-// expands them, every shell.calendar_refresh_minutes and when the calendar
+// expands them, every `refresh_minutes` and when the calendar
 // opens. At start the cached copy shows first, before the network answers.
-// A notification comes shell.calendar_remind_minutes before an event
+// A notification comes `remind_minutes` before an event
 // starts (0: none).
 //
 // Event titles and places are outside data: shown as plain text only.
@@ -13,13 +11,19 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import qs
 
-Singleton {
+Scope {
   id: root
 
-  readonly property var sources: String(Settings.get("calendar_urls", "")).split(/\s+/).filter(s => s !== "")
-  readonly property int refreshMinutes: Math.max(5, Number(Settings.get("calendar_refresh_minutes", 15)) || 15)
-  readonly property int remindMinutes: Math.max(0, Number(Settings.get("calendar_remind_minutes", 10)) || 0)
+  property var settings: ({})
+
+  // As text first: `settings` is a new object on every change of any plugin, and
+  // `sources` must change (and load everything again) only with the links.
+  readonly property string urls: String(settings.urls ?? "")
+  readonly property var sources: urls.split(/\s+/).filter(s => s !== "")
+  readonly property int refreshMinutes: Math.max(5, Number(settings.refresh_minutes) || 15)
+  readonly property int remindMinutes: Math.max(0, Number(settings.remind_minutes ?? 10) || 0)
   readonly property bool enabled: sources.length > 0
 
   // [{ name, ok, error }] and [{ cal, title, location, start, end, allDay, uid }].

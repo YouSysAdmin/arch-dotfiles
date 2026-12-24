@@ -6,9 +6,8 @@ weight: 10
 
 ## The settings panel
 
-SUPER+Ctrl+S. The everyday things, in pages: appearance, fonts, bar, clock and calendar,
-display, lock screen, keyboard, touchpad, apps, battery, firewall, system and plugins. Typing
-searches all of them. Up/Down or Ctrl+1..9 switch pages, and a dot marks the pages where you
+SUPER+Ctrl+S. The everyday things, in pages: appearance, fonts, bar, clock, display, lock screen,
+keyboard, touchpad, apps, battery, firewall, system and plugins. Typing searches all of them. Up/Down or Ctrl+1..9 switch pages, and a dot marks the pages where you
 changed something. Saving applies a change right away.
 
 ![Settings panel](/screenshots/settings.webp)

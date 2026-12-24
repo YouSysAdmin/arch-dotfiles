@@ -34,7 +34,7 @@ return {
     { id = "appearance", title = "Appearance", icon = "󰏘" },
     { id = "fonts", title = "Fonts", icon = "󰛖" },
     { id = "bar", title = "Bar", icon = "󰍜" },
-    { id = "clock", title = "Clock and calendar", icon = "󰃭" },
+    { id = "clock", title = "Clock", icon = "󰃭" },
     { id = "clipboard", title = "Clipboard", icon = "󰅍" },
     { id = "display", title = "Display", icon = "󰍹" },
     { id = "capture", title = "Screen capture", icon = "󰄀" },
@@ -108,17 +108,6 @@ return {
       { key = "clock_format", type = "string", label = "Format", note = "Qt date format, e.g. dddd HH:mm" },
       { key = "clock_format_long", type = "string", label = "Format (right-clicked)" },
       { key = "clock_locale", type = "string", label = "Locale", note = "e.g. en_US, uk_UA" },
-    },
-  },
-  {
-    page = "clock", id = "shell", title = "Calendar",
-    fields = {
-      { key = "calendar_week_start", type = "choice", label = "Week starts on",
-        options = { { value = 1, label = "Monday" }, { value = 0, label = "Sunday" }, { value = 6, label = "Saturday" } } },
-      { key = "calendar_week_numbers", type = "bool", label = "Week numbers" },
-      { key = "calendar_urls", type = "text", label = "Links", note = "One .ics link or file per line (Google: secret address in iCal format)" },
-      { key = "calendar_agenda_days", type = "number", label = "Agenda days", note = "today and the days after it", min = 1, max = 31, step = 1 },
-      { key = "calendar_remind_minutes", type = "number", label = "Reminder (min before)", note = "0 turns it off", min = 0, max = 60, step = 5 },
     },
   },
   {

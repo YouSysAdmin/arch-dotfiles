@@ -98,6 +98,24 @@ the panel's `anchorX: root.panelX`.
 at startup for asusctl and for `/usr/local/bin/snapshot-rollback`, and stay out of the launcher
 without it. Snapshots is also linked from Settings → System, see [Snapshots](/development/snapshots/).
 
+**calendar** (on by default): opened by the clock (`Plugins.instances.calendar`). Month grid built in JS (six weeks from
+`week_start`), ISO week numbers from each row's Thursday, names from
+`shell.clock_locale`. Beside it `listDays`: the agenda (days with events among the next
+`agenda_days`) or the clicked day (`daySelected`); `detail` replaces the list with
+one event.
+
+Its events: `EventsService.qml` runs
+`misc/bin/calendar-events --from --to -- <links>` (python-icalendar plus
+python-recurring-ical-events for RRULE/EXDATE/time zones) and keeps `{ calendars, events }`.
+Links are checked (http/https/webcal, no whitespace, at most 2048 chars) or must be absolute
+paths; downloads are capped (20 MB, 20 s) and cached in `~/.cache/calendar-events/` (0700, files
+0600: descriptions hold call passcodes) as the offline copy. At start it runs the
+script with `--offline` first (cache only, well under a second), then the network fetch. Titles, places and descriptions are shown as plain text only (Google's HTML
+descriptions are reduced to text in the script). Each event also gets `links` (https only, from
+URL, CONFERENCE, X-GOOGLE-CONFERENCE, location and description, google.com/url redirects
+unwrapped) and `meeting`, the first video call link among them. The panel checks a link again
+before opening it (`xdg-open` through `uwsm-app`, as one argv entry).
+
 **capture** (on by default): the panel and its bar icon. `RecorderService.qml` runs
 `misc/bin/screenshot` and `misc/bin/screenrecord` once the panel is off the screen (250 ms).
 screenrecord runs gpu-screen-recorder (h264 on VA-API here, aac audio, one track mixing
@@ -136,8 +154,8 @@ stopwatch as timestamps (`TimerModel.js`, from github.com/ACooperDev/Timer, MIT)
 open. The end fires `notify-send` and `pw-play -- <sound>` (sound-theme-freedesktop). IPC target
 `timer`: `start <duration>`, `toggle`, `reset`, `stopwatch`, `panel`.
 
-Capture, media, notes and the timer used to be part of the shell: `moved_widgets` and `moved_settings` in
-settings.lua read their old bar names (`capture`, `media`, `notes`, `timer`) and settings (`shell.notes_*`,
+The calendar, capture, media, notes and the timer used to be part of the shell: `moved_widgets` and `moved_settings` in
+settings.lua read their old bar names (`capture`, `media`, `notes`, `timer`) and settings (`shell.calendar_*`, `shell.notes_*`,
 `shell.timer_*`).
 
 **tailscale** (optional: not in the package lists or the default plugins, turn it on per machine): bar mark (left click panel, right click on/off, middle click refresh), panel with login,

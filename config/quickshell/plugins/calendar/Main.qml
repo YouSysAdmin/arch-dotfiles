@@ -1,28 +1,48 @@
-// Calendar under the bar's clock (click it, or `qs ipc call calendar toggle`):
-// today's date, the year's progress and a month grid with ISO week numbers,
-// and beside it the events (Events.qml, from the .ics links in
-// shell.calendar_urls): the agenda of the next shell.calendar_agenda_days days,
-// or one day once it's clicked (click it again for the agenda). Days with
-// events get a dot per calendar. An event shows its details: time, place,
-// description, links, a Join button for video calls.
+// Calendar plugin: the panel under the bar's clock (click it,
+// widgets/Clock.qml, or `qs ipc call calendar toggle`): today's date, the
+// year's progress and a month grid with ISO week numbers, and beside it the
+// events (EventsService.qml, from the .ics links in the `urls` setting): the
+// agenda of the next `agenda_days` days, or one day once it's clicked (click
+// it again for the agenda). Days with events get a dot per calendar. An event
+// shows its details: time, place, description, links, a Join button for video
+// calls.
 // Keys: Left/Right, [ ] or the wheel change the month, Home or t goes back to
 // today, Enter shows the first event, Tab / Shift+Tab the next / previous one.
 // Esc steps back (details, then the day, then closes); so does a click outside.
-// Settings: shell.calendar_* in hypr/settings.lua, names from shell.clock_locale.
+// Names of days and months come from shell.clock_locale.
 
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
-import "ui"
+import qs
+import qs.ui
 
 Scope {
   id: root
 
-  readonly property bool open: Panels.calendar
+  // Set by PluginHost.
+  property var settings: ({})
+  property string pluginDir: ""
+
+  property bool open: false
+  readonly property string title: "Calendar"
+  readonly property string icon: "󰃭"
+
+  EventsService {
+    id: feed
+    settings: root.settings
+  }
+
+  IpcHandler {
+    target: "calendar"
+    function toggle(): void { root.open = !root.open }
+  }
+
   readonly property var locale: Qt.locale(Settings.get("clock_locale", "en_US"))
   // 1 = Monday, 0 = Sunday, 6 = Saturday.
-  readonly property int weekStart: Settings.get("calendar_week_start", 1)
-  readonly property bool weekNumbers: Settings.get("calendar_week_numbers", true)
+  readonly property int weekStart: settings.week_start ?? 1
+  readonly property bool weekNumbers: settings.week_numbers !== false
 
   SystemClock {
     id: clock
@@ -44,11 +64,11 @@ Scope {
     month = d.getMonth();
   }
   // The list beside the month: the agenda (today and the next
-  // shell.calendar_agenda_days - 1 days) until a day is clicked, then that day
+  // `agenda_days` - 1 days) until a day is clicked, then that day
   // alone. Clicking it again, Esc or "Agenda" goes back to the agenda.
   property date selected: today
   property bool daySelected: false
-  readonly property int agendaDays: Math.max(1, Math.min(31, Number(Settings.get("calendar_agenda_days", 7)) || 7))
+  readonly property int agendaDays: Math.max(1, Math.min(31, Number(settings.agenda_days) || 7))
   // The event whose details are shown instead of the day's list (null: none).
   property var detail: null
   onOpenChanged: if (open) {
@@ -56,7 +76,7 @@ Scope {
     selected = today;
     daySelected = false;
     detail = null;
-    Events.refreshIfOld();
+    feed.refreshIfOld();
   }
   function stepEvent(delta) {
     const list = dayEvents, n = list.length;
@@ -78,11 +98,11 @@ Scope {
   }
   // [{ date, events }]: the selected day (even empty), or the agenda's days with events.
   readonly property var listDays: {
-    if (daySelected) return [{ date: selected, events: Events.onDay(selected) }];
+    if (daySelected) return [{ date: selected, events: feed.onDay(selected) }];
     const out = [];
     for (let i = 0; i < agendaDays; i++) {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
-      const events = Events.onDay(d);
+      const events = feed.onDay(d);
       if (events.length > 0) out.push({ date: d, events: events });
     }
     return out;
@@ -96,20 +116,20 @@ Scope {
     const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
     return diff === 0 ? `Today · ${date}` : diff === 1 ? `Tomorrow · ${date}` : locale.toString(d, "dddd, d MMMM");
   }
-  function calName(cal) { return Events.calendars[cal]?.name ?? ""; }
+  function calName(cal) { return feed.calendars[cal]?.name ?? ""; }
 
   // Calendars with events per visible day: { "y-m-d": [cal, ...] }.
   readonly property var marks: {
     const out = {};
     if (days.length === 0) return out;
     const from = days[0].date.getTime(), to = days[41].date.getTime() + 86400000;
-    for (const e of Events.events) {
+    for (const e of feed.events) {
       if (e.end <= from && e.start < from || e.start >= to) continue;
       // Each day the event touches (an all-day end is exclusive).
       const d = new Date(Math.max(e.start, from));
       const last = Math.min(e.end > e.start ? e.end - 1 : e.start, to - 1);
       for (let day = new Date(d.getFullYear(), d.getMonth(), d.getDate()); day.getTime() <= last; day.setDate(day.getDate() + 1)) {
-        const k = Events.iso(day);
+        const k = feed.iso(day);
         out[k] = out[k] || [];
         if (!out[k].includes(e.cal)) out[k].push(e.cal);
       }
@@ -130,7 +150,7 @@ Scope {
   function openUrl(url) {
     if (!safeUrl(url)) return;
     Quickshell.execDetached(["uwsm-app", "--", "xdg-open", url]);
-    Panels.calendar = false;
+    root.open = false;
   }
   // "Monday, 1 December · 10:00–11:00", or a range of days for multi-day ones.
   function when(e) {
@@ -199,7 +219,7 @@ Scope {
     namespace: "calendar-panel"
     placement: "top"
     padding: 16
-    onCloseRequested: Panels.calendar = false
+    onCloseRequested: root.open = false
     onKeyPressed: event => {
       if (event.key === Qt.Key_Escape && root.detail) root.detail = null;
       else if (event.key === Qt.Key_Escape && root.daySelected) root.daySelected = false;
@@ -316,7 +336,7 @@ Scope {
 
                 id: cell
                 readonly property bool isSelected: !weekCell && root.daySelected && root.sameDay(day.date, root.selected)
-                readonly property var cals: weekCell ? [] : (root.marks[Events.iso(day.date)] || [])
+                readonly property var cals: weekCell ? [] : (root.marks[feed.iso(day.date)] || [])
 
                 Layout.preferredWidth: weekCell ? 28 : 38
                 Layout.preferredHeight: 30
@@ -335,7 +355,7 @@ Scope {
                       width: 4
                       height: 4
                       radius: 2
-                      color: Events.color(modelData)
+                      color: feed.color(modelData)
                       opacity: cell.day && cell.day.inMonth ? 1 : 0.5
                     }
                   }
@@ -384,7 +404,7 @@ Scope {
 
         // Beside the month: the agenda or the clicked day, or one event's details.
         Rectangle {
-          visible: Events.enabled
+          visible: feed.enabled
           Layout.fillHeight: true
           implicitWidth: 1
           color: Theme.muted
@@ -392,7 +412,7 @@ Scope {
 
         ColumnLayout {
           id: side
-          visible: Events.enabled
+          visible: feed.enabled
           Layout.preferredWidth: 340
           Layout.preferredHeight: monthColumn.implicitHeight
           Layout.alignment: Qt.AlignTop
@@ -489,7 +509,7 @@ Scope {
                           Rectangle {
                             Layout.fillHeight: true
                             implicitWidth: 3
-                            color: Events.color(ev.modelData.cal)
+                            color: feed.color(ev.modelData.cal)
                           }
                           Cell {
                             Layout.preferredWidth: 52
@@ -518,7 +538,7 @@ Scope {
                               // A place that's only a link (the call) is left to the details.
                               text: [ev.modelData.allDay ? "" : root.timeRange(ev.modelData),
                                      /^https?:\/\/\S+$/.test(ev.modelData.location) ? "" : ev.modelData.location,
-                                     Events.calendars.length > 1 ? root.calName(ev.modelData.cal) : ""]
+                                     feed.calendars.length > 1 ? root.calName(ev.modelData.cal) : ""]
                                   .filter(x => x).join(" · ")
                               color: Theme.fgDark
                               font.pixelSize: 10
@@ -543,7 +563,7 @@ Scope {
                   visible: root.dayEvents.length === 0
                   Layout.fillWidth: true
                   horizontalAlignment: Text.AlignLeft
-                  text: Events.loadedAt === 0 && Events.events.length === 0 ? "Loading…"
+                  text: feed.loadedAt === 0 && feed.events.length === 0 ? "Loading…"
                       : root.daySelected ? "No events" : `No events in the next ${root.agendaDays} days`
                   color: Theme.muted
                   font.pixelSize: 11
@@ -565,7 +585,7 @@ Scope {
 
             // Calendars that didn't load, or show an offline copy.
             Repeater {
-              model: Events.calendars.filter(c => c.error !== "").concat(Events.error ? [{ name: "", error: Events.error, ok: false }] : [])
+              model: feed.calendars.filter(c => c.error !== "").concat(feed.error ? [{ name: "", error: feed.error, ok: false }] : [])
               Cell {
                 required property var modelData
                 Layout.fillWidth: true
@@ -596,7 +616,7 @@ Scope {
               Rectangle {
                 implicitHeight: detailTitle.implicitHeight
                 implicitWidth: 3
-                color: Events.color(details.e.cal ?? 0)
+                color: feed.color(details.e.cal ?? 0)
               }
               Cell {
                 id: detailTitle

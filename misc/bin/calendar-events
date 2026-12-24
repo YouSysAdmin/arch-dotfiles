@@ -1,6 +1,6 @@
 #!/usr/bin/env -S python3 -I
 # Events from iCalendar feeds as JSON, for the bar's calendar (Quickshell,
-# config/quickshell/Events.qml).
+# config/quickshell/plugins/calendar/EventsService.qml).
 #
 #   calendar-events --from 2026-10-01 --to 2027-12-31 [--cache DIR] [--offline] -- SOURCE...
 #
