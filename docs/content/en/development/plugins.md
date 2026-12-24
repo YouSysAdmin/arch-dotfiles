@@ -69,7 +69,7 @@ it once. A list in `settings` can be a Qt list, which `Array.isArray()` says no 
 
 `launcherItems` in `Main.qml` adds items to the app launcher. `run` is called after the launcher
 closes. With `confirm` (a text), it takes a second Enter. `id` keeps the launch count when the text
-changes:
+changes, and `bind` (the description of a key binding) shows that key:
 
 ```qml
 readonly property var launcherItems: [
@@ -85,13 +85,34 @@ the panel's `anchorX: root.panelX`.
 
 ## The bundled plugins
 
+**notes** (on by default): one `FileView` per note (`watchChanges`, so edits elsewhere
+show up unless that note has unsaved typing), saved 700 ms after typing stops and on close.
+The folder is the `dir` setting or `Notes` in `Settings.get("documents_dir")` (`user-dir
+DOCUMENTS`, from settings.lua). The open note, Full and View are kept in
+`~/.local/state/quickshell-notes.json`. The view (Ctrl+E) is rendered from the editor's text by
+`NoteMarkdown.js` (plain JS, testable without Qt), and the file is only written as typed.
+`render()` splits the note into segments: Markdown, fenced code (shown as plain text) and images
+alone on a line (an `Image`, `sourceSize.width` = the view's width in device pixels, no
+`fillMode`, so Qt never scales one up while decoding). In the Markdown it puts a backslash before
+every `<` and `![` (closing a code span around them), so md4c sees no HTML and loads no image.
+Task items become links to `task:<line>`, which toggle that line in the source. Links (`[text](url)`
+and bare URLs) become `<a>` tags that `render()` writes itself, with the theme's color as an
+inline style: the Markdown importer colors links from the application palette and ignores
+`linkColor`. These tags are the only raw HTML that gets through. Links go through
+`linkTarget()` and `Util.validUrl` to `xdg-open` as one argv entry. Images: png, jpg, webp, gif,
+avif, local (`file://`, absolute, relative to the note's folder), `https://` only with
+`remote_images`. Ctrl+V with an image (and no text) on the clipboard runs `wl-paste` into
+`<note folder>/img/<date>-<time>.<ext>`, paths as `$1`.. of `sh -c`.
+
 **timer** (on by default through `plugins` in settings.lua): `TimerService.qml` holds the countdown or
 stopwatch as timestamps (`TimerModel.js`, from github.com/ACooperDev/Timer, MIT) in
 `~/.local/state/quickshell-timer.json`. It ticks only while running, every 100 ms while the panel is
 open. The end fires `notify-send` and `pw-play -- <sound>` (sound-theme-freedesktop). IPC target
-`timer`: `start <duration>`, `toggle`, `reset`, `stopwatch`, `panel`. It used to be part of the shell:
-`moved_widgets` and `moved_settings` in settings.lua read its old bar name (`timer`) and settings
-(`shell.timer_*`).
+`timer`: `start <duration>`, `toggle`, `reset`, `stopwatch`, `panel`.
+
+Notes and the timer used to be part of the shell: `moved_widgets` and `moved_settings` in
+settings.lua read their old bar names (`notes`, `timer`) and settings (`shell.notes_*`,
+`shell.timer_*`).
 
 **tailscale** (optional: not in the package lists or the default plugins, turn it on per machine): bar mark (left click panel, right click on/off, middle click refresh), panel with login,
 profiles, exit node, the tailnet's machines (searchable, click copies the IPv4, right click the

@@ -63,11 +63,12 @@ shows as text, and links open in your browser or the file's app.
 - **Images:** an image on a line of its own, `![a cat](img/cat.png)`, shows in the view, as wide as
   the panel at most. The path can be relative to the notes folder (`img/cat.png`), absolute, or a
   `file://` link. Only png, jpg, jpeg, webp, gif and avif. Others, and images inside a sentence,
-  show as links. Images from the web (`https://`) only load with **Remote images** on
-  (`notes_remote_images`): loading one tells its server you opened the note.
+  show as links. Images from the web (`https://`) only load with **Remote images** on (Settings →
+  Notes): loading one tells its server you opened the note.
 - **Screenshots:** Ctrl+V while typing, with an image on the clipboard (a screenshot, a copied
   picture), saves it to `img/` in the notes folder (`img/20261207-153000.png`) and puts
   `![](img/20261207-153000.png)` on a line of its own. Text pastes as before.
 
-How many, the folder, the size and remote images: `notes_*` in Settings → Notes.
+How many, the folder, the size and remote images: Settings → Notes. The notes are a plugin that's on by
+default, Settings → Plugins turns them off.
 `qs ipc call notes open 3` opens the third.

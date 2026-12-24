@@ -265,16 +265,6 @@ local defaults = {
     calendar_refresh_minutes = 15,
     calendar_remind_minutes = 10,  -- notification before an event, 0 for none
     calendar_agenda_days = 7,      -- the agenda beside the month: today and the next days
-    -- Quick notes (the note icon, SUPER+SHIFT+S): this many notes (1-9), one file
-    -- each (1.md, 2.md, ...) in notes_dir ("" = <Documents>/Notes), card size in px.
-    -- The view (Ctrl+E) shows images from the note's folder. With
-    -- notes_remote_images it also loads https:// ones (each view of the note
-    -- then fetches them, so a link in a pasted note can tell its owner it was read).
-    notes_count = 7,
-    notes_dir = "",
-    notes_width = 440,
-    notes_height = 340,
-    notes_remote_images = false,
     -- Clipboard history (SUPER+CTRL+V, misc/bin/clipboard-history): entries kept,
     -- and when it's emptied along with the clipboard itself. clipboard_clear:
     -- "never", "logout" (when the session ends, so a shutdown too) or "shutdown"
@@ -304,7 +294,7 @@ local defaults = {
     -- right. Names: workspaces (with the desk icon, see desks), minimized
     -- (count of minimized windows, SUPER+M, shown while there are some), clock,
     -- media, updates, capture (screenshots and recording, red while
-    -- recording), notes, tray, keyboard, network, bluetooth, volume, display, battery,
+    -- recording), tray, keyboard, network, bluetooth, volume, display, battery,
     -- notifications (the notification center's bell, unread count, do not
     -- disturb; the old name dnd works too), plugins (the widgets of every plugin
     -- not listed on its own) or plugin:<id>. Leave a name out to hide that widget
@@ -314,7 +304,7 @@ local defaults = {
     bar = {
       left = { "workspaces", "minimized", "media" },
       center = { "clock", "plugin:timer", "updates" },
-      right = { "capture", "notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications" },
+      right = { "capture", "plugin:notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications" },
       hidden = {},
       disabled = {},
     },
@@ -344,7 +334,7 @@ local defaults = {
   -- Plugins in ~/.config/quickshell/plugins turned on or off by name, like
   -- { tunnels = true }. Settings, Plugins writes it. A plugin's own settings go
   -- under its name, like ["plugin:timer"] = { presets = { 5, 15 } }.
-  plugins = { timer = true },
+  plugins = { notes = true, timer = true },
 }
 
 -- Lists ({ "a", "b" }) are values: an override replaces them instead of
@@ -475,8 +465,13 @@ end
 
 -- Parts of the shell that became plugins. What the panel or settings-local.lua
 -- has under their old names is read as the plugin's.
-local moved_widgets = { timer = "plugin:timer" }
+local moved_widgets = { notes = "plugin:notes", timer = "plugin:timer" }
 local moved_settings = {
+  notes_count = { "plugin:notes", "count" },
+  notes_dir = { "plugin:notes", "dir" },
+  notes_width = { "plugin:notes", "width" },
+  notes_height = { "plugin:notes", "height" },
+  notes_remote_images = { "plugin:notes", "remote_images" },
   timer_presets = { "plugin:timer", "presets" },
   timer_sound = { "plugin:timer", "sound" },
 }
@@ -791,12 +786,8 @@ if #switches > 0 then
 end
 shell.plugins = plugins
 
--- Quick notes folder: notes_dir, or <Documents>/Notes (misc/bin/user-dir).
-local notes_dir = settings.shell.notes_dir
-if type(notes_dir) ~= "string" or notes_dir == "" then
-  notes_dir = lib.user_dir("DOCUMENTS") .. "/Notes"
-end
-shell.notes_path = (notes_dir:gsub("^~/", os.getenv("HOME") .. "/"):gsub("/+$", ""))
+-- For plugins that keep files there (misc/bin/user-dir).
+shell.documents_dir = lib.user_dir("DOCUMENTS")
 shell.settings_panel = panel
 shell.nightlight = settings.nightlight
 shell.screenrecord = settings.screenrecord

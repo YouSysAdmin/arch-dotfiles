@@ -35,7 +35,6 @@ return {
     { id = "fonts", title = "Fonts", icon = "󰛖" },
     { id = "bar", title = "Bar", icon = "󰍜" },
     { id = "clock", title = "Clock and calendar", icon = "󰃭" },
-    { id = "notes", title = "Notes", icon = "󰠮" },
     { id = "clipboard", title = "Clipboard", icon = "󰅍" },
     { id = "display", title = "Display", icon = "󰍹" },
     { id = "capture", title = "Screen capture", icon = "󰄀" },
@@ -85,7 +84,7 @@ return {
     page = "bar", id = "shell", title = "Widgets",
     fields = {
       { key = "bar", type = "bar", label = "Widgets", note = "pick one, then move it. Hidden: off the bar, its panel, keys and plugin keep working. Disabled: off entirely, a plugin isn't loaded",
-        options = { "workspaces", "minimized", "clock", "media", "updates", "notifications", "capture", "notes", "tray", "keyboard",
+        options = { "workspaces", "minimized", "clock", "media", "updates", "notifications", "capture", "tray", "keyboard",
                     "network", "bluetooth", "volume", "display", "battery", "plugins" } },
     },
   },
@@ -120,16 +119,6 @@ return {
       { key = "calendar_urls", type = "text", label = "Links", note = "One .ics link or file per line (Google: secret address in iCal format)" },
       { key = "calendar_agenda_days", type = "number", label = "Agenda days", note = "today and the days after it", min = 1, max = 31, step = 1 },
       { key = "calendar_remind_minutes", type = "number", label = "Reminder (min before)", note = "0 turns it off", min = 0, max = 60, step = 5 },
-    },
-  },
-  {
-    page = "notes", id = "shell", title = "Notes",
-    fields = {
-      { key = "notes_count", type = "number", label = "How many", note = "one dot each", min = 1, max = 9, step = 1 },
-      { key = "notes_dir", type = "string", label = "Folder", note = "empty: Documents/Notes" },
-      { key = "notes_width", type = "number", label = "Width", min = 280, max = 900, step = 20 },
-      { key = "notes_height", type = "number", label = "Height", min = 200, max = 800, step = 20 },
-      { key = "notes_remote_images", type = "bool", label = "Remote images", note = "load https:// images in the view" },
     },
   },
   {

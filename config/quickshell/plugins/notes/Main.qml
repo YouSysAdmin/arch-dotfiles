@@ -1,13 +1,13 @@
-// Quick notes under the bar's note icon (click it, SUPER+SHIFT+S, or
+// Notes plugin: quick notes under the bar's note icon (click it, SUPER+SHIFT+S, or
 // `qs ipc call notes toggle` / `open <n>`). After Tot on macOS: a row of colored
-// dots, one note each, in shell.notes_path (default <Documents>/Notes/1.md .. N.md,
-// N = shell.notes_count). Type right away. It saves a moment after you stop.
+// dots, one note each, in the `dir` setting (default <Documents>/Notes/1.md .. N.md,
+// N = `count`). Type right away. It saves a moment after you stop.
 // Ctrl+1..9 or a dot switches notes, Esc or a click outside closes. Files edited
 // elsewhere are picked up when they change.
 // View (or Ctrl+E) shows the note as Markdown, rendered from the editor's text
 // through NoteMarkdown.js (raw HTML escaped, links checked). The file itself is
 // only ever written as typed. In the view, images alone on a line show (local
-// ones, https:// with shell.notes_remote_images) and task boxes toggle on a click.
+// ones, https:// with `remote_images`) and task boxes toggle on a click.
 // Ctrl+V (SUPER+V) with an image in the clipboard saves it to <note folder>/img/ and links it.
 // Edit opens the note's file in apps.editor ($EDITOR when empty) in the terminal.
 // Full (or F11) spreads the panel over the screen. Full and View stay that way
@@ -19,18 +19,46 @@ import QtQml
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "ui"
+import qs
+import qs.ui
 import "NoteMarkdown.js" as Md
 
 Scope {
   id: root
 
-  readonly property bool open: Panels.notes
-  readonly property int count: Math.max(1, Math.min(9, Math.round(Settings.get("notes_count", 7))))
-  readonly property string dir: Settings.get("notes_path", "")
-  readonly property int panelWidth: Settings.get("notes_width", 440)
-  readonly property int panelHeight: Settings.get("notes_height", 340)
-  readonly property bool remoteImages: Settings.get("notes_remote_images", false) === true
+  // Set by PluginHost.
+  property var settings: ({})
+  property string pluginDir: ""
+
+  property bool open: false
+  property real panelX: 0
+  readonly property int count: Math.max(1, Math.min(9, Math.round(Number(settings.count) || 7)))
+  // "" until the Documents folder is known: nothing is read or written then.
+  readonly property string dir: {
+    const own = String(settings.dir ?? "").trim();
+    const documents = Settings.get("documents_dir", "");
+    const path = own !== "" ? own.replace(/^~(?=\/|$)/, Quickshell.env("HOME")) : documents !== "" ? documents + "/Notes" : "";
+    return path.replace(/\/+$/, "");
+  }
+  readonly property int panelWidth: Number(settings.width) || 440
+  readonly property int panelHeight: Number(settings.height) || 340
+  readonly property bool remoteImages: settings.remote_images === true
+
+  // For a plugin group (Plugins.qml).
+  readonly property string title: "Notes"
+  readonly property string icon: "󰠮"
+
+  // In the app launcher.
+  readonly property var launcherItems: [
+    { id: "notes", text: "Notes", detail: "Quick notes", icon: root.icon, bind: "Quick notes", keywords: "scratchpad tot memo text", run: () => root.open = true },
+  ]
+
+  // `qs ipc call notes toggle` (SUPER+SHIFT+S), `... open 3` (opens note 3).
+  IpcHandler {
+    target: "notes"
+    function toggle(): void { root.open = !root.open }
+    function open(n: int): void { root.show(n - 1) }
+  }
 
   // Note texts by index, as last loaded or typed.
   property var contents: []
@@ -38,7 +66,7 @@ Scope {
   property var dirty: ({})
   // Notes whose last write failed (shown, tried again on the next save).
   property var failed: ({})
-  // The note asked for. With fewer notes than that (shell.notes_count lowered)
+  // The note asked for. With fewer notes than that (`count` lowered)
   // the last one shows.
   property int wanted: 0
   readonly property int current: Math.max(0, Math.min(count - 1, wanted))
@@ -93,7 +121,7 @@ Scope {
     saveNow();
     wanted = i;
     remember();
-    Panels.notes = true;
+    open = true;
   }
   function remember() {
     stateFile.setText(JSON.stringify({ current: current, full: full, view: view }) + "\n");
@@ -121,7 +149,7 @@ Scope {
     const url = target.url;
     if (!Util.validUrl(url, ["http", "https", "file"]) && !/^mailto:[^\s-]/.test(url)) return;
     Quickshell.execDetached(["uwsm-app", "--", "xdg-open", url]);
-    Panels.notes = false;
+    root.open = false;
   }
 
   // The folder has to exist before the first write.
@@ -131,7 +159,7 @@ Scope {
     running: root.dir !== ""
   }
 
-  // Always all nine: a note past a lowered shell.notes_count may still have
+  // Always all nine: a note past a lowered `count` may still have
   // something to write.
   Instantiator {
     id: files
@@ -186,7 +214,7 @@ Scope {
     saveNow();
     const editor = (Settings.get("editor", "") || Quickshell.env("EDITOR") || "vi").trim().split(/\s+/);
     Quickshell.execDetached(["uwsm-app", "--", Settings.get("terminal", "ghostty"), "-e"].concat(editor, [path(current)]));
-    Panels.notes = false;
+    root.open = false;
   }
 
   Timer {
@@ -196,16 +224,18 @@ Scope {
   }
 
   onOpenChanged: if (!open) saveNow()
+  // Turned off with something typed a moment ago.
+  Component.onDestruction: saveNow()
 
   PopupPanel {
     id: panel
     open: root.open
     namespace: "notes-panel"
-    anchorX: Panels.notesX
+    anchorX: root.panelX
     // Full: the screen under the bar, more than other panels get.
     maxHeight: Infinity
     borderColor: root.dotColor(root.current)
-    onCloseRequested: Panels.notes = false
+    onCloseRequested: root.open = false
     onShown: item => item.load()
     // The view has no field of its own: its keys come here.
     onKeyPressed: event => item?.handleKey(event)
@@ -247,7 +277,7 @@ Scope {
       function handleKey(event) {
         const ctrl = event.modifiers & Qt.ControlModifier;
         if (event.key === Qt.Key_Escape) {
-          Panels.notes = false;
+          root.open = false;
         } else if (event.key === Qt.Key_F11) {
           root.toggleFull();
         } else if (ctrl && event.key === Qt.Key_E) {

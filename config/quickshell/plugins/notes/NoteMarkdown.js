@@ -1,5 +1,5 @@
 .pragma library
-// Markdown for the notes panel's view (NotesPanel.qml). Plain JS, no Qt.
+// Markdown for the notes panel's view (Main.qml). Plain JS, no Qt.
 //
 // A note is someone's own file, but it can hold anything pasted into it, and QML
 // Text renders Markdown through QTextDocument, which also renders raw HTML (an

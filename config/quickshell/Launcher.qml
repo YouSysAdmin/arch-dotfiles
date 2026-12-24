@@ -154,7 +154,6 @@ Scope {
     ...root.playlists.map(name => ({ text: "Play: " + name, detail: "Playlist, in the background", icon: "󰲸", action: "playlist", playlist: name, keywords: "music playlist play " + name })),
     { text: "Settings", detail: "Keyboard, touchpad, appearance, fonts, bar", icon: "󰒓", panel: "settings", bind: "Settings", keywords: "preferences config options" },
     { text: "Capture", detail: "Screenshots, screen recording, color picker", icon: "󰄀", panel: "capture", bind: "Capture panel", keywords: "screenshot screen record recording video screencast color picker grim" },
-    { text: "Notes", detail: "Quick notes", icon: "󰠮", panel: "notes", bind: "Quick notes", keywords: "scratchpad tot memo text" },
     { text: "Display", detail: "Night light, refresh rate and scale", icon: "󰍹", panel: "display", bind: "Display panel (refresh rate, scale)", keywords: "monitor screen resolution hz night light sunset" },
     { text: "Theme", detail: "Color theme", icon: "󰏘", panel: "themes", bind: "Theme picker", keywords: "colors palette dark light" },
     { text: "Wallpaper", detail: "Desktop background", icon: "󰸉", panel: "wallpaper", bind: "Wallpaper picker", keywords: "background image" },
@@ -163,8 +162,9 @@ Scope {
   ]
 
   // Plugins' items: `launcherItems` in their Main.qml, [{ text, detail, icon,
-  // keywords, confirm, id, run }]. `run` is called once the launcher has closed,
-  // `id` keeps the launch count when the text changes.
+  // keywords, confirm, id, bind, run }]. `run` is called once the launcher has
+  // closed, `id` keeps the launch count when the text changes, `bind` is the
+  // description of a key binding to show.
   readonly property var pluginItems: {
     const out = [];
     for (const p of Plugins.list) {

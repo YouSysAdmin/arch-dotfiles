@@ -69,12 +69,6 @@ ShellRoot {
     target: "calendar"
     function toggle(): void { Panels.calendar = !Panels.calendar }
   }
-  // `qs ipc call notes toggle` (SUPER+SHIFT+S), `... open 3` (opens note 3).
-  IpcHandler {
-    target: "notes"
-    function toggle(): void { Panels.notes = !Panels.notes }
-    function open(n: int): void { notesPanel.show(n - 1) }
-  }
   // `qs ipc call nightlight toggle` (SUPER+CTRL+M), `... on`, `... off`, `... auto` (back to the schedule).
   IpcHandler {
     target: "nightlight"
@@ -157,7 +151,6 @@ ShellRoot {
   MinimizedPanel {}
   DesksPanel {}
   NotificationsPanel {}
-  NotesPanel { id: notesPanel }
   ThemePicker {}
   SnapshotsPanel {}
   TrayMenu {}
