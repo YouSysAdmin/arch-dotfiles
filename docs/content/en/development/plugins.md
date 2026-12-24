@@ -77,6 +77,15 @@ readonly property var launcherItems: [
 ]
 ```
 
+## A link on a settings page
+
+`settingsLink` in `Main.qml` puts a button for the plugin's panel (its `open`) on one of the settings
+panel's pages, unless the plugin says `available: false`:
+
+```qml
+readonly property var settingsLink: ({ page: "system", label: "󰁯  Snapshots" })
+```
+
 ## A bar icon with a panel
 
 `PanelIcon` (`import qs.widgets`) colors the icon while the panel is open and notes its place. Give
@@ -84,6 +93,10 @@ it `owner: root.plugin`, with `property bool open` and `property real panelX` in
 the panel's `anchorX: root.panelX`.
 
 ## The bundled plugins
+
+**asus** and **snapshots** (on by default, no bar icon): panels opened from the launcher. They check
+at startup for asusctl and for `/usr/local/bin/snapshot-rollback`, and stay out of the launcher
+without it. Snapshots is also linked from Settings → System, see [Snapshots](/development/snapshots/).
 
 **notes** (on by default): one `FileView` per note (`watchChanges`, so edits elsewhere
 show up unless that note has unsaved typing), saved 700 ms after typing stops and on close.

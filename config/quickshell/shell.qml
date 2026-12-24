@@ -96,10 +96,6 @@ ShellRoot {
     function toggle(): void { Panels.capture = !Panels.capture }
   }
   IpcHandler {
-    target: "asus"
-    function toggle(): void { Panels.asus = !Panels.asus }
-  }
-  IpcHandler {
     target: "settings"
     function toggle(): void { Panels.settings = !Panels.settings }
     // `qs ipc call settings open firewall`: the panel on that page.
@@ -121,10 +117,6 @@ ShellRoot {
     function toggle(): void { Panels.wallpaper = !Panels.wallpaper }
   }
   IpcHandler {
-    target: "snapshots"
-    function toggle(): void { Panels.snapshots = !Panels.snapshots }
-  }
-  IpcHandler {
     target: "power"
     function toggle(): void { Panels.power = !Panels.power }
   }
@@ -144,7 +136,6 @@ ShellRoot {
   FirewallSync {}
   DisplayPanel {}
   SettingsPanel {}
-  AsusPanel {}
   MediaPanel {}
   CalendarPanel {}
   CapturePanel {}
@@ -152,7 +143,6 @@ ShellRoot {
   DesksPanel {}
   NotificationsPanel {}
   ThemePicker {}
-  SnapshotsPanel {}
   TrayMenu {}
   PowerMenu {}
   WallpaperPicker {}

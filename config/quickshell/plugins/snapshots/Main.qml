@@ -1,5 +1,5 @@
-// Btrfs snapshots of / (snapper), from the settings panel or
-// `qs ipc call snapshots toggle`. Esc or a click outside closes it.
+// Snapshots plugin: Btrfs snapshots of / (snapper), from the launcher, the
+// settings panel or `qs ipc call snapshots toggle`. Esc or a click outside closes it.
 //   Up/Down   choose        N   new snapshot      Del   delete (asks first)
 //   R         roll back to the chosen one (asks first, then pkexec snapshot-rollback)
 //
@@ -11,18 +11,44 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
-import "ui"
+import qs
+import qs.ui
 
 Scope {
   id: root
 
-  readonly property bool open: Panels.snapshots
+  // Set by PluginHost.
+  property var settings: ({})
+  property string pluginDir: ""
+
+  property bool open: false
+
+  // Only where / is on Btrfs with snapper (system/btrfs).
+  property bool available: false
+  Process {
+    running: true
+    command: ["test", "-x", "/usr/local/bin/snapshot-rollback"]
+    onExited: code => root.available = code === 0
+  }
+
+  // In the app launcher.
+  readonly property string title: "Snapshots"
+  readonly property string icon: "󰁯"
+  readonly property var launcherItems: available
+    ? [{ id: "snapshots", text: "Snapshots", detail: "Btrfs snapshots of /, roll back", icon: root.icon, keywords: "snapper btrfs backup restore rollback undo update", run: () => root.open = true }] : []
+  // A button on the settings panel's System page.
+  readonly property var settingsLink: ({ page: "system", label: "󰁯  Snapshots" })
+
+  IpcHandler {
+    target: "snapshots"
+    function toggle(): void { root.open = !root.open }
+  }
 
   // Newest first: { number, type, pre, date, description, important, cleanup }
   property var snapshots: []
   property int selected: 0
   property string error: ""
-  property bool available: false   // snapper answered for config "root"
+  property bool answered: false   // snapper answered for config "root"
   property bool loading: false
   property bool creating: false      // description input shown
   // Waiting for a yes: "rollback" or "delete" ("": nothing asked), and the
@@ -56,7 +82,7 @@ Scope {
     onDone: (out, err, code) => {
       root.loading = list.pending;
       if (code !== 0) {
-        root.available = false;
+        root.answered = false;
         root.snapshots = [];
         root.error = err.trim();
         return;
@@ -75,7 +101,7 @@ Scope {
           important: (s.userdata?.important ?? "") === "yes",
           cleanup: String(s.cleanup ?? ""),
         }));
-        root.available = true;
+        root.answered = true;
       } catch (e) {
         root.snapshots = [];
       }
@@ -139,7 +165,7 @@ Scope {
     rollback.reboot = reboot;
     rollback.command = ["pkexec", "/usr/local/bin/snapshot-rollback", String(root.asked.number)];
     root.confirm = "";
-    Panels.snapshots = false;
+    root.open = false;
     rollback.running = true;
   }
 
@@ -156,7 +182,7 @@ Scope {
     dim: 0.6
     placement: "center"
     cardWidth: 720
-    onCloseRequested: Panels.snapshots = false
+    onCloseRequested: root.open = false
     onShown: item => item.reset()
     onKeyPressed: event => {
       const n = root.snapshots.length;
@@ -175,7 +201,7 @@ Scope {
       } else if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
         if (n) root.selected = Math.max(0, root.selected - 1);
       } else if (event.key === Qt.Key_N) {
-        if (root.available) panel.item.startCreating();
+        if (root.answered) panel.item.startCreating();
       } else if (event.key === Qt.Key_R) {
         root.ask("rollback");
       } else {
@@ -201,7 +227,7 @@ Scope {
         title: "Snapshots of /"
         checked: true
         showToggle: false
-        action: root.available && !root.creating ? "New snapshot" : ""
+        action: root.answered && !root.creating ? "New snapshot" : ""
         onActionClicked: content.startCreating()
       }
 
@@ -222,12 +248,12 @@ Scope {
 
       Text {
         textFormat: Text.PlainText
-        visible: !root.loading && (root.error !== "" || !root.available || root.snapshots.length === 0)
+        visible: !root.loading && (root.error !== "" || !root.answered || root.snapshots.length === 0)
         Layout.fillWidth: true
         Layout.leftMargin: 10
         Layout.rightMargin: 10
         wrapMode: Text.WordWrap
-        text: !root.available
+        text: !root.answered
             ? "Snapshots need / on Btrfs with snapper set up (bin/install-packages.sh, bin/install-system.sh)." + (root.error ? "\n" + root.error : "")
             : root.error !== "" ? root.error : "No snapshots yet."
         color: root.error !== "" ? Theme.red : Theme.fgDark

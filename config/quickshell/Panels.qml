@@ -23,7 +23,6 @@ Singleton {
   property bool settings: false
   // The settings page to open on next (set before `settings`), then cleared.
   property string settingsPage: ""
-  property bool asus: false
   property bool media: false
   property bool calendar: false
   property bool capture: false
@@ -40,7 +39,6 @@ Singleton {
   property real captureX: 0
   property bool themes: false
   property bool wallpaper: false
-  property bool snapshots: false
 
   // Tray menu: the item whose menu is open, and the icon's x on screen.
   property var trayItem: null

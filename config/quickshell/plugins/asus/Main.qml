@@ -1,4 +1,4 @@
-// ASUS laptop settings through asusctl (asusd): `qs ipc call asus toggle`, or
+// ASUS plugin: laptop settings through asusctl (asusd): `qs ipc call asus toggle`, or
 // "ASUS" in the launcher (listed only when asusctl is installed). Esc or a
 // click outside closes it.
 //   Profiles        platform profile used on AC and on battery
@@ -11,14 +11,39 @@
 // The battery charge limit stays in the battery panel.
 
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
-import "ui"
+import qs
+import qs.ui
 
 Scope {
   id: root
 
-  readonly property bool open: Panels.asus
+  // Set by PluginHost.
+  property var settings: ({})
+  property string pluginDir: ""
+
+  property bool open: false
+
+  // Only where asusctl is installed.
+  property bool available: false
+  Process {
+    running: true
+    command: ["sh", "-c", "command -v asusctl"]
+    onExited: code => root.available = code === 0
+  }
+
+  // In the app launcher.
+  readonly property string title: "ASUS"
+  readonly property string icon: "󰌢"
+  readonly property var launcherItems: available
+    ? [{ id: "asus", text: "ASUS", detail: "Profiles, keyboard lighting, firmware options", icon: root.icon, keywords: "asusctl rog armoury aura keyboard backlight fan power", run: () => root.open = true }] : []
+
+  IpcHandler {
+    target: "asus"
+    function toggle(): void { root.open = !root.open }
+  }
 
   property var profiles: []        // e.g. ["Quiet", "Balanced", "Performance"]
   property string acProfile: ""
@@ -226,7 +251,7 @@ Scope {
     placement: "center"
     cardWidth: 640
     scrollable: true
-    onCloseRequested: Panels.asus = false
+    onCloseRequested: root.open = false
 
     ColumnLayout {
       spacing: 6
@@ -327,7 +352,7 @@ Scope {
           maximumLength: 6
           validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{0,6}/ }
           onAccepted: if (text.length === 6) root.setEffect(root.effect, text.toLowerCase())
-          onEscaped: Panels.asus = false
+          onEscaped: root.open = false
         }
         Rectangle {
           implicitWidth: 28

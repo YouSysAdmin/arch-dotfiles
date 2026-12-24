@@ -23,7 +23,7 @@ On Btrfs the `btrfs` feature profile installs snapper and snap-pac (`packages/bt
   at the next boot, and a second rollback before that reboot is refused (subvolume ids, not names).
   It refuses when `/.snapshots` isn't its own subvolume mount, since the snapshots would then leave
   with the old root. `/home`, `/var/log` and the pacman cache are untouched.
-- `SnapshotsPanel.qml` (from the launcher and the settings panel, which show it only where
+- `plugins/snapshots/Main.qml` (from the launcher and the settings panel, which show it only where
   `snapshot-rollback` is installed): list, new (manual snapshots have no cleanup algorithm, so they
   stay until deleted), delete (asks first, Del twice), roll back. The rollback goes through `pkexec` with the password (no
   polkit rule), so the panel closes first to let the polkit agent take the keyboard, and the result

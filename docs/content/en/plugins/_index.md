@@ -5,8 +5,9 @@ weight: 50
 icon: zap
 ---
 
-Optional bar widgets, each with its own panel. Only [notes](/desktop/calendar-and-notes/#quick-notes) and the
-[timer](/desktop/calendar-and-notes/#timer) are on by default. Turn the others on in
+Optional bar widgets, each with its own panel. On by default are only
+[notes](/desktop/calendar-and-notes/#quick-notes), the [timer](/desktop/calendar-and-notes/#timer),
+the ASUS panel and snapshots (these two only show where the machine has asusctl or snapper). Turn the others on in
 Settings → Plugins, where each also gets a page with its settings. Or list them in
 `settings-local.lua`, which wins over the panel and is where groups are set:
 

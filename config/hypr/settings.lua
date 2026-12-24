@@ -334,7 +334,7 @@ local defaults = {
   -- Plugins in ~/.config/quickshell/plugins turned on or off by name, like
   -- { tunnels = true }. Settings, Plugins writes it. A plugin's own settings go
   -- under its name, like ["plugin:timer"] = { presets = { 5, 15 } }.
-  plugins = { notes = true, timer = true },
+  plugins = { asus = true, notes = true, snapshots = true, timer = true },
 }
 
 -- Lists ({ "a", "b" }) are values: an override replaces them instead of

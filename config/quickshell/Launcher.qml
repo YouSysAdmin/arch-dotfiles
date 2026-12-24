@@ -126,25 +126,8 @@ Scope {
     }
   }
 
-  // ASUS settings only where asusctl is installed.
-  property bool hasAsusctl: false
-  Process {
-    running: true
-    command: ["sh", "-c", "command -v asusctl"]
-    onExited: code => root.hasAsusctl = code === 0
-  }
-
-  // Snapshots only where / is on Btrfs with snapper (system/btrfs).
-  property bool hasSnapshots: false
-  Process {
-    running: true
-    command: ["test", "-x", "/usr/local/bin/snapshot-rollback"]
-    onExited: code => root.hasSnapshots = code === 0
-  }
-
   // The shell's own panels, found by name like apps.
   readonly property var panels: [
-    ...(root.hasAsusctl ? [{ text: "ASUS", detail: "Profiles, keyboard lighting, firmware options", icon: "󰌢", panel: "asus", keywords: "asusctl rog armoury aura keyboard backlight fan power" }] : []),
     { text: "Play link", detail: "Video or stream from the clipboard (mpv)", icon: "󰐊", action: "play", keywords: "youtube url mpv video stream clipboard" },
     { text: "Play link as audio", detail: "Sound only, from the clipboard (mpv)", icon: "󰝚", action: "audio", keywords: "youtube url mpv music audio stream clipboard" },
     { text: "Camera bubble", detail: "The webcam on top of everything, for streams. Again to close", icon: "󰖠", action: "camera", keywords: "webcam camera bubble face stream record obs" },
@@ -158,7 +141,6 @@ Scope {
     { text: "Theme", detail: "Color theme", icon: "󰏘", panel: "themes", bind: "Theme picker", keywords: "colors palette dark light" },
     { text: "Wallpaper", detail: "Desktop background", icon: "󰸉", panel: "wallpaper", bind: "Wallpaper picker", keywords: "background image" },
     ...root.system.filter(p => p.panel !== "desks" || Desks.enabled),
-    ...(root.hasSnapshots ? [{ text: "Snapshots", detail: "Btrfs snapshots of /, roll back", icon: "󰁯", panel: "snapshots", keywords: "snapper btrfs backup restore rollback undo update" }] : []),
   ]
 
   // Plugins' items: `launcherItems` in their Main.qml, [{ text, detail, icon,

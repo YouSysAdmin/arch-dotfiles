@@ -11,7 +11,6 @@
 // settings-local.lua win and show as locked. "Reset" drops the panel's value.
 
 import Quickshell
-import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
 import "ui"
@@ -40,6 +39,13 @@ Scope {
     display: [{ label: "󰍹  Display panel", panel: "display" }],
     power: [{ label: "󰁹  Battery panel", panel: "battery" }],
   })
+  // And plugins' panels: `settingsLink` in their Main.qml, { page, label }.
+  function pluginLinks(page) {
+    return Plugins.list.filter(p => {
+      const plugin = Plugins.instances[p.id];
+      return plugin?.settingsLink?.page === page && plugin.available !== false;
+    }).map(p => ({ label: Plugins.instances[p.id].settingsLink.label, plugin: p.id }));
+  }
   readonly property var errors: data?.errors ?? []
   property string query: ""
 
@@ -47,19 +53,10 @@ Scope {
   // file on open, then edited here, so quick changes don't wait for a reload.
   property var values: ({})
 
-  // Snapshots button: only where / is on Btrfs with snapper (system/btrfs).
-  property bool hasSnapshots: false
-  Process {
-    id: checkSnapshots
-    command: ["test", "-x", "/usr/local/bin/snapshot-rollback"]
-    onExited: code => root.hasSnapshots = code === 0
-  }
-
   SettingsSystemState { id: machine }
 
   onOpenChanged: if (open) {
     Desks.refresh();
-    checkSnapshots.running = true;
     machine.refresh();
     root.query = "";
     // Still writing the last change: the settings file doesn't have it yet.
@@ -340,7 +337,7 @@ Scope {
       opacity: row.locked ? 0.45 : 1
       enabled: !row.locked
       value: row.field.type === "bar" ? row.value : ({})
-      names: (row.field.options || []).concat(Plugins.all.map(p => "plugin:" + p.id))
+      names: (row.field.options || []).concat(Plugins.all.filter(p => p.bar).map(p => "plugin:" + p.id))
       installed: names.concat((root.sections.find(sec => sec.id === "plugins")?.fields ?? []).map(f => "plugin:" + f.key))
       onEdited: v => root.set(row.section.id, row.field.key, v, row.field.base)
     }
@@ -695,7 +692,7 @@ Scope {
           // The page's other panels.
           RowLayout {
             readonly property var links: (root.pagePanels[root.pageInfo.id] || [])
-                .concat(root.pageInfo.id === "system" && root.hasSnapshots ? [{ label: "󰁯  Snapshots", panel: "snapshots" }] : [])
+                .concat(root.pluginLinks(root.pageInfo.id))
             visible: root.query === "" && links.length > 0
             Layout.fillWidth: true
             Layout.leftMargin: 10
@@ -710,7 +707,8 @@ Scope {
                 text: modelData.label
                 onClicked: {
                   Panels.settings = false;
-                  Panels[modelData.panel] = true;
+                  if (modelData.plugin) Plugins.instances[modelData.plugin].open = true;
+                  else Panels[modelData.panel] = true;
                 }
               }
             }
