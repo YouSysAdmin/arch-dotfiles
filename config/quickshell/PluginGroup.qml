@@ -33,7 +33,7 @@ Item {
     anchors.fill: parent
     active: root.single
     readonly property var entry: root.single ? root.plugins.find(p => p.id === root.lead && p.bar) ?? null : null
-    source: entry ? "file://" + entry.dir + "/BarWidget.qml" : ""
+    source: entry ? Util.fileUrl(entry.dir + "/BarWidget.qml") : ""
     onLoaded: {
       const id = entry.id;
       item.plugin = Qt.binding(() => Plugins.instances[id] ?? null);

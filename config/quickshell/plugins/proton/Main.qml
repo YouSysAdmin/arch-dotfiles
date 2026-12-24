@@ -35,6 +35,10 @@ Scope {
     pluginDir: root.pluginDir
   }
 
+  // In the app launcher.
+  readonly property var launcherItems: available
+    ? [{ text: "Proton VPN", detail: "Quick connect, kill switch, servers by country", icon: root.icon, keywords: "vpn protonvpn country", run: () => root.open = true }] : []
+
   IpcHandler {
     target: "proton"
     function toggle(): void { root.open = !root.open }

@@ -30,6 +30,10 @@ Scope {
     settings: root.settings
   }
 
+  // In the app launcher.
+  readonly property var launcherItems: available
+    ? [{ text: "Tailscale", detail: "Status, exit nodes and the tailnet's machines", icon: root.icon, keywords: "vpn tailnet mesh wireguard", run: () => root.open = true }] : []
+
   IpcHandler {
     target: "tailscale"
     function toggle(): void { root.open = !root.open }

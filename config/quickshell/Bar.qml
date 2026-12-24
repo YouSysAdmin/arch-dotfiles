@@ -131,7 +131,7 @@ PanelWindow {
         Layout.leftMargin: shown && index > 0 ? Theme.spacing : 0
         sourceComponent: modelData.widget ? bar.widgets[modelData.widget] : modelData.group ? pluginGroup : undefined
         // Set once, not bound: an empty `source` next to sourceComponent would unload it.
-        Component.onCompleted: if (modelData.plugin) source = "file://" + modelData.plugin.dir + "/BarWidget.qml"
+        Component.onCompleted: if (modelData.plugin) source = Util.fileUrl(modelData.plugin.dir + "/BarWidget.qml")
 
         // Plugin bar widgets get `plugin` (its Main.qml, or null), `settings` and `bar`.
         onLoaded: if (modelData.group) {

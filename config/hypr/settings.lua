@@ -336,13 +336,19 @@ local defaults = {
     -- Plugins: directories with a Main.qml (loaded once) and/or a BarWidget.qml
     -- (shown on every bar, left of the tray). `path` is relative to
     -- ~/.config/quickshell/plugins, or absolute or ~/... paths. `settings` are passed
-    -- to the plugin. Only plugins listed here are loaded. See docs/content/en/development/plugins.md.
+    -- to the plugin. See docs/content/en/development/plugins.md.
     -- Tailscale, for example (also `sudo pacman -S tailscale`, then ./install):
     --   plugins = { { path = "tailscale", settings = { refresh_seconds = 30 } } },
+    -- The ones in the plugins folder can also be turned on in Settings, Plugins
+    -- (`plugins` below). An entry here pins the plugin on and its `settings`.
     -- `group = "<name>"` on several entries puts them under one bar icon, with tabs
     -- in their panels to switch between them (e.g. tailscale, proton, tunnels).
     plugins = {},
   },
+
+  -- Plugins in ~/.config/quickshell/plugins turned on or off by name, like
+  -- { tunnels = true }. Settings, Plugins writes it.
+  plugins = {},
 }
 
 -- Lists ({ "a", "b" }) are values: an override replaces them instead of
@@ -432,6 +438,45 @@ for i = #(schema.pages or {}), 1, -1 do
   end
   if not used then table.remove(schema.pages, i) end
 end
+
+-- Whether v fits the field: the right type, one of the options.
+local function valid_value(field, v)
+  local want = (field.type == "bool" and "boolean") or (field.type == "number" and "number") or "string"
+  local valid = v ~= nil and type(v) == want
+  if v ~= nil and field.type == "choice" then
+    valid = false
+    for _, o in ipairs(field.options) do
+      -- Not `and/or`: an option's value may be false.
+      local value = o
+      if type(o) == "table" then value = o.value end
+      if value == v then valid = true end
+    end
+  end
+  -- Bar layout: { left = {...}, center = {...}, right = {...}, hidden = {...}, disabled = {...} },
+  -- known widget names or plugin:<id>, each at most once.
+  if v ~= nil and field.type == "bar" then
+    valid = type(v) == "table"
+    local known, seen = {}, {}
+    for _, name in ipairs(field.options or {}) do known[name] = true end
+    for key, list in pairs(valid and v or {}) do
+      if (key ~= "left" and key ~= "center" and key ~= "right" and key ~= "hidden" and key ~= "disabled") or type(list) ~= "table" then
+        valid = false
+      else
+        for i, name in pairs(list) do
+          if type(i) ~= "number" or type(name) ~= "string" or seen[name]
+              or not (known[name] or name:match("^plugin:[%w%-_%.]+$")) then
+            valid = false
+          end
+          seen[name] = true
+        end
+      end
+    end
+    -- All three areas, so an empty one stays empty instead of merging the default back.
+    valid = valid and v.left ~= nil and v.center ~= nil and v.right ~= nil
+  end
+  return valid
+end
+
 local ui_file = lib.xdg("state") .. "/hypr/settings-ui.lua"
 local ui = {}
 local ok_ui, ui_raw = pcall(dofile, ui_file)
@@ -442,40 +487,7 @@ if ok_ui and type(ui_raw) == "table" then
       if type(ui_raw[section.id]) == "table" then
         v = ui_raw[section.id][field.key]
       end
-      local want = (field.type == "bool" and "boolean") or (field.type == "number" and "number") or "string"
-      local valid = v ~= nil and type(v) == want
-      if v ~= nil and field.type == "choice" then
-        valid = false
-        for _, o in ipairs(field.options) do
-          -- Not `and/or`: an option's value may be false.
-          local value = o
-          if type(o) == "table" then value = o.value end
-          if value == v then valid = true end
-        end
-      end
-      -- Bar layout: { left = {...}, center = {...}, right = {...}, hidden = {...}, disabled = {...} },
-      -- known widget names or plugin:<id>, each at most once.
-      if v ~= nil and field.type == "bar" then
-        valid = type(v) == "table"
-        local known, seen = {}, {}
-        for _, name in ipairs(field.options or {}) do known[name] = true end
-        for key, list in pairs(valid and v or {}) do
-          if (key ~= "left" and key ~= "center" and key ~= "right" and key ~= "hidden" and key ~= "disabled") or type(list) ~= "table" then
-            valid = false
-          else
-            for i, name in pairs(list) do
-              if type(i) ~= "number" or type(name) ~= "string" or seen[name]
-                  or not (known[name] or name:match("^plugin:[%w%-_%.]+$")) then
-                valid = false
-              end
-              seen[name] = true
-            end
-          end
-        end
-        -- All three areas, so an empty one stays empty instead of merging the default back.
-        valid = valid and v.left ~= nil and v.center ~= nil and v.right ~= nil
-      end
-      if valid then
+      if valid_value(field, v) then
         ui[section.id] = ui[section.id] or {}
         ui[section.id][field.key] = v
       end
@@ -572,28 +584,172 @@ shell.colors = settings.colors
 shell.theme = theme_id
 shell.themes = themes
 
--- Plugins, resolved to directories that exist, with which entry points they have.
+-- Plugins: the ones listed in shell.plugins, then the others in the plugins
+-- folder that are turned on (`plugins`, the panel's Plugins page). All of them
+-- are on that page, with a page of their own for the settings they describe in
+-- <plugin>/settings.lua (docs/content/en/development/plugins.md).
 local qs_plugins = lib.xdg("config") .. "/quickshell/plugins"
-local plugins = {}
-for _, entry in ipairs(settings.shell.plugins or {}) do
-  if type(entry) == "string" then entry = { path = entry } end
-  local path = entry.path or ""
-  local dir = path:sub(1, 1) == "/" and path
-    or path:sub(1, 2) == "~/" and (os.getenv("HOME") .. path:sub(2))
-    or (qs_plugins .. "/" .. path)
+local found, found_ids = {}, {}
+local function add_plugin(dir, entry)
   dir = dir:gsub("/+$", "")
+  local id = dir:match("([^/]+)$")
   local main, bar = lib.exists(dir .. "/Main.qml"), lib.exists(dir .. "/BarWidget.qml")
-  if main or bar then
-    table.insert(plugins, {
-      id = dir:match("([^/]+)$"),
-      dir = dir,
-      main = main,
-      bar = bar,
-      settings = entry.settings or {},
-      -- Plugins with the same group share one bar icon and switch with tabs.
-      group = type(entry.group) == "string" and entry.group:match("^[%w_-]+$") or nil,
-    })
+  if not id or found_ids[id] or not (main or bar) then return end
+  found_ids[id] = true
+  table.insert(found, { id = id, dir = dir, main = main, bar = bar, entry = entry })
+end
+for _, entry in ipairs(settings.shell.plugins or {}) do
+  if type(entry) ~= "table" then entry = { path = entry } end
+  local path = tostring(entry.path or "")
+  add_plugin(path:sub(1, 1) == "/" and path
+    or path:sub(1, 2) == "~/" and (os.getenv("HOME") .. path:sub(2))
+    or (qs_plugins .. "/" .. path), entry)
+end
+local plugin_ls = io.popen("ls " .. lib.shq(qs_plugins) .. " 2>/dev/null")
+if plugin_ls then
+  for name in plugin_ls:lines() do
+    if name:match("^[%w_][%w%-_%.]*$") then add_plugin(qs_plugins .. "/" .. name) end
   end
+  plugin_ls:close()
+end
+
+-- A plugin's settings.lua, checked: { title, icon, description, defaults, groups }.
+-- It's data: run without any globals, so it can't do more than return a table.
+-- What's wrong in it is reported and left out, the rest still counts.
+local field_types = { bool = true, number = true, choice = true, string = true, text = true }
+local function plugin_manifest(plugin)
+  local out = { title = plugin.id, icon = "󰐱", defaults = {}, groups = {} }
+  local path = plugin.dir .. "/settings.lua"
+  if not lib.exists(path) then return out end
+  local function problem(text)
+    table.insert(panel.errors, "plugin " .. plugin.id .. ": settings.lua: " .. text)
+  end
+  local chunk, err = loadfile(path, "t", {})
+  local ok, m
+  if chunk then ok, m = pcall(chunk) else m = err end
+  if not ok or type(m) ~= "table" then
+    problem(ok and "should return a table" or tostring(m))
+    return out
+  end
+  for _, key in ipairs({ "title", "icon", "description" }) do
+    if type(m[key]) == "string" then out[key] = m[key] end
+  end
+  local defaults = type(m.defaults) == "table" and m.defaults or {}
+  out.defaults = copy(defaults)
+  local seen = {}
+  for _, group in ipairs(type(m.groups) == "table" and m.groups or {}) do
+    local fields = {}
+    for _, field in ipairs(type(group) == "table" and type(group.fields) == "table" and group.fields or {}) do
+      local key = type(field) == "table" and type(field.key) == "string" and field.key or "?"
+      if not key:match("^[%a_][%w_]*$") or seen[key] then
+        problem("field " .. key .. ": needs a key of its own (letters, digits, _)")
+      elseif not field_types[field.type] then
+        problem(key .. ": unknown type " .. tostring(field.type))
+      elseif field.type == "number" and not (type(field.min) == "number" and type(field.max) == "number"
+          and type(field.step) == "number" and field.min < field.max and field.step > 0) then
+        problem(key .. ": a number needs min, max and step")
+      elseif field.type == "choice" and not lib.is_list(field.options) then
+        problem(key .. ": a choice needs options")
+      elseif not valid_value(field, defaults[key]) then
+        problem(key .. ": its value in defaults is missing or has the wrong type")
+      else
+        seen[key] = true
+        local f = copy(field)
+        f.label = type(f.label) == "string" and f.label or key
+        f.note = type(f.note) == "string" and f.note or nil
+        table.insert(fields, f)
+      end
+    end
+    if #fields > 0 then
+      table.insert(out.groups, { title = type(group.title) == "string" and group.title or out.title, fields = fields })
+    end
+  end
+  return out
+end
+
+-- What the panel saved for plugins goes back to it whole, also for one that's
+-- off, broken or missing right now: the panel writes back all it was given.
+local ui_saved = ok_ui and type(ui_raw) == "table" and ui_raw or {}
+for section_id, values in pairs(ui_saved) do
+  if type(section_id) == "string" and (section_id == "plugins" or section_id:match("^plugin:")) and type(values) == "table" then
+    local keep = {}
+    for key, v in pairs(values) do
+      if type(key) == "string" and (type(v) == "boolean" or type(v) == "number" or type(v) == "string") then keep[key] = v end
+    end
+    if next(keep) ~= nil then ui[section_id] = keep end
+  end
+end
+local ui_plugins = ui.plugins or {}
+local user_plugins = type(user.plugins) == "table" and user.plugins or {}
+local base_plugins = type(base.plugins) == "table" and base.plugins or {}
+local bar_disabled = {}
+for _, name in ipairs(settings.shell.bar.disabled or {}) do bar_disabled[name] = true end
+local plugins, switches, plugin_pages = {}, {}, {}
+for _, plugin in ipairs(found) do
+  local id, entry = plugin.id, plugin.entry
+  local manifest = plugin_manifest(plugin)
+  local section_id = "plugin:" .. id
+
+  -- On or off: settings-local.lua, the panel, the default.
+  local default = base_plugins[id] == true
+  local pinned = entry ~= nil or user_plugins[id] ~= nil
+  local on = default
+  if type(ui_plugins[id]) == "boolean" then
+    on = ui_plugins[id]
+  end
+  if entry then on = true end
+  if user_plugins[id] ~= nil then on = user_plugins[id] == true end
+  table.insert(switches, {
+    key = id, type = "bool", label = manifest.title, value = on, base = default,
+    changed = type(ui_plugins[id]) == "boolean", locked = pinned,
+    note = bar_disabled[section_id] and "Not loaded: disabled in Bar, Widgets" or manifest.description,
+  })
+
+  -- Its settings: the defaults, the panel's values, the entry's `settings`.
+  local own = entry and type(entry.settings) == "table" and entry.settings or {}
+  local saved = ui[section_id] or {}
+  local values = manifest.defaults
+  local fields_base = copy(values)
+  local changed = {}
+  for _, group in ipairs(manifest.groups) do
+    for _, field in ipairs(group.fields) do
+      if valid_value(field, saved[field.key]) then
+        values[field.key] = saved[field.key]
+        changed[field.key] = true
+      end
+    end
+  end
+  merge(values, own)
+
+  if on then
+    table.insert(plugins, {
+      id = id,
+      dir = plugin.dir,
+      main = plugin.main,
+      bar = plugin.bar,
+      settings = values,
+      -- Plugins with the same group share one bar icon and switch with tabs.
+      group = entry and type(entry.group) == "string" and entry.group:match("^[%w_-]+$") or nil,
+    })
+    for _, group in ipairs(manifest.groups) do
+      for _, field in ipairs(group.fields) do
+        field.value = values[field.key]
+        field.base = fields_base[field.key]
+        field.changed = changed[field.key] == true
+        field.locked = own[field.key] ~= nil
+      end
+      table.insert(panel.sections, { id = section_id, page = section_id, title = group.title, fields = group.fields })
+    end
+    if #manifest.groups > 0 then
+      table.insert(plugin_pages, { id = section_id, title = manifest.title, icon = manifest.icon })
+    end
+  end
+end
+-- After the shell's own pages.
+if #switches > 0 then
+  table.insert(panel.pages, { id = "plugins", title = "Plugins", icon = "󰐱" })
+  table.insert(panel.sections, { id = "plugins", page = "plugins", title = "Bar widgets and panels", fields = switches })
+  for _, page in ipairs(plugin_pages) do table.insert(panel.pages, page) end
 end
 shell.plugins = plugins
 

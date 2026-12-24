@@ -1,5 +1,7 @@
 // Settings panel (SUPER+CTRL+S, `qs ipc call settings toggle`): a form for the
 // fields listed in hypr/settings-schema.lua, in pages (the sidebar) of groups.
+// Plugins are turned on and off on the Plugins page, and one that describes its
+// settings (<plugin>/settings.lua) has a page after it.
 // Typing searches every page. Up/Down or Ctrl+1..9 switch pages, Esc or a
 // click outside closes it. A dot marks pages with values changed here.
 //
@@ -61,7 +63,8 @@ Scope {
     machine.refresh();
     root.query = "";
     // Still writing the last change: the settings file doesn't have it yet.
-    if (!writer.running) root.values = JSON.parse(JSON.stringify(data?.ui ?? {}));
+    // (No changes yet arrive as [], and an array would lose named keys when copied.)
+    if (!writer.running) root.values = Object.assign({}, JSON.parse(JSON.stringify(data?.ui ?? {})));
     if (Panels.settingsPage !== "" && pages.some(p => p.id === Panels.settingsPage)) root.page = Panels.settingsPage;
     Panels.settingsPage = "";
   }
@@ -82,6 +85,8 @@ Scope {
     save();
   }
 
+  // Plugin ids aren't all identifiers ("my-plugin", "plugin:x").
+  function luaKey(key) { return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? key : `[${luaValue(key)}]`; }
   function luaValue(value) {
     if (typeof value === "string") {
       return '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n") + '"';
@@ -98,9 +103,9 @@ Scope {
   function lua(values) {
     const lines = ["-- Written by the settings panel (Quickshell). Edit by hand in", "-- ~/.config/hypr/settings-local.lua instead, which wins over this file.", "return {"];
     for (const section of Object.keys(values).sort()) {
-      lines.push(`  ${section} = {`);
+      lines.push(`  ${luaKey(section)} = {`);
       for (const key of Object.keys(values[section]).sort()) {
-        lines.push(`    ${key} = ${luaValue(values[section][key])},`);
+        lines.push(`    ${luaKey(key)} = ${luaValue(values[section][key])},`);
       }
       lines.push("  },");
     }
@@ -520,75 +525,104 @@ Scope {
           }
         }
 
-        Column {
-          anchors { top: header.bottom; left: parent.left; right: parent.right; topMargin: 8 }
-          spacing: 2
+        Flickable {
+          id: pageList
+          anchors { top: header.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; topMargin: 8; bottomMargin: 8 }
+          contentHeight: pageColumn.implicitHeight
+          // The current page stays in view, also when it's picked with the keys or
+          // opened directly. By index: rows have no place yet on opening.
+          readonly property int current: root.pages.findIndex(p => p.id === root.pageInfo.id)
+          function reveal() {
+            const row = 34 + pageColumn.spacing, y = current * row;
+            if (height > 0 && contentHeight > 0) contentY = Math.max(0, y + row - height, Math.min(contentY, y));
+          }
+          onCurrentChanged: reveal()
+          onHeightChanged: reveal()
+          onContentHeightChanged: reveal()
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
 
-          Repeater {
-            model: root.pages
-            Rectangle {
-              id: pageRow
-              required property var modelData
-              required property int index
-              readonly property bool current: root.query === "" && root.pageInfo.id === modelData.id
-              readonly property int hits: root.query === "" ? 0
-                  : root.groupsOf(modelData.id).reduce((n, sec) => n + sec.fields.filter(f => root.matches(sec, f)).length, 0)
-              width: parent.width
-              height: 34
-              color: current ? Theme.selection : rowArea.containsMouse ? Qt.alpha(Theme.selection, 0.5) : "transparent"
-              opacity: root.query !== "" && hits === 0 ? 0.4 : 1
+          Column {
+            id: pageColumn
+            width: pageList.width
+            spacing: 2
 
+            Repeater {
+              model: root.pages
               Rectangle {
-                visible: pageRow.current
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: 3
-                color: Theme.accent
-              }
-              Text {
-                textFormat: Text.PlainText
-                id: pageIcon
-                anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-                width: 20
-                text: pageRow.modelData.icon
-                color: pageRow.current ? Theme.accent : Theme.fgDark
-                font.family: Theme.font
-                font.pixelSize: 15
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors { left: pageIcon.right; leftMargin: 10; right: mark.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                text: pageRow.modelData.title
-                color: pageRow.current ? Theme.fgBright : Theme.fg
-                font.family: Theme.font
-                font.pixelSize: 13
-                font.bold: pageRow.current
-                elide: Text.ElideRight
-              }
-              // Search: matches on this page. Otherwise: changed values.
-              Text {
-                textFormat: Text.PlainText
-                id: mark
-                anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                text: root.query !== "" ? (pageRow.hits > 0 ? String(pageRow.hits) : "")
-                    : root.pageModified(pageRow.modelData.id) ? "●" : ""
-                color: root.query !== "" ? Theme.fgDark : Theme.accent
-                font.family: Theme.font
-                font.pixelSize: root.query !== "" ? 11 : 8
-              }
-              MouseArea {
-                id: rowArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  search.text = "";
-                  root.page = pageRow.modelData.id;
-                  flick.contentY = 0;
-                  search.forceActiveFocus();
+                id: pageRow
+                required property var modelData
+                required property int index
+                readonly property bool current: root.query === "" && root.pageInfo.id === modelData.id
+                readonly property int hits: root.query === "" ? 0
+                    : root.groupsOf(modelData.id).reduce((n, sec) => n + sec.fields.filter(f => root.matches(sec, f)).length, 0)
+                width: parent.width
+                height: 34
+                color: current ? Theme.selection : rowArea.containsMouse ? Qt.alpha(Theme.selection, 0.5) : "transparent"
+                opacity: root.query !== "" && hits === 0 ? 0.4 : 1
+
+                Rectangle {
+                  visible: pageRow.current
+                  anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                  width: 3
+                  color: Theme.accent
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  id: pageIcon
+                  anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+                  width: 20
+                  text: pageRow.modelData.icon
+                  color: pageRow.current ? Theme.accent : Theme.fgDark
+                  font.family: Theme.font
+                  font.pixelSize: 15
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  anchors { left: pageIcon.right; leftMargin: 10; right: mark.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                  text: pageRow.modelData.title
+                  color: pageRow.current ? Theme.fgBright : Theme.fg
+                  font.family: Theme.font
+                  font.pixelSize: 13
+                  font.bold: pageRow.current
+                  elide: Text.ElideRight
+                }
+                // Search: matches on this page. Otherwise: changed values.
+                Text {
+                  textFormat: Text.PlainText
+                  id: mark
+                  anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                  text: root.query !== "" ? (pageRow.hits > 0 ? String(pageRow.hits) : "")
+                      : root.pageModified(pageRow.modelData.id) ? "●" : ""
+                  color: root.query !== "" ? Theme.fgDark : Theme.accent
+                  font.family: Theme.font
+                  font.pixelSize: root.query !== "" ? 11 : 8
+                }
+                MouseArea {
+                  id: rowArea
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    search.text = "";
+                    root.page = pageRow.modelData.id;
+                    flick.contentY = 0;
+                    search.forceActiveFocus();
+                  }
                 }
               }
             }
           }
+        }
+
+        // Shows that the list goes on.
+        Rectangle {
+          visible: pageList.contentHeight > pageList.height
+          anchors.right: parent.right
+          width: 2
+          y: pageList.y + pageList.visibleArea.yPosition * pageList.height
+          height: pageList.visibleArea.heightRatio * pageList.height
+          color: Theme.muted
         }
       }
 

@@ -1,6 +1,7 @@
 pragma Singleton
 
-// Plugins listed in hypr/settings.lua (shell.plugins), as resolved by Hyprland:
+// Plugins that are on (shell.plugins or `plugins` in hypr/settings.lua, or
+// Settings, Plugins), as resolved by Hyprland:
 // [{ id, dir, main, bar, settings }], minus the ones in the bar's `disabled`
 // list (not loaded at all): plugin:<id>, or "plugins" for every plugin not
 // listed on its own. PluginHost.qml creates each plugin's

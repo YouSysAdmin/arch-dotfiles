@@ -5,8 +5,9 @@ weight: 50
 icon: zap
 ---
 
-Optional bar widgets, each with its own panel. None is on by default: enable them per machine in
-`settings-local.lua`, under `shell.plugins`:
+Optional bar widgets, each with its own panel. None is on by default. Turn them on in
+Settings → Plugins, where each also gets a page with its settings. Or list them in
+`settings-local.lua`, which wins over the panel and is where groups are set:
 
 ```lua
 return {

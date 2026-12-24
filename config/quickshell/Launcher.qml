@@ -163,6 +163,20 @@ Scope {
     ...(root.hasSnapshots ? [{ text: "Snapshots", detail: "Btrfs snapshots of /, roll back", icon: "󰁯", panel: "snapshots", keywords: "snapper btrfs backup restore rollback undo update" }] : []),
   ]
 
+  // Plugins' items: `launcherItems` in their Main.qml, [{ text, detail, icon,
+  // keywords, confirm, run }]. `run` is called once the launcher has closed.
+  readonly property var pluginItems: {
+    const out = [];
+    for (const p of Plugins.list) {
+      const items = Plugins.instances[p.id]?.launcherItems;
+      if (!items || typeof items.length !== "number") continue;
+      for (const i of Array.from(items)) {
+        if (i && typeof i.run === "function" && i.text) out.push(Object.assign({ detail: "", icon: "󰐱", keywords: "" }, i, { plugin: p.id }));
+      }
+    }
+    return out;
+  }
+
   // The desktop entries as items. On their own, so a changed count or window
   // title doesn't look every icon up again.
   readonly property var desktopItems: (DesktopEntries.applications.values || [])
@@ -180,10 +194,10 @@ Scope {
   readonly property var apps: {
     if (!Panels.launcher) return [];
     const c = root.counts;
-    const shellItems = root.panels.map(p => {
+    const shellItems = root.panels.concat(root.pluginItems).map(p => {
       // The launch counts are kept by it. System actions go by their text: the
       // Audio panel isn't the "audio" action (play a link).
-      const name = p.system && p.action !== "update" ? p.text : p.panel || p.action || p.text;
+      const name = p.plugin ? "plugin:" + p.plugin + ":" + p.text : p.system && p.action !== "update" ? p.text : p.panel || p.action || p.text;
       const id = "shell:" + name + (p.playlist ? ":" + p.playlist : "");
       const keys = p.bind ? root.bindKeys[p.bind] : "";
       const detail = root.confirming === id ? p.confirm : [p.detail, keys].filter(x => x).join("  ·  ");
@@ -245,6 +259,10 @@ Scope {
       history.setText(JSON.stringify(next) + "\n");
     }
 
+    if (app.plugin) {
+      app.run();
+      return;
+    }
     if (app.action === "update") {
       PackageUpdates.update();
       return;

@@ -11,7 +11,8 @@ A plugin is a directory with either or both of:
   `bar`.
 
 `import qs` gives the shell's singletons (`Theme`, `Settings`, `Panels`, `Media`), `import qs.ui`
-the shared pieces. Plugins load only when listed in `shell.plugins`:
+the shared pieces. A plugin loads when it's turned on in Settings → Plugins, or listed in
+`shell.plugins`, which also pins it on:
 
 ```lua
 shell = {
@@ -31,7 +32,57 @@ widgets: `"plugins"` or `"plugin:<id>"` in `shell.bar`; `"plugin:<id>"` in `shel
 turns the plugin off without removing it from the list. A plugin that fails to load is reported in
 `qs log` and doesn't take the shell down.
 
-**tailscale** (optional: not in the package lists or the default plugins, enable it per machine): bar mark (left click panel, right click on/off, middle click refresh), panel with login,
+## Settings of a plugin
+
+A `settings.lua` next to `Main.qml` gives the plugin a page in the settings panel:
+
+```lua
+return {
+  title = "My plugin",
+  icon = "󰐱",
+  description = "One line for the Plugins page",
+  defaults = { interval = 30, mode = "auto" },
+  groups = {
+    { title = "Checks", fields = {
+      { key = "interval", type = "number", label = "Every", note = "seconds", min = 5, max = 120, step = 5 },
+      { key = "mode", type = "choice", label = "Mode", options = {
+        { value = "auto", label = "Automatic" }, { value = "manual", label = "Manual" } } },
+    } },
+  },
+}
+```
+
+The field types are those of `settings-schema.lua`: `bool`, `number` (with `min`, `max`, `step`),
+`choice` (with `options`), `string` and `text`. Every field needs a value in `defaults`. The file is
+data: it runs without `require`, `os` or any other global. A mistake in it shows at the top of the
+settings panel and only that field is left out.
+
+The plugin's `settings` are the defaults, then the panel's values, then `settings` of its
+`shell.plugins` entry. A value in the entry shows as locked in the panel. The panel keeps them in
+`settings-ui.lua` under `["plugin:<id>"]`, and which plugins are on under `plugins`. A change is
+passed to the running plugin, which isn't created again, so bind to `settings` instead of reading
+it once.
+
+## In the launcher
+
+`launcherItems` in `Main.qml` adds items to the app launcher. `run` is called after the launcher
+closes. With `confirm` (a text), it takes a second Enter:
+
+```qml
+readonly property var launcherItems: [
+  { text: "My plugin", detail: "What it opens", icon: "󰐱", keywords: "other words", run: () => root.open = true },
+]
+```
+
+## A bar icon with a panel
+
+`PanelIcon` (`import qs.widgets`) colors the icon while the panel is open and notes its place. Give
+it `owner: root.plugin`, with `property bool open` and `property real panelX` in `Main.qml`, and set
+the panel's `anchorX: root.panelX`.
+
+## The bundled plugins
+
+**tailscale** (optional: not in the package lists or the default plugins, turn it on per machine): bar mark (left click panel, right click on/off, middle click refresh), panel with login,
 profiles, exit node, the tailnet's machines (searchable, click copies the IPv4, right click the
 DNS name). The install makes the user Tailscale's operator so the panel works without sudo. Revoke
 with `sudo tailscale set --operator=`.

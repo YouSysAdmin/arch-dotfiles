@@ -26,6 +26,9 @@
 -- without a battery, "fprintd": without fprintd (a page left with no groups is
 -- hidden too).
 
+-- Plugins add pages of their own: <plugin>/settings.lua, same field types without
+-- `bar` (docs/content/en/development/plugins.md).
+
 return {
   pages = {
     { id = "appearance", title = "Appearance", icon = "󰏘" },

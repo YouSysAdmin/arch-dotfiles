@@ -39,7 +39,7 @@ Scope {
         continue;
       }
 
-      const component = Qt.createComponent("file://" + p.dir + "/Main.qml");
+      const component = Qt.createComponent(Util.fileUrl(p.dir + "/Main.qml"));
       if (component.status !== Component.Ready) {
         console.warn(`plugin ${p.id}: ${component.errorString()}`);
         continue;

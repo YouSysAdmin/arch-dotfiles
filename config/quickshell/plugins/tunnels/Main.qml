@@ -42,6 +42,10 @@ Scope {
     panelOpen: root.open
   }
 
+  // In the app launcher.
+  readonly property var launcherItems: available
+    ? [{ text: "Tunnels", detail: "WireGuard and OpenVPN connections", icon: root.icon, keywords: "vpn wireguard openvpn networkmanager", run: () => root.open = true }] : []
+
   IpcHandler {
     target: "tunnels"
     function toggle(): void { root.open = !root.open }
