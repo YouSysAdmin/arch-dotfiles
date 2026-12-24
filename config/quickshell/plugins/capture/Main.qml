@@ -1,19 +1,51 @@
-// Capture panel under the bar's capture icon (click it, CTRL+PRINT, or
+// Capture plugin: the panel under the bar's capture icon (click it, CTRL+PRINT, or
 // `qs ipc call capture toggle`): screenshots (region, screen, window), screen
 // recording (region or screen, with sound, microphone and frame rate), the
 // color picker and the Screenshots / Screencasts folders. Keys 1-6 pick the
 // tiles in order (digits work in every layout), Esc or a click outside closes.
-// The work is in Recorder.qml.
+// The work is in RecorderService.qml.
 
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
-import "ui"
+import qs
+import qs.ui
 
 Scope {
   id: root
 
-  readonly property bool open: Panels.capture
+  // Set by PluginHost.
+  property var settings: ({})
+  property string pluginDir: ""
+
+  property bool open: false
+  property real panelX: 0
+  readonly property var service: recorder
+
+  // For a plugin group (Plugins.qml).
+  readonly property string title: "Capture"
+  readonly property string icon: "󰄀"
+  readonly property string status: recorder.recording ? "on" : "off"
+
+  // In the app launcher.
+  readonly property var launcherItems: [
+    { id: "capture", text: "Capture", detail: "Screenshots, screen recording, color picker", icon: root.icon, bind: "Capture panel", keywords: "screenshot screen record recording video screencast color picker grim", run: () => root.open = true },
+  ]
+  // A button on the settings panel's Screen capture page. The recording settings
+  // there are the shell's: ALT+PRINT uses them without this plugin too.
+  readonly property var settingsLink: ({ page: "capture", label: "󰄀  Capture panel" })
+
+  RecorderService {
+    id: recorder
+    onClosePanel: root.open = false
+  }
+
+  // `qs ipc call capture toggle` (CTRL+PRINT).
+  IpcHandler {
+    target: "capture"
+    function toggle(): void { root.open = !root.open }
+  }
 
   component Heading: Label {
     Layout.fillWidth: true
@@ -90,12 +122,12 @@ Scope {
 
   function press(n) {
     switch (n) {
-    case 1: Recorder.shot("region"); break;
-    case 2: Recorder.shot("output"); break;
-    case 3: Recorder.shot("window"); break;
-    case 4: Recorder.record("region"); break;
-    case 5: Recorder.record("output"); break;
-    case 6: Recorder.pickColor(); break;
+    case 1: recorder.shot("region"); break;
+    case 2: recorder.shot("output"); break;
+    case 3: recorder.shot("window"); break;
+    case 4: recorder.record("region"); break;
+    case 5: recorder.record("output"); break;
+    case 6: recorder.pickColor(); break;
     }
   }
 
@@ -103,11 +135,11 @@ Scope {
     open: root.open
     namespace: "capture-panel"
     placement: "top"
-    anchorX: Panels.captureX
+    anchorX: root.panelX
     cardWidth: 360
     padding: 16
-    borderColor: Recorder.recording ? Theme.red : Theme.accent
-    onCloseRequested: Panels.capture = false
+    borderColor: recorder.recording ? Theme.red : Theme.accent
+    onCloseRequested: root.open = false
     onKeyPressed: event => {
       if (event.key >= Qt.Key_1 && event.key <= Qt.Key_6) root.press(event.key - Qt.Key_0);
       else return;
@@ -127,10 +159,10 @@ Scope {
           font.bold: true
         }
         Label {
-          text: Recorder.recording ? "󰑊 REC " + Recorder.elapsed : "Ready"
-          color: Recorder.recording ? Theme.red : Theme.fgDark
+          text: recorder.recording ? "󰑊 REC " + recorder.elapsed : "Ready"
+          color: recorder.recording ? Theme.red : Theme.fgDark
           font.pixelSize: 11
-          font.bold: Recorder.recording
+          font.bold: recorder.recording
         }
       }
 
@@ -145,40 +177,40 @@ Scope {
 
       Heading { text: "SCREEN RECORDING" }
       RowLayout {
-        visible: !Recorder.recording
+        visible: !recorder.recording
         Layout.fillWidth: true
         spacing: 6
         Tile { icon: "󰑋"; text: "Region"; key: "4"; onClicked: root.press(4) }
         Tile { icon: "󰑋"; text: "Screen"; key: "5"; onClicked: root.press(5) }
       }
       Tile {
-        visible: Recorder.recording
+        visible: recorder.recording
         danger: true
         icon: "󰓛"
-        text: "Stop recording · " + Recorder.elapsed
-        onClicked: Recorder.stop()
+        text: "Stop recording · " + recorder.elapsed
+        onClicked: recorder.stop()
       }
       ColumnLayout {
         Layout.fillWidth: true
-        enabled: !Recorder.recording
+        enabled: !recorder.recording
         opacity: enabled ? 1 : 0.5
         spacing: 6
         Segmented {
           Layout.leftMargin: 0
           Layout.rightMargin: 0
           options: [{ label: "30 fps", value: 30 }, { label: "60 fps", value: 60 }]
-          current: Recorder.fps
-          onChosen: value => Recorder.setOption("fps", value)
+          current: recorder.fps
+          onChosen: value => recorder.setOption("fps", value)
         }
         Switch {
           text: "System sound"
-          checked: Recorder.audio
-          onToggled: Recorder.setOption("audio", !Recorder.audio)
+          checked: recorder.audio
+          onToggled: recorder.setOption("audio", !recorder.audio)
         }
         Switch {
           text: "Microphone"
-          checked: Recorder.microphone
-          onToggled: Recorder.setOption("microphone", !Recorder.microphone)
+          checked: recorder.microphone
+          onToggled: recorder.setOption("microphone", !recorder.microphone)
         }
       }
 
@@ -187,8 +219,8 @@ Scope {
       RowLayout {
         Layout.fillWidth: true
         spacing: 6
-        Tile { icon: "󰉏"; text: "Screenshots"; onClicked: Recorder.openFolder("pictures") }
-        Tile { icon: "󰨜"; text: "Screencasts"; onClicked: Recorder.openFolder("videos") }
+        Tile { icon: "󰉏"; text: "Screenshots"; onClicked: recorder.openFolder("pictures") }
+        Tile { icon: "󰨜"; text: "Screencasts"; onClicked: recorder.openFolder("videos") }
       }
     }
   }

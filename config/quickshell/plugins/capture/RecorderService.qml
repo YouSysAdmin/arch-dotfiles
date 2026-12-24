@@ -1,5 +1,3 @@
-pragma Singleton
-
 // Screenshots and screen recording for the capture panel and the bar's capture
 // icon. The work is done by misc/bin/screenshot (grim, satty) and
 // misc/bin/screenrecord (gpu-screen-recorder). A recording in progress is
@@ -13,9 +11,13 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import qs
 
-Singleton {
+Scope {
   id: root
+
+  // The panel has to go before a shot.
+  signal closePanel()
 
   // Recording now: since `start` (epoch ms), into `file`.
   property bool recording: false
@@ -87,7 +89,7 @@ Singleton {
   // Runs a command once the panel is off the screen (it would be in the shot).
   property var pending: []
   function later(cmd) {
-    Panels.capture = false;
+    closePanel();
     pending = cmd;
     delay.restart();
   }
@@ -107,7 +109,7 @@ Singleton {
   function stop() { Quickshell.execDetached([Util.bin("screenrecord"), "stop"]); }
   function pickColor() { later(["hyprpicker", "-a"]); }
   function openFolder(kind) {
-    Panels.capture = false;
+    closePanel();
     Quickshell.execDetached([Util.bin(kind === "videos" ? "screenrecord" : "screenshot"), "folder"]);
   }
 }

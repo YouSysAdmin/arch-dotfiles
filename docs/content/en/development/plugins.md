@@ -98,6 +98,16 @@ the panel's `anchorX: root.panelX`.
 at startup for asusctl and for `/usr/local/bin/snapshot-rollback`, and stay out of the launcher
 without it. Snapshots is also linked from Settings → System, see [Snapshots](/development/snapshots/).
 
+**capture** (on by default): the panel and its bar icon. `RecorderService.qml` runs
+`misc/bin/screenshot` and `misc/bin/screenrecord` once the panel is off the screen (250 ms).
+screenrecord runs gpu-screen-recorder (h264 on VA-API here, aac audio, one track mixing
+`default_output` and `default_input`), writes `$XDG_RUNTIME_DIR/screenrecord.json` (`{ pid, start,
+file }`) while recording and removes it at the end. RecorderService.qml watches it, also while it
+doesn't exist. Stopping is SIGINT to that pid (only if its comm is gpu-screen-recorder). The panel's
+switches go to `~/.local/state/screenrecord.json` and win over `settings.screenrecord` (exported as
+`shell.screenrecord`). That table and its settings page stay in the shell, since ALT+PRINT uses them
+without the plugin.
+
 **notes** (on by default): one `FileView` per note (`watchChanges`, so edits elsewhere
 show up unless that note has unsaved typing), saved 700 ms after typing stops and on close.
 The folder is the `dir` setting or `Notes` in `Settings.get("documents_dir")` (`user-dir
@@ -123,8 +133,8 @@ stopwatch as timestamps (`TimerModel.js`, from github.com/ACooperDev/Timer, MIT)
 open. The end fires `notify-send` and `pw-play -- <sound>` (sound-theme-freedesktop). IPC target
 `timer`: `start <duration>`, `toggle`, `reset`, `stopwatch`, `panel`.
 
-Notes and the timer used to be part of the shell: `moved_widgets` and `moved_settings` in
-settings.lua read their old bar names (`notes`, `timer`) and settings (`shell.notes_*`,
+Capture, notes and the timer used to be part of the shell: `moved_widgets` and `moved_settings` in
+settings.lua read their old bar names (`capture`, `notes`, `timer`) and settings (`shell.notes_*`,
 `shell.timer_*`).
 
 **tailscale** (optional: not in the package lists or the default plugins, turn it on per machine): bar mark (left click panel, right click on/off, middle click refresh), panel with login,

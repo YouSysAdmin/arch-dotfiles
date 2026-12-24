@@ -25,7 +25,7 @@ PanelWindow {
   readonly property var layout: Settings.get("bar", {
     left: ["workspaces", "minimized"],
     center: ["media", "clock", "plugin:timer", "updates"],
-    right: ["capture", "plugin:notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications"],
+    right: ["plugin:capture", "plugin:notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications"],
   })
 
   readonly property var widgets: ({
@@ -37,7 +37,6 @@ PanelWindow {
     notifications: notifications,
     // Old name: it was only the do not disturb indicator.
     dnd: notifications,
-    capture: capture,
     tray: tray,
     keyboard: keyboard,
     network: network,
@@ -53,7 +52,6 @@ PanelWindow {
   Component { id: media; Media {} }
   Component { id: updates; Updates {} }
   Component { id: notifications; NotificationCenter {} }
-  Component { id: capture; Capture {} }
   Component { id: tray; Tray {} }
   Component { id: keyboard; KeyboardLayout {} }
   Component { id: network; Network {} }

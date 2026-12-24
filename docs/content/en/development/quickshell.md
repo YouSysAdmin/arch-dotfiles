@@ -140,15 +140,6 @@ replaces the file): restart the service then.
   unwrapped) and `meeting`, the first video call link among them. The panel checks a link again
   before opening it (`xdg-open` through `uwsm-app`, as one argv entry).
 
-- **Capture:** `CapturePanel.qml` under `widgets/Capture.qml` (`Panels.captureX`); the work is in
-  `Recorder.qml` (singleton), which runs `misc/bin/screenshot` and `misc/bin/screenrecord` once the
-  panel is off the screen (250 ms). screenrecord runs gpu-screen-recorder (h264 on VA-API here,
-  aac audio, one track mixing `default_output` and `default_input`), writes
-  `$XDG_RUNTIME_DIR/screenrecord.json` (`{ pid, start, file }`) while recording and removes it at
-  the end. Recorder.qml watches it, also while it doesn't exist. Stopping is SIGINT to that pid (only
-  if its comm is gpu-screen-recorder). The panel's switches go to `~/.local/state/screenrecord.json`
-  and win over `settings.screenrecord` (exported as `shell.screenrecord`).
-
 - **Minimized windows:** SUPER+M moves the active window to `special:minimized` (bindings.lua,
   `follow = false`). `Minimized.qml` (singleton) lists `Hyprland.toplevels` on that workspace,
   newest first (minimize times kept in memory, else `focusHistoryID`), with names and icons from

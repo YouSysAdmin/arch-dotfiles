@@ -136,7 +136,6 @@ Scope {
     { text: "Add link to playlist", detail: `The clipboard's link, to ${root.musicPlaylist}`, icon: "󰐒", action: "music-save", keywords: "music playlist add link youtube url clipboard save" },
     ...root.playlists.map(name => ({ text: "Play: " + name, detail: "Playlist, in the background", icon: "󰲸", action: "playlist", playlist: name, keywords: "music playlist play " + name })),
     { text: "Settings", detail: "Keyboard, touchpad, appearance, fonts, bar", icon: "󰒓", panel: "settings", bind: "Settings", keywords: "preferences config options" },
-    { text: "Capture", detail: "Screenshots, screen recording, color picker", icon: "󰄀", panel: "capture", bind: "Capture panel", keywords: "screenshot screen record recording video screencast color picker grim" },
     { text: "Display", detail: "Night light, refresh rate and scale", icon: "󰍹", panel: "display", bind: "Display panel (refresh rate, scale)", keywords: "monitor screen resolution hz night light sunset" },
     { text: "Theme", detail: "Color theme", icon: "󰏘", panel: "themes", bind: "Theme picker", keywords: "colors palette dark light" },
     { text: "Wallpaper", detail: "Desktop background", icon: "󰸉", panel: "wallpaper", bind: "Wallpaper picker", keywords: "background image" },

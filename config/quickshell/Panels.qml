@@ -25,7 +25,6 @@ Singleton {
   property string settingsPage: ""
   property bool media: false
   property bool calendar: false
-  property bool capture: false
   property bool minimized: false
   property bool desks: false
   // Desks panel: the bar icon's x on screen.
@@ -35,8 +34,6 @@ Singleton {
   property real notificationsX: 0
   // Minimized windows panel: the bar icon's x on screen.
   property real minimizedX: 0
-  // Capture panel: the capture icon's x on screen.
-  property real captureX: 0
   property bool themes: false
   property bool wallpaper: false
 

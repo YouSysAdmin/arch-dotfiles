@@ -90,11 +90,6 @@ ShellRoot {
     function toggle(): void { Panels.desks = Desks.enabled && !Panels.desks }
     function open(name: string): void { if (Desks.enabled) Desks.open(name) }
   }
-  // `qs ipc call capture toggle` (CTRL+PRINT).
-  IpcHandler {
-    target: "capture"
-    function toggle(): void { Panels.capture = !Panels.capture }
-  }
   IpcHandler {
     target: "settings"
     function toggle(): void { Panels.settings = !Panels.settings }
@@ -138,7 +133,6 @@ ShellRoot {
   SettingsPanel {}
   MediaPanel {}
   CalendarPanel {}
-  CapturePanel {}
   MinimizedPanel {}
   DesksPanel {}
   NotificationsPanel {}
