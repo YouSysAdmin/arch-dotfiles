@@ -293,7 +293,7 @@ local defaults = {
     -- middle. What comes before it sits on its left, what comes after on its
     -- right. Names: workspaces (with the desk icon, see desks), minimized
     -- (count of minimized windows, SUPER+M, shown while there are some), clock,
-    -- media, updates, tray, keyboard, network, bluetooth, volume, display, battery,
+    -- updates, tray, keyboard, network, bluetooth, volume, display, battery,
     -- notifications (the notification center's bell, unread count, do not
     -- disturb; the old name dnd works too), plugins (the widgets of every plugin
     -- not listed on its own) or plugin:<id>. Leave a name out to hide that widget
@@ -301,7 +301,7 @@ local defaults = {
     -- goes in `hidden` for that. `disabled` turns it off entirely: a plugin there
     -- isn't loaded at all (e.g. when its app has a tray icon of its own).
     bar = {
-      left = { "workspaces", "minimized", "media" },
+      left = { "workspaces", "minimized", "plugin:media" },
       center = { "clock", "plugin:timer", "updates" },
       right = { "plugin:capture", "plugin:notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications" },
       hidden = {},
@@ -333,7 +333,7 @@ local defaults = {
   -- Plugins in ~/.config/quickshell/plugins turned on or off by name, like
   -- { tunnels = true }. Settings, Plugins writes it. A plugin's own settings go
   -- under its name, like ["plugin:timer"] = { presets = { 5, 15 } }.
-  plugins = { asus = true, capture = true, notes = true, snapshots = true, timer = true },
+  plugins = { asus = true, capture = true, media = true, notes = true, snapshots = true, timer = true },
 }
 
 -- Lists ({ "a", "b" }) are values: an override replaces them instead of
@@ -464,7 +464,7 @@ end
 
 -- Parts of the shell that became plugins. What the panel or settings-local.lua
 -- has under their old names is read as the plugin's.
-local moved_widgets = { capture = "plugin:capture", notes = "plugin:notes", timer = "plugin:timer" }
+local moved_widgets = { capture = "plugin:capture", media = "plugin:media", notes = "plugin:notes", timer = "plugin:timer" }
 local moved_settings = {
   notes_count = { "plugin:notes", "count" },
   notes_dir = { "plugin:notes", "dir" },

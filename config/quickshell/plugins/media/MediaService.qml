@@ -1,5 +1,3 @@
-pragma Singleton
-
 // Media players over MPRIS (mpv with mpv-mpris, browsers, Spotify, ...): which
 // one the bar widget and the media panel show. That is the one picked in the
 // panel while it exists, else the one playing, else the first.
@@ -8,7 +6,7 @@ import Quickshell
 import Quickshell.Services.Mpris
 import QtQuick
 
-Singleton {
+Scope {
   id: root
 
   readonly property var players: Mpris.players.values

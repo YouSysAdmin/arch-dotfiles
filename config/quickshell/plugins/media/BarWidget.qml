@@ -2,20 +2,28 @@
 // Click: media panel. Middle click: play/pause. Scroll: next/previous track.
 
 import QtQuick
-import ".."
+import qs.widgets
 
 BarText {
-  readonly property var player: Media.player
+  id: root
 
-  visible: player !== null && Media.title(player) !== ""
-  text: (player?.isPlaying ? "󰏤 " : "󰐊 ") + Media.title(player)
+  // Set by the bar.
+  property var plugin: null
+  property var settings: ({})
+  property var bar: null
+
+  readonly property var player: plugin?.service.player ?? null
+  readonly property string title: player ? plugin.service.title(player) : ""
+
+  visible: title !== ""
+  text: (player?.isPlaying ? "󰏤 " : "󰐊 ") + title
   elide: Text.ElideRight
   readonly property real maxWidth: 320   // Bar.qml caps the slot at this
-  open: Panels.media
+  open: plugin?.open ?? false
 
   onClicked: mouse => {
     if (mouse.button === Qt.MiddleButton) player?.togglePlaying();
-    else Panels.media = !Panels.media;
+    else if (plugin) plugin.open = !plugin.open;
   }
   onScrolled: up => {
     if (!up && player?.canGoNext) player.next();

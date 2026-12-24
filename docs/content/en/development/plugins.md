@@ -10,7 +10,7 @@ A plugin is a directory with either or both of:
 - `BarWidget.qml`, created on every bar. Gets `plugin` (its Main object, or null), `settings` and
   `bar`.
 
-`import qs` gives the shell's singletons (`Theme`, `Settings`, `Panels`, `Media`), `import qs.ui`
+`import qs` gives the shell's singletons (`Theme`, `Settings`, `Panels`), `import qs.ui`
 the shared pieces. A plugin loads when it's turned on in Settings → Plugins, or listed in
 `shell.plugins`, which also pins it on:
 
@@ -108,6 +108,9 @@ switches go to `~/.local/state/screenrecord.json` and win over `settings.screenr
 `shell.screenrecord`). That table and its settings page stay in the shell, since ALT+PRINT uses them
 without the plugin.
 
+**media** (on by default): `MediaService.qml` picks the MPRIS player the bar and the panel show: the one
+picked in the panel, else the one playing, else the first.
+
 **notes** (on by default): one `FileView` per note (`watchChanges`, so edits elsewhere
 show up unless that note has unsaved typing), saved 700 ms after typing stops and on close.
 The folder is the `dir` setting or `Notes` in `Settings.get("documents_dir")` (`user-dir
@@ -133,8 +136,8 @@ stopwatch as timestamps (`TimerModel.js`, from github.com/ACooperDev/Timer, MIT)
 open. The end fires `notify-send` and `pw-play -- <sound>` (sound-theme-freedesktop). IPC target
 `timer`: `start <duration>`, `toggle`, `reset`, `stopwatch`, `panel`.
 
-Capture, notes and the timer used to be part of the shell: `moved_widgets` and `moved_settings` in
-settings.lua read their old bar names (`capture`, `notes`, `timer`) and settings (`shell.notes_*`,
+Capture, media, notes and the timer used to be part of the shell: `moved_widgets` and `moved_settings` in
+settings.lua read their old bar names (`capture`, `media`, `notes`, `timer`) and settings (`shell.notes_*`,
 `shell.timer_*`).
 
 **tailscale** (optional: not in the package lists or the default plugins, turn it on per machine): bar mark (left click panel, right click on/off, middle click refresh), panel with login,

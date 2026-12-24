@@ -23,7 +23,6 @@ Singleton {
   property bool settings: false
   // The settings page to open on next (set before `settings`), then cleared.
   property string settingsPage: ""
-  property bool media: false
   property bool calendar: false
   property bool minimized: false
   property bool desks: false

@@ -84,7 +84,7 @@ return {
     page = "bar", id = "shell", title = "Widgets",
     fields = {
       { key = "bar", type = "bar", label = "Widgets", note = "pick one, then move it. Hidden: off the bar, its panel, keys and plugin keep working. Disabled: off entirely, a plugin isn't loaded",
-        options = { "workspaces", "minimized", "clock", "media", "updates", "notifications", "tray", "keyboard",
+        options = { "workspaces", "minimized", "clock", "updates", "notifications", "tray", "keyboard",
                     "network", "bluetooth", "volume", "display", "battery", "plugins" } },
     },
   },

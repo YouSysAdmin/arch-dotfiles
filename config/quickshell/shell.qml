@@ -60,12 +60,6 @@ ShellRoot {
     function toggle(): void { Panels.battery = !Panels.battery }
   }
   IpcHandler {
-    target: "media"
-    // Without a player there's nothing to show, and it would open by itself
-    // once one starts.
-    function toggle(): void { Panels.media = Media.player !== null && !Panels.media }
-  }
-  IpcHandler {
     target: "calendar"
     function toggle(): void { Panels.calendar = !Panels.calendar }
   }
@@ -131,7 +125,6 @@ ShellRoot {
   FirewallSync {}
   DisplayPanel {}
   SettingsPanel {}
-  MediaPanel {}
   CalendarPanel {}
   MinimizedPanel {}
   DesksPanel {}

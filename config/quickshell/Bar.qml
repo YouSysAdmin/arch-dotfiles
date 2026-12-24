@@ -24,7 +24,7 @@ PanelWindow {
 
   readonly property var layout: Settings.get("bar", {
     left: ["workspaces", "minimized"],
-    center: ["media", "clock", "plugin:timer", "updates"],
+    center: ["plugin:media", "clock", "plugin:timer", "updates"],
     right: ["plugin:capture", "plugin:notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications"],
   })
 
@@ -32,7 +32,6 @@ PanelWindow {
     workspaces: workspaces,
     minimized: minimized,
     clock: clock,
-    media: media,
     updates: updates,
     notifications: notifications,
     // Old name: it was only the do not disturb indicator.
@@ -49,7 +48,6 @@ PanelWindow {
   Component { id: workspaces; Workspaces {} }
   Component { id: minimized; MinimizedWindows {} }
   Component { id: clock; Clock {} }
-  Component { id: media; Media {} }
   Component { id: updates; Updates {} }
   Component { id: notifications; NotificationCenter {} }
   Component { id: tray; Tray {} }

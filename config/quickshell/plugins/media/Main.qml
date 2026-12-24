@@ -1,21 +1,44 @@
-// Media panel under the bar's now-playing text, left of the clock (click it, or
+// Media plugin: the panel under the bar's now-playing text, left of the clock (click it, or
 // `qs ipc call media toggle`): album art, title, a seek bar and the controls of
 // an MPRIS player, with a switch between players when several are running.
 // Esc or a click outside closes it.
 //
 // Everything shown here comes from the players (often from web pages): text is
-// plain, and album art is only loaded from file:// or https:// (Media.artUrl).
+// plain, and album art is only loaded from file:// or https:// (MediaService.qml, artUrl).
 
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
-import "ui"
+import qs
+import qs.ui
 
 Scope {
   id: root
 
-  readonly property bool open: Panels.media
-  readonly property var player: Media.player
+  // Set by PluginHost.
+  property var settings: ({})
+  property string pluginDir: ""
+
+  property bool open: false
+  readonly property var service: media
+
+  // For a plugin group (Plugins.qml).
+  readonly property string title: "Media"
+  readonly property string icon: "󰝚"
+  readonly property bool available: player !== null
+  readonly property string status: player?.isPlaying ? "on" : "off"
+
+  MediaService { id: media }
+
+  IpcHandler {
+    target: "media"
+    // Without a player there's nothing to show, and it would open by itself
+    // once one starts.
+    function toggle(): void { root.open = root.player !== null && !root.open }
+  }
+
+  readonly property var player: media.player
   readonly property bool canSeek: (player?.canSeek ?? false) && (player?.positionSupported ?? false)
       && (player?.lengthSupported ?? false) && (player?.length ?? 0) > 0
 
@@ -28,7 +51,7 @@ Scope {
   }
 
   // Close when the last player goes away.
-  onPlayerChanged: if (!player) Panels.media = false
+  onPlayerChanged: if (!player) root.open = false
 
   function time(seconds) {
     if (!(seconds >= 0) || !isFinite(seconds)) return "";
@@ -72,7 +95,7 @@ Scope {
     namespace: "media-panel"
     placement: "top"
     cardWidth: 400
-    onCloseRequested: Panels.media = false
+    onCloseRequested: root.open = false
     onShown: root.player?.positionChanged()
     onKeyPressed: event => {
       if (event.key !== Qt.Key_Space) return;
@@ -85,19 +108,19 @@ Scope {
 
       // Several players: pick which one this panel and the bar show.
       Segmented {
-        visible: Media.players.length > 1
+        visible: media.players.length > 1
         Layout.leftMargin: 0
         Layout.rightMargin: 0
         // Players with the same name (two mpv windows) go by their track instead.
-        options: Media.players.map(p => {
+        options: media.players.map(p => {
           const name = p.identity || p.dbusName;
-          const twin = Media.players.filter(q => (q.identity || q.dbusName) === name).length > 1;
-          const t = Media.title(p);
+          const twin = media.players.filter(q => (q.identity || q.dbusName) === name).length > 1;
+          const t = media.title(p);
           const label = twin && t ? (t.length > 18 ? t.slice(0, 17) + "…" : t) : name;
           return { label: label, value: p.dbusName };
         })
         current: root.player?.dbusName ?? ""
-        onChosen: value => Media.picked = value
+        onChosen: value => media.picked = value
       }
 
       RowLayout {
@@ -113,7 +136,7 @@ Scope {
             id: art
             anchors.fill: parent
             // It can be a remote one: not on every track while the panel is closed.
-            source: root.open ? Media.artUrl(root.player) : ""
+            source: root.open ? media.artUrl(root.player) : ""
             sourceSize: Qt.size(192, 192)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -137,7 +160,7 @@ Scope {
           Text {
             textFormat: Text.PlainText
             Layout.fillWidth: true
-            text: Media.title(root.player)
+            text: media.title(root.player)
             color: Theme.fgBright
             font.family: Theme.font
             font.pixelSize: 14
@@ -238,7 +261,7 @@ Scope {
         Control {
           icon: "󰖯"
           visible: root.player?.canRaise ?? false
-          onClicked: { root.player.raise(); Panels.media = false; }
+          onClicked: { root.player.raise(); root.open = false; }
         }
       }
     }

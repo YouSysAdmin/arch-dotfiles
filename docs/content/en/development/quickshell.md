@@ -196,7 +196,7 @@ replaces the file): restart the service then.
   (`--identity`, set by `config/systemd/user/hyprsunset.service.d/identity.conf`). There's no
   hyprsunset.conf on purpose: hyprsunset applies a profile with a time by itself, every day.
 
-- **Media:** `Media.qml` picks the MPRIS player the bar and the media panel show. "Play link"
+- **Media:** the bar's title and the panel are the media plugin. "Play link"
   in the launcher hands the clipboard's URL to mpv (`config/mpv/mpv.conf`: VA-API on the iGPU,
   yt-dlp at most 1080p, `load-unsafe-playlists=no`, but not `access-references=no`, which breaks
   YouTube's separate audio and video streams).
