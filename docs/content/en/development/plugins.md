@@ -57,16 +57,19 @@ The field types are those of `settings-schema.lua`: `bool`, `number` (with `min`
 data: it runs without `require`, `os` or any other global. A mistake in it shows at the top of the
 settings panel and only that field is left out.
 
-The plugin's `settings` are the defaults, then the panel's values, then `settings` of its
-`shell.plugins` entry. A value in the entry shows as locked in the panel. The panel keeps them in
+The plugin's `settings` are the defaults, then the panel's values, then settings-local.lua's:
+`["plugin:<id>"] = { ... }` at the top level, or `settings` of its `shell.plugins` entry. A value set
+there shows as locked in the panel. The panel keeps them in
 `settings-ui.lua` under `["plugin:<id>"]`, and which plugins are on under `plugins`. A change is
 passed to the running plugin, which isn't created again, so bind to `settings` instead of reading
-it once.
+it once. A list in `settings` can be a Qt list, which `Array.isArray()` says no to: copy it with
+`Array.from()`.
 
 ## In the launcher
 
 `launcherItems` in `Main.qml` adds items to the app launcher. `run` is called after the launcher
-closes. With `confirm` (a text), it takes a second Enter:
+closes. With `confirm` (a text), it takes a second Enter. `id` keeps the launch count when the text
+changes:
 
 ```qml
 readonly property var launcherItems: [
@@ -81,6 +84,14 @@ it `owner: root.plugin`, with `property bool open` and `property real panelX` in
 the panel's `anchorX: root.panelX`.
 
 ## The bundled plugins
+
+**timer** (on by default through `plugins` in settings.lua): `TimerService.qml` holds the countdown or
+stopwatch as timestamps (`TimerModel.js`, from github.com/ACooperDev/Timer, MIT) in
+`~/.local/state/quickshell-timer.json`. It ticks only while running, every 100 ms while the panel is
+open. The end fires `notify-send` and `pw-play -- <sound>` (sound-theme-freedesktop). IPC target
+`timer`: `start <duration>`, `toggle`, `reset`, `stopwatch`, `panel`. It used to be part of the shell:
+`moved_widgets` and `moved_settings` in settings.lua read its old bar name (`timer`) and settings
+(`shell.timer_*`).
 
 **tailscale** (optional: not in the package lists or the default plugins, turn it on per machine): bar mark (left click panel, right click on/off, middle click refresh), panel with login,
 profiles, exit node, the tailnet's machines (searchable, click copies the IPv4, right click the

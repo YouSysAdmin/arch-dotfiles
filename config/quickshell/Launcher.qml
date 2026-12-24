@@ -153,7 +153,6 @@ Scope {
     { text: "Add link to playlist", detail: `The clipboard's link, to ${root.musicPlaylist}`, icon: "󰐒", action: "music-save", keywords: "music playlist add link youtube url clipboard save" },
     ...root.playlists.map(name => ({ text: "Play: " + name, detail: "Playlist, in the background", icon: "󰲸", action: "playlist", playlist: name, keywords: "music playlist play " + name })),
     { text: "Settings", detail: "Keyboard, touchpad, appearance, fonts, bar", icon: "󰒓", panel: "settings", bind: "Settings", keywords: "preferences config options" },
-    { text: "Timer", detail: "Countdown and stopwatch", icon: "󰔛", panel: "timer", keywords: "stopwatch countdown pomodoro alarm" },
     { text: "Capture", detail: "Screenshots, screen recording, color picker", icon: "󰄀", panel: "capture", bind: "Capture panel", keywords: "screenshot screen record recording video screencast color picker grim" },
     { text: "Notes", detail: "Quick notes", icon: "󰠮", panel: "notes", bind: "Quick notes", keywords: "scratchpad tot memo text" },
     { text: "Display", detail: "Night light, refresh rate and scale", icon: "󰍹", panel: "display", bind: "Display panel (refresh rate, scale)", keywords: "monitor screen resolution hz night light sunset" },
@@ -164,7 +163,8 @@ Scope {
   ]
 
   // Plugins' items: `launcherItems` in their Main.qml, [{ text, detail, icon,
-  // keywords, confirm, run }]. `run` is called once the launcher has closed.
+  // keywords, confirm, id, run }]. `run` is called once the launcher has closed,
+  // `id` keeps the launch count when the text changes.
   readonly property var pluginItems: {
     const out = [];
     for (const p of Plugins.list) {
@@ -197,7 +197,7 @@ Scope {
     const shellItems = root.panels.concat(root.pluginItems).map(p => {
       // The launch counts are kept by it. System actions go by their text: the
       // Audio panel isn't the "audio" action (play a link).
-      const name = p.plugin ? "plugin:" + p.plugin + ":" + p.text : p.system && p.action !== "update" ? p.text : p.panel || p.action || p.text;
+      const name = p.plugin ? p.id || "plugin:" + p.plugin + ":" + p.text : p.system && p.action !== "update" ? p.text : p.panel || p.action || p.text;
       const id = "shell:" + name + (p.playlist ? ":" + p.playlist : "");
       const keys = p.bind ? root.bindKeys[p.bind] : "";
       const detail = root.confirming === id ? p.confirm : [p.detail, keys].filter(x => x).join("  ·  ");

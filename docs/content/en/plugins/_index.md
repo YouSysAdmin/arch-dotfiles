@@ -5,7 +5,7 @@ weight: 50
 icon: zap
 ---
 
-Optional bar widgets, each with its own panel. None is on by default. Turn them on in
+Optional bar widgets, each with its own panel. Only the [timer](/desktop/calendar-and-notes/#timer) is on by default. Turn the others on in
 Settings → Plugins, where each also gets a page with its settings. Or list them in
 `settings-local.lua`, which wins over the panel and is where groups are set:
 

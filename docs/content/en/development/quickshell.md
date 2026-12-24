@@ -140,13 +140,6 @@ replaces the file): restart the service then.
   unwrapped) and `meeting`, the first video call link among them. The panel checks a link again
   before opening it (`xdg-open` through `uwsm-app`, as one argv entry).
 
-- **Timer:** `TimerPanel.qml` under `widgets/Countdown.qml` (not Timer.qml: that name would shadow
-  QtQuick's Timer). `Timers.qml` (singleton) holds the countdown/stopwatch as timestamps
-  (`TimerModel.js`, from github.com/ACooperDev/Timer, MIT) in
-  `~/.local/state/quickshell-timer.json`; it ticks only while running (every 100 ms while the
-  calendar is open). The end fires `notify-send` and `pw-play -- <timer_sound>`
-  (sound-theme-freedesktop). IPC target `timer`: `start <duration>`, `toggle`, `reset`, `stopwatch`.
-
 - **Capture:** `CapturePanel.qml` under `widgets/Capture.qml` (`Panels.captureX`); the work is in
   `Recorder.qml` (singleton), which runs `misc/bin/screenshot` and `misc/bin/screenrecord` once the
   panel is off the screen (250 ms). screenrecord runs gpu-screen-recorder (h264 on VA-API here,

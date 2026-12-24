@@ -7,7 +7,8 @@
 // "plugins" stands for every plugin not placed, hidden or disabled on its own;
 // those are shown right after it (dimmed) and can be picked and moved too.
 // value: { left: [...], center: [...], right: [...], hidden: [...], disabled: [...] };
-// names: every widget name.
+// names: every widget name. installed: those plus the plugins that are off, which
+// aren't shown but keep their place.
 
 import QtQuick
 import QtQuick.Layouts
@@ -18,6 +19,7 @@ ColumnLayout {
 
   property var value: ({})
   property var names: []
+  property var installed: names
   signal edited(var value)
 
   readonly property var areas: [
@@ -38,7 +40,7 @@ ColumnLayout {
   }
   // What's stored. Only known names: a plugin that's no longer installed drops out.
   readonly property var stored: {
-    const known = list(names);
+    const known = list(installed);
     const out = {};
     for (const a of ["left", "center", "right", "hidden", "disabled"]) out[a] = list(value[a]).filter(n => known.includes(n));
     return out;
@@ -52,7 +54,8 @@ ColumnLayout {
   // What each area shows: the stored lists, covered plugins after "plugins",
   // and in Hidden also every other name not listed.
   readonly property var lists: {
-    const s = stored, out = {};
+    const shown = list(names), s = {}, out = {};
+    for (const a in stored) s[a] = stored[a].filter(n => shown.includes(n));
     for (const a of ["left", "center", "right", "disabled"]) {
       const i = s[a].indexOf("plugins");
       out[a] = i < 0 ? s[a].slice() : s[a].slice(0, i + 1).concat(covered, s[a].slice(i + 1));
@@ -80,7 +83,9 @@ ColumnLayout {
     const a = pickedArea;
     if (!placed.includes(a) || pickedCovered) return;
     const next = copy();
-    const l = next[a], i = l.indexOf(picked), j = i + delta;
+    const l = next[a], i = l.indexOf(picked), shown = list(names);
+    let j = i + delta;
+    while (j >= 0 && j < l.length && !shown.includes(l[j])) j += delta;
     if (j < 0 || j >= l.length) return;
     l[i] = l[j];
     l[j] = picked;
@@ -212,7 +217,7 @@ ColumnLayout {
       }
     }
 
-    readonly property var inArea: root.placed.includes(root.pickedArea) && !root.pickedCovered ? root.stored[root.pickedArea] : []
+    readonly property var inArea: root.placed.includes(root.pickedArea) && !root.pickedCovered ? root.lists[root.pickedArea].filter(n => !root.covered.includes(n)) : []
     Move { text: "󰁍 Earlier"; active: parent.inArea.indexOf(root.picked) > 0; onClicked: root.shift(-1) }
     Move { text: "Later 󰁔"; active: parent.inArea.indexOf(root.picked) >= 0 && parent.inArea.indexOf(root.picked) < parent.inArea.length - 1; onClicked: root.shift(1) }
     Item { Layout.preferredWidth: 8 }

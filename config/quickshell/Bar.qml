@@ -24,7 +24,7 @@ PanelWindow {
 
   readonly property var layout: Settings.get("bar", {
     left: ["workspaces", "minimized"],
-    center: ["media", "clock", "timer", "updates"],
+    center: ["media", "clock", "plugin:timer", "updates"],
     right: ["capture", "notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications"],
   })
 
@@ -39,7 +39,6 @@ PanelWindow {
     dnd: notifications,
     capture: capture,
     notes: notes,
-    timer: timer,
     tray: tray,
     keyboard: keyboard,
     network: network,
@@ -57,7 +56,6 @@ PanelWindow {
   Component { id: notifications; NotificationCenter {} }
   Component { id: capture; Capture {} }
   Component { id: notes; Notes {} }
-  Component { id: timer; Countdown {} }
   Component { id: tray; Tray {} }
   Component { id: keyboard; KeyboardLayout {} }
   Component { id: network; Network {} }

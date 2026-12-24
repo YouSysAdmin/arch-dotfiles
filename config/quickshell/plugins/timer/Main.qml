@@ -1,31 +1,66 @@
-// Countdown timer and stopwatch under the bar's timer icon (click it, or
-// `qs ipc call timer panel`). The state lives in Timers.qml, so it keeps
-// running with the panel closed. Presets (shell.timer_presets) or a duration
+// Timer plugin: countdown and stopwatch under the bar's timer icon (click it, or
+// `qs ipc call timer panel`). The state lives in TimerService.qml, so it keeps
+// running with the panel closed. Presets (the `presets` setting) or a duration
 // of your own (7, 7m, 1:30, 90s, 1h30). s starts or pauses, r resets, Esc or a
 // click outside closes.
 
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
-import "ui"
+import qs
+import qs.ui
 
 Scope {
   id: root
 
-  readonly property bool open: Panels.timer
+  // Set by PluginHost.
+  property var settings: ({})
+  property string pluginDir: ""
+
+  property bool open: false
+  property real panelX: 0
+  readonly property var service: timers
+
+  // For a plugin group (Plugins.qml).
+  readonly property string title: "Timer"
+  readonly property string icon: "󰔛"
+  readonly property string status: timers.active ? "on" : "off"
+
+  // In the app launcher.
+  readonly property var launcherItems: [
+    { id: "timer", text: "Timer", detail: "Countdown and stopwatch", icon: root.icon, keywords: "stopwatch countdown pomodoro alarm", run: () => root.open = true },
+  ]
+
+  TimerService {
+    id: timers
+    settings: root.settings
+    fast: root.open
+  }
+
+  // `qs ipc call timer start 25m` (7, 7m, 1:30, 90s, 1h30), `... toggle`, `... reset`,
+  // `... stopwatch`, `... panel` (opens the timer panel).
+  IpcHandler {
+    target: "timer"
+    function panel(): void { root.open = !root.open }
+    function start(duration: string): void { timers.start(timers.parse(duration)) }
+    function stopwatch(): void { timers.reset(); timers.setMode("stopwatch"); timers.toggle() }
+    function toggle(): void { timers.toggle() }
+    function reset(): void { timers.reset() }
+  }
 
   PopupPanel {
     id: panel
     open: root.open
     namespace: "timer-panel"
     placement: "top"
-    anchorX: Panels.timerX
+    anchorX: root.panelX
     cardWidth: 340
     padding: 16
-    onCloseRequested: Panels.timer = false
+    onCloseRequested: root.open = false
     onKeyPressed: event => {
-      if (event.key === Qt.Key_S) Timers.toggle();
-      else if (event.key === Qt.Key_R) Timers.reset();
+      if (event.key === Qt.Key_S) timers.toggle();
+      else if (event.key === Qt.Key_R) timers.reset();
       else return;
       event.accepted = true;
     }
@@ -37,18 +72,18 @@ Scope {
       Segmented {
         Layout.leftMargin: 0
         Layout.rightMargin: 0
-        enabled: !Timers.active
+        enabled: !timers.active
         opacity: enabled ? 1 : 0.5
         options: [{ label: "󰔛 Timer", value: "timer" }, { label: "󱎫 Stopwatch", value: "stopwatch" }]
-        current: Timers.state.mode
-        onChosen: value => Timers.setMode(value)
+        current: timers.state.mode
+        onChosen: value => timers.setMode(value)
       }
 
       Label {
         Layout.alignment: Qt.AlignHCenter
-        text: Timers.panelText
-        color: Timers.active || Timers.state.durationMs > 0 ? Theme.fgBright : Theme.fgDark
-        opacity: Timers.active && !Timers.running ? 0.6 : 1
+        text: timers.panelText
+        color: timers.active || timers.state.durationMs > 0 ? Theme.fgBright : Theme.fgDark
+        opacity: timers.active && !timers.running ? 0.6 : 1
         font.pixelSize: 36
         horizontalAlignment: Text.AlignHCenter
         font.bold: true
@@ -57,16 +92,16 @@ Scope {
 
       // Presets and a duration of your own: 7, 7m, 1:30, 90s, 1h30.
       RowLayout {
-        visible: Timers.isTimer
+        visible: timers.isTimer
         Layout.fillWidth: true
         spacing: 6
 
         Repeater {
-          model: Timers.presets
+          model: timers.presets
           Button {
             required property var modelData
-            text: Timers.presetLabel(modelData)
-            onClicked: Timers.start(modelData * 60000)
+            text: timers.presetLabel(modelData)
+            onClicked: timers.start(modelData * 60000)
           }
         }
 
@@ -94,8 +129,8 @@ Scope {
             }
             Keys.onPressed: event => {
               if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                const ms = Timers.parse(text);
-                if (ms > 0) { Timers.start(ms); done(); }
+                const ms = timers.parse(text);
+                if (ms > 0) { timers.start(ms); done(); }
                 event.accepted = true;
               } else if (event.key === Qt.Key_Escape) {
                 done();
@@ -121,32 +156,32 @@ Scope {
         Layout.alignment: Qt.AlignHCenter
         spacing: 10
         IconButton {
-          visible: Timers.isTimer
+          visible: timers.isTimer
           icon: "󰍴"
-          enabled: Timers.active
+          enabled: timers.active
           opacity: enabled ? 1 : 0.35
-          onClicked: Timers.adjust(-60000)
+          onClicked: timers.adjust(-60000)
         }
         IconButton {
-          icon: Timers.running ? "󰏤" : "󰐊"
+          icon: timers.running ? "󰏤" : "󰐊"
           border.width: 1
           border.color: Theme.muted
-          enabled: Timers.running || Timers.active || !Timers.isTimer || Timers.state.durationMs > 0
+          enabled: timers.running || timers.active || !timers.isTimer || timers.state.durationMs > 0
           opacity: enabled ? 1 : 0.35
-          onClicked: Timers.toggle()
+          onClicked: timers.toggle()
         }
         IconButton {
           icon: "󰑓"
-          enabled: Timers.active
+          enabled: timers.active
           opacity: enabled ? 1 : 0.35
-          onClicked: Timers.reset()
+          onClicked: timers.reset()
         }
         IconButton {
-          visible: Timers.isTimer
+          visible: timers.isTimer
           icon: "󰐕"
-          enabled: Timers.active
+          enabled: timers.active
           opacity: enabled ? 1 : 0.35
-          onClicked: Timers.adjust(60000)
+          onClicked: timers.adjust(60000)
         }
       }
     }

@@ -341,6 +341,7 @@ Scope {
       enabled: !row.locked
       value: row.field.type === "bar" ? row.value : ({})
       names: (row.field.options || []).concat(Plugins.all.map(p => "plugin:" + p.id))
+      installed: names.concat((root.sections.find(sec => sec.id === "plugins")?.fields ?? []).map(f => "plugin:" + f.key))
       onEdited: v => root.set(row.section.id, row.field.key, v, row.field.base)
     }
 

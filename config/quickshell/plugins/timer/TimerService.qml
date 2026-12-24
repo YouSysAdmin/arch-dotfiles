@@ -1,22 +1,23 @@
-pragma Singleton
-
-// Countdown timer and stopwatch, shown on the bar's clock and run from the
-// timer panel (TimerPanel.qml). The state is timestamps (TimerModel.js),
+// Countdown timer and stopwatch, shown in the bar (BarWidget.qml) and run from
+// the timer panel (Main.qml). The state is timestamps (TimerModel.js),
 // kept in ~/.local/state/quickshell-timer.json, so it survives a shell restart.
-// When a countdown ends: a notification and shell.timer_sound (empty: silent).
+// When a countdown ends: a notification and the `sound` setting (empty: silent).
 
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import qs
 import "TimerModel.js" as TimerModel
 
-Singleton {
+Scope {
   id: root
+
+  property var settings: ({})
 
   property var state: TimerModel.emptyState("timer")
   property real now: Date.now()
   // Tenths of a second while the timer panel shows the stopwatch.
-  readonly property bool fast: Panels.timer
+  property bool fast: false
 
   readonly property bool running: state.running
   readonly property bool isTimer: state.mode === "timer"
@@ -25,9 +26,10 @@ Singleton {
 
   // Presets in minutes from settings, cleaned up: positive, at most a day, six at most.
   readonly property var presets: {
-    const raw = Settings.get("timer_presets", [1, 5, 10, 25]);
+    const raw = root.settings.presets ?? [1, 5, 10, 25];
     const out = [];
-    for (const v of Array.isArray(raw) ? raw : []) {
+    // Lists in a plugin's settings can arrive as Qt's, which Array.isArray() doesn't take.
+    for (const v of typeof raw === "object" && raw.length ? Array.from(raw) : []) {
       const m = Number(v);
       if (isFinite(m) && m > 0 && m <= 1440 && !out.includes(m) && out.length < 6) out.push(m);
     }
@@ -74,7 +76,7 @@ Singleton {
     reset();
     Quickshell.execDetached(["notify-send", "-a", "Timer", "-u", "critical", "--",
       "Timer finished", late ? length + " timer ended while the shell was down" : length + " is up"]);
-    const sound = Settings.get("timer_sound", "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga");
+    const sound = root.settings.sound;
     if (typeof sound === "string" && sound.startsWith("/") && !/[\r\n]/.test(sound))
       Quickshell.execDetached(["pw-play", "--", sound]);
   }

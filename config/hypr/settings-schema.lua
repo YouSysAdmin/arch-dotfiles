@@ -35,7 +35,7 @@ return {
     { id = "fonts", title = "Fonts", icon = "󰛖" },
     { id = "bar", title = "Bar", icon = "󰍜" },
     { id = "clock", title = "Clock and calendar", icon = "󰃭" },
-    { id = "notes", title = "Notes and timer", icon = "󰠮" },
+    { id = "notes", title = "Notes", icon = "󰠮" },
     { id = "clipboard", title = "Clipboard", icon = "󰅍" },
     { id = "display", title = "Display", icon = "󰍹" },
     { id = "capture", title = "Screen capture", icon = "󰄀" },
@@ -85,7 +85,7 @@ return {
     page = "bar", id = "shell", title = "Widgets",
     fields = {
       { key = "bar", type = "bar", label = "Widgets", note = "pick one, then move it. Hidden: off the bar, its panel, keys and plugin keep working. Disabled: off entirely, a plugin isn't loaded",
-        options = { "workspaces", "minimized", "clock", "media", "updates", "notifications", "capture", "notes", "timer", "tray", "keyboard",
+        options = { "workspaces", "minimized", "clock", "media", "updates", "notifications", "capture", "notes", "tray", "keyboard",
                     "network", "bluetooth", "volume", "display", "battery", "plugins" } },
     },
   },
@@ -139,12 +139,6 @@ return {
       { key = "clipboard_clear", type = "choice", label = "Empty", note = "the history and the clipboard",
         options = { { value = "never", label = "Never" }, { value = "logout", label = "At logout" }, { value = "shutdown", label = "At shutdown" } } },
       { key = "clipboard_clear_minutes", type = "number", label = "Empty after (min)", note = "since the last copy, 0 turns it off", min = 0, max = 240, step = 5 },
-    },
-  },
-  {
-    page = "notes", id = "shell", title = "Timer",
-    fields = {
-      { key = "timer_sound", type = "string", label = "Sound", note = "a sound file played when a countdown ends. Empty: silent" },
     },
   },
   {

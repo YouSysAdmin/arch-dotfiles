@@ -30,7 +30,9 @@ read-only, refreshed every 15 minutes and when you open it. The last copy is use
 The timer icon next to the clock: a countdown (presets, or type `7m`, `1:30`, `1h30`) and a
 stopwatch. `s` starts or pauses, `r` resets, right click on the icon too. A running one shows on
 the icon and survives a shell restart. When a countdown ends you get a notification and a sound
-(`timer_presets`, `timer_sound`).
+(Settings → Timer). The presets, in minutes, are set in settings-local.lua:
+`["plugin:timer"] = { presets = { 5, 15, 45 } }`. The timer is a plugin that's on by default:
+Settings → Plugins turns it off.
 
 ![Timer panel with a countdown running](/screenshots/timer.webp)
 
@@ -67,5 +69,5 @@ shows as text, and links open in your browser or the file's app.
   picture), saves it to `img/` in the notes folder (`img/20261207-153000.png`) and puts
   `![](img/20261207-153000.png)` on a line of its own. Text pastes as before.
 
-How many, the folder, the size and remote images: `notes_*` in Settings → Notes and timer.
+How many, the folder, the size and remote images: `notes_*` in Settings → Notes.
 `qs ipc call notes open 3` opens the third.

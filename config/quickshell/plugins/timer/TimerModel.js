@@ -1,7 +1,7 @@
 .pragma library
-// Timer and stopwatch math for Timers.qml and the calendar panel. Plain JS, no Qt.
+// Timer and stopwatch math for TimerService.qml. Plain JS, no Qt.
 // MIT License, Copyright (c) 2026 ACooperDev. Trimmed: presets come from
-// hypr/settings.lua (shell.timer_presets) as a list of minutes.
+// the `presets` setting as a list of minutes.
 //
 // State is kept as absolute epoch timestamps rather than a ticking counter:
 // a countdown stores when it ends, a stopwatch stores when it (re)started plus

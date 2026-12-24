@@ -69,16 +69,6 @@ ShellRoot {
     target: "calendar"
     function toggle(): void { Panels.calendar = !Panels.calendar }
   }
-  // `qs ipc call timer start 25m` (7, 7m, 1:30, 90s, 1h30), `... toggle`, `... reset`,
-  // `... panel` (opens the timer panel).
-  IpcHandler {
-    target: "timer"
-    function panel(): void { Panels.timer = !Panels.timer }
-    function start(duration: string): void { Timers.start(Timers.parse(duration)) }
-    function stopwatch(): void { Timers.reset(); Timers.setMode("stopwatch"); Timers.toggle() }
-    function toggle(): void { Timers.toggle() }
-    function reset(): void { Timers.reset() }
-  }
   // `qs ipc call notes toggle` (SUPER+SHIFT+S), `... open 3` (opens note 3).
   IpcHandler {
     target: "notes"
@@ -163,7 +153,6 @@ ShellRoot {
   AsusPanel {}
   MediaPanel {}
   CalendarPanel {}
-  TimerPanel {}
   CapturePanel {}
   MinimizedPanel {}
   DesksPanel {}

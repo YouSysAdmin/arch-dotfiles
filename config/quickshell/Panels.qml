@@ -27,7 +27,6 @@ Singleton {
   property bool media: false
   property bool calendar: false
   property bool notes: false
-  property bool timer: false
   property bool capture: false
   property bool minimized: false
   property bool desks: false
@@ -40,8 +39,6 @@ Singleton {
   property real minimizedX: 0
   // Capture panel: the capture icon's x on screen.
   property real captureX: 0
-  // Timer panel: the timer icon's x on screen.
-  property real timerX: 0
   // Notes panel: the note icon's x on screen.
   property real notesX: 0
   property bool themes: false

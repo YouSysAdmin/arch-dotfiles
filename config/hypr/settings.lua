@@ -275,10 +275,6 @@ local defaults = {
     notes_width = 440,
     notes_height = 340,
     notes_remote_images = false,
-    -- Timer (the timer icon): preset buttons in minutes, and the sound when a
-    -- countdown ends ("" for none; a notification shows either way).
-    timer_presets = { 1, 5, 10, 25 },
-    timer_sound = "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga",
     -- Clipboard history (SUPER+CTRL+V, misc/bin/clipboard-history): entries kept,
     -- and when it's emptied along with the clipboard itself. clipboard_clear:
     -- "never", "logout" (when the session ends, so a shutdown too) or "shutdown"
@@ -308,8 +304,7 @@ local defaults = {
     -- right. Names: workspaces (with the desk icon, see desks), minimized
     -- (count of minimized windows, SUPER+M, shown while there are some), clock,
     -- media, updates, capture (screenshots and recording, red while
-    -- recording), notes, timer (countdown and stopwatch),
-    -- tray, keyboard, network, bluetooth, volume, display, battery,
+    -- recording), notes, tray, keyboard, network, bluetooth, volume, display, battery,
     -- notifications (the notification center's bell, unread count, do not
     -- disturb; the old name dnd works too), plugins (the widgets of every plugin
     -- not listed on its own) or plugin:<id>. Leave a name out to hide that widget
@@ -318,7 +313,7 @@ local defaults = {
     -- isn't loaded at all (e.g. when its app has a tray icon of its own).
     bar = {
       left = { "workspaces", "minimized", "media" },
-      center = { "clock", "timer", "updates" },
+      center = { "clock", "plugin:timer", "updates" },
       right = { "capture", "notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications" },
       hidden = {},
       disabled = {},
@@ -347,8 +342,9 @@ local defaults = {
   },
 
   -- Plugins in ~/.config/quickshell/plugins turned on or off by name, like
-  -- { tunnels = true }. Settings, Plugins writes it.
-  plugins = {},
+  -- { tunnels = true }. Settings, Plugins writes it. A plugin's own settings go
+  -- under its name, like ["plugin:timer"] = { presets = { 5, 15 } }.
+  plugins = { timer = true },
 }
 
 -- Lists ({ "a", "b" }) are values: an override replaces them instead of
@@ -477,10 +473,35 @@ local function valid_value(field, v)
   return valid
 end
 
+-- Parts of the shell that became plugins. What the panel or settings-local.lua
+-- has under their old names is read as the plugin's.
+local moved_widgets = { timer = "plugin:timer" }
+local moved_settings = {
+  timer_presets = { "plugin:timer", "presets" },
+  timer_sound = { "plugin:timer", "sound" },
+}
+local function read_moved(t)
+  local old = type(t) == "table" and t.shell
+  if type(old) ~= "table" then return end
+  for key, to in pairs(moved_settings) do
+    if old[key] ~= nil then
+      if type(t[to[1]]) ~= "table" then t[to[1]] = {} end
+      if t[to[1]][to[2]] == nil then t[to[1]][to[2]] = old[key] end
+      old[key] = nil
+    end
+  end
+  for _, names in pairs(type(old.bar) == "table" and old.bar or {}) do
+    for i, name in ipairs(type(names) == "table" and names or {}) do
+      names[i] = moved_widgets[name] or name
+    end
+  end
+end
+
 local ui_file = lib.xdg("state") .. "/hypr/settings-ui.lua"
 local ui = {}
 local ok_ui, ui_raw = pcall(dofile, ui_file)
 if ok_ui and type(ui_raw) == "table" then
+  read_moved(ui_raw)
   for _, section in ipairs(schema) do
     for _, field in ipairs(section.fields) do
       local v = nil
@@ -508,7 +529,22 @@ elseif user ~= nil and type(user) ~= "table" then
   table.insert(load_errors, "settings-local.lua: should return a table")
 end
 if type(user) ~= "table" then user = {} end
+read_moved(user)
 merge(settings, user)
+-- A layout without one of them means it's off the bar, not one of "plugins".
+local listed = {}
+for _, names in pairs(settings.shell.bar) do
+  for _, name in ipairs(type(names) == "table" and names or {}) do listed[name] = true end
+end
+local missing = {}
+for _, name in pairs(moved_widgets) do
+  if not listed[name] then table.insert(missing, name) end
+end
+table.sort(missing)
+if #missing > 0 then
+  settings.shell.bar.hidden = copy(settings.shell.bar.hidden or {})
+  for _, name in ipairs(missing) do table.insert(settings.shell.bar.hidden, name) end
+end
 
 -- Theme: the picker's choice if there is one, else `theme` above. The final
 -- palette is the theme's colors with `colors` on top.
@@ -705,8 +741,10 @@ for _, plugin in ipairs(found) do
     note = bar_disabled[section_id] and "Not loaded: disabled in Bar, Widgets" or manifest.description,
   })
 
-  -- Its settings: the defaults, the panel's values, the entry's `settings`.
-  local own = entry and type(entry.settings) == "table" and entry.settings or {}
+  -- Its settings: the defaults, the panel's values, settings-local.lua's
+  -- (["plugin:<id>"], the entry's `settings`).
+  local own = type(user[section_id]) == "table" and copy(user[section_id]) or {}
+  if entry and type(entry.settings) == "table" then merge(own, entry.settings) end
   local saved = ui[section_id] or {}
   local values = manifest.defaults
   local fields_base = copy(values)
