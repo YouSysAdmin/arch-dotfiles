@@ -3,6 +3,7 @@ return {
   title = "Tailscale",
   icon = "󰛳",
   description = "Status, login, exit nodes and the tailnet's machines",
+  group = "vpn",
   defaults = { refresh_seconds = 30 },
   groups = {
     { title = "Status", fields = {

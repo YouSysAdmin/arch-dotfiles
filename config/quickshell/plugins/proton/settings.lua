@@ -3,6 +3,7 @@ return {
   title = "Proton VPN",
   icon = "󰒃",
   description = "Quick connect, kill switch, NetShield, servers by country",
+  group = "vpn",
   defaults = { connect_on_startup = "off", show_country = true, notifications = true },
   groups = {
     { title = "Connection", fields = {

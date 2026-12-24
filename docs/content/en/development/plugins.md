@@ -12,7 +12,7 @@ A plugin is a directory with either or both of:
 
 `import qs` gives the shell's singletons (`Theme`, `Settings`, `Panels`), `import qs.ui`
 the shared pieces. A plugin loads when it's turned on in Settings → Plugins, or listed in
-`shell.plugins`, which also pins it on:
+`shell.plugins`:
 
 ```lua
 shell = {
@@ -41,6 +41,7 @@ return {
   title = "My plugin",
   icon = "󰐱",
   description = "One line for the Plugins page",
+  group = "vpn",  -- optional, only if the panel has PluginTabs, see Groups below
   defaults = { interval = 30, mode = "auto" },
   groups = {
     { title = "Checks", fields = {
@@ -183,8 +184,10 @@ until the file changes. When an OpenVPN start fails,
 reason. The last tunnel brought up is kept in
 `~/.local/state/tunnels-plugin.json`.
 
-**Groups.** A `group` on `shell.plugins` entries (settings.lua passes it through) makes the bar
-show one `PluginGroup.qml` for those plugins, where the first of them would be, and
+**Groups.** The same `group` in the plugins' settings.lua (changed in settings-local.lua by
+`plugin_groups` or `group` on a `shell.plugins` entry) makes the bar
+show one `PluginGroup.qml` for those plugins, where the first of them would be (settings.lua puts
+the plugins in the bar's order), and
 `ui/PluginTabs.qml` (put in a panel with `PluginTabs { owner: root }`) switches panels by
 closing one plugin's `open` and setting the other's. A plugin's Main.qml tells the group about
 itself with `title`, `icon`, `available` (false: left out) and `status` (`off`, `on`, `busy`,

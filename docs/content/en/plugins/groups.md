@@ -4,18 +4,21 @@ description: "One bar icon for several plugins, with tabs to switch between thei
 weight: 40
 ---
 
-Give plugins the same `group` and the bar shows one icon for them, with tabs at the top of their
-panels to switch between them:
+Tailscale, Proton VPN and Tunnels share one bar icon when more than one of them is on, with tabs at
+the top of their panels to switch between them.
+
+To give one an icon of its own, take it out of the group in settings-local.lua:
 
 ```lua
-plugins = {
-  { path = "tailscale", group = "vpn" },
-  { path = "proton", group = "vpn" },
-  { path = "tunnels", group = "vpn" },
-},
+return {
+  plugin_groups = { tunnels = "" },
+}
 ```
 
-The icon (the first plugin's) is bright while any of them is on, yellow when one connects or
+The icon is that of the first plugin that's on, or of the first one while all are off. They follow the order of the bar, which Settings → Bar
+changes, and those shown through "plugins (others)" go by name.
+
+The icon is bright while any of them is on, yellow when one connects or
 warns, red on an error, with a small number when more than one is on. A click opens the panel used
 last.
 

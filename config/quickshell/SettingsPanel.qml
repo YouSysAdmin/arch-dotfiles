@@ -216,7 +216,8 @@ Scope {
 
       Item {
         visible: row.field.type !== "bar" && row.field.type !== "text"
-        Layout.preferredWidth: 420
+        // A switch is small: its note gets the rest of the row.
+        Layout.preferredWidth: row.field.type === "bool" ? 40 : 420
         implicitHeight: control.implicitHeight
         opacity: row.locked ? 0.45 : 1
         enabled: !row.locked

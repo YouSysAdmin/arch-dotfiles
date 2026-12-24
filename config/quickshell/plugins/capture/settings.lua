@@ -2,5 +2,5 @@
 return {
   title = "Capture",
   icon = "󰄀",
-  description = "Panel and bar icon for screenshots, recording and the color picker. The Print keys work without it",
+  description = "Screenshots, recording and the color picker (the Print keys work without it)",
 }

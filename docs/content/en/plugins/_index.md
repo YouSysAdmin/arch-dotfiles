@@ -10,19 +10,16 @@ Optional bar widgets, each with its own panel. On by default are only the
 [timer](/desktop/calendar-and-notes/#timer), [capture](/desktop/notifications/#capture-panel),
 [media](/desktop/media/), the ASUS panel and snapshots (the last two only show where the machine has
 asusctl or snapper). Turn the others on in Settings → Plugins, where each also gets a page with its
-settings. Or list them in `settings-local.lua`, which wins over the panel and is where groups are
-set:
+settings. Or in `settings-local.lua`, which wins over the panel:
 
 ```lua
 return {
-  shell = {
-    plugins = {
-      { path = "tailscale" },
-      { path = "proton", settings = { show_country = true } },
-    },
-  },
+  plugins = { tailscale = true, proton = true },
+  ["plugin:proton"] = { show_country = false },
 }
 ```
+
+A plugin in another folder is listed by its path: `shell = { plugins = { { path = "~/src/my-plugin" } } }`.
 
 - [Tailscale](/plugins/tailscale/): status, login, exit nodes and the tailnet's machines.
 - [Proton VPN](/plugins/proton/): quick connect, kill switch, NetShield, servers by country.

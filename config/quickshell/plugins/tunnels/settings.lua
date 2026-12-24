@@ -3,6 +3,7 @@ return {
   title = "Tunnels",
   icon = "󰖂",
   description = "WireGuard and OpenVPN connections from NetworkManager",
+  group = "vpn",
   defaults = { refresh_seconds = 10, stale_seconds = 180, notify = true, import_dir = "" },
   groups = {
     { title = "Tunnels", fields = {

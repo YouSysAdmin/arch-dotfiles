@@ -313,16 +313,21 @@ local defaults = {
     -- Tailscale, for example (also `sudo pacman -S tailscale`, then ./install):
     --   plugins = { { path = "tailscale", settings = { refresh_seconds = 30 } } },
     -- The ones in the plugins folder can also be turned on in Settings, Plugins
-    -- (`plugins` below). An entry here pins the plugin on and its `settings`.
-    -- `group = "<name>"` on several entries puts them under one bar icon, with tabs
-    -- in their panels to switch between them (e.g. tailscale, proton, tunnels).
+    -- (`plugins` below). An entry here turns the plugin on (the panel can still turn
+    -- it off) and locks the `settings` it has.
+    -- `group = "<name>"` changes the group (see plugin_groups below).
     plugins = {},
   },
 
   -- Plugins in ~/.config/quickshell/plugins turned on or off by name, like
   -- { tunnels = true }. Settings, Plugins writes it. A plugin's own settings go
-  -- under its name, like ["plugin:timer"] = { presets = { 5, 15 } }.
+  -- under its name, like ["plugin:timer"] = { presets = { 5, 15 } }. A value here
+  -- in settings-local.lua locks the switch.
   plugins = { asus = true, calendar = true, capture = true, media = true, notes = true, snapshots = true, timer = true },
+  -- Plugins of a group share one bar icon, with tabs in their panels to switch
+  -- between them. A plugin names its group itself (tailscale, proton and tunnels:
+  -- "vpn"). Another one here, "" for an icon of its own: { tunnels = "" }.
+  plugin_groups = {},
 }
 
 -- Lists ({ "a", "b" }) are values: an override replaces them instead of
@@ -514,7 +519,8 @@ local user, user_err = lib.require_optional("hypr.settings-local")
 if user_err then
   table.insert(load_errors, "settings-local.lua: " .. user_err)
   lib.notify("settings-local.lua has an error, its settings are ignored: " .. user_err)
-elseif user ~= nil and type(user) ~= "table" then
+elseif user ~= nil and user ~= true and type(user) ~= "table" then
+  -- (true: no return at all, as when everything in it is commented out.)
   table.insert(load_errors, "settings-local.lua: should return a table")
 end
 if type(user) ~= "table" then user = {} end
@@ -656,7 +662,7 @@ local function plugin_manifest(plugin)
     problem(ok and "should return a table" or tostring(m))
     return out
   end
-  for _, key in ipairs({ "title", "icon", "description" }) do
+  for _, key in ipairs({ "title", "icon", "description", "group" }) do
     if type(m[key]) == "string" then out[key] = m[key] end
   end
   local defaults = type(m.defaults) == "table" and m.defaults or {}
@@ -707,6 +713,11 @@ end
 local ui_plugins = ui.plugins or {}
 local user_plugins = type(user.plugins) == "table" and user.plugins or {}
 local base_plugins = type(base.plugins) == "table" and base.plugins or {}
+local user_groups = type(user.plugin_groups) == "table" and user.plugin_groups or {}
+local function group_name(v)
+  local name = type(v) == "string" and v:match("^%s*(.-)%s*$") or ""
+  return name ~= "" and name or nil
+end
 local bar_disabled = {}
 for _, name in ipairs(settings.shell.bar.disabled or {}) do bar_disabled[name] = true end
 local plugins, switches, plugin_pages = {}, {}, {}
@@ -716,17 +727,15 @@ for _, plugin in ipairs(found) do
   local section_id = "plugin:" .. id
 
   -- On or off: settings-local.lua, the panel, the default.
-  local default = base_plugins[id] == true
-  local pinned = entry ~= nil or user_plugins[id] ~= nil
+  local default = entry ~= nil or base_plugins[id] == true
   local on = default
   if type(ui_plugins[id]) == "boolean" then
     on = ui_plugins[id]
   end
-  if entry then on = true end
   if user_plugins[id] ~= nil then on = user_plugins[id] == true end
   table.insert(switches, {
     key = id, type = "bool", label = manifest.title, value = on, base = default,
-    changed = type(ui_plugins[id]) == "boolean", locked = pinned,
+    changed = type(ui_plugins[id]) == "boolean" and ui_plugins[id] ~= default, locked = user_plugins[id] ~= nil,
     note = bar_disabled[section_id] and "Not loaded: disabled in Bar, Widgets" or manifest.description,
   })
 
@@ -748,6 +757,12 @@ for _, plugin in ipairs(found) do
   end
   merge(values, own)
 
+  -- Its group: settings-local.lua (plugin_groups, the entry's `group`), else the
+  -- plugin's own.
+  local group = user_groups[id]
+  if group == nil and entry then group = entry.group end
+  if group == nil then group = manifest.group end
+
   if on then
     table.insert(plugins, {
       id = id,
@@ -755,8 +770,7 @@ for _, plugin in ipairs(found) do
       main = plugin.main,
       bar = plugin.bar,
       settings = values,
-      -- Plugins with the same group share one bar icon and switch with tabs.
-      group = entry and type(entry.group) == "string" and entry.group:match("^[%w_-]+$") or nil,
+      group = group_name(group),
     })
     for _, group in ipairs(manifest.groups) do
       for _, field in ipairs(group.fields) do
@@ -778,6 +792,24 @@ if #switches > 0 then
   table.insert(panel.sections, { id = "plugins", page = "plugins", title = "Bar widgets and panels", fields = switches })
   for _, page in ipairs(plugin_pages) do table.insert(panel.pages, page) end
 end
+-- In the bar's order: the first of a group gives it its icon, and the tabs follow.
+-- Those not listed one by one are where "plugins" is.
+local place, order = {}, {}
+local places = 0
+for _, area in ipairs({ "left", "center", "right" }) do
+  for _, name in ipairs(settings.shell.bar[area] or {}) do
+    places = places + 1
+    place[name] = place[name] or places
+  end
+end
+for i, plugin in ipairs(plugins) do
+  order[plugin.id] = { place["plugin:" .. plugin.id] or place["plugins"] or places + 1, i }
+end
+table.sort(plugins, function(a, b)
+  local x, y = order[a.id], order[b.id]
+  if x[1] ~= y[1] then return x[1] < y[1] end
+  return x[2] < y[2]
+end)
 shell.plugins = plugins
 
 -- For plugins that keep files there (misc/bin/user-dir).

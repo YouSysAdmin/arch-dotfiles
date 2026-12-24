@@ -1,8 +1,9 @@
 // One bar icon for a group of plugins (Plugins.qml, "Groups"). With one plugin
 // of the group available, that plugin's own BarWidget.qml shows as usual. With
-// more, one icon (the first plugin's): bright while any of them is on, yellow
-// when one is busy, red on an error, a yellow dot when one warns (a warning
-// doesn't hide whether something is on); a number when more than one is on.
+// more, one icon (of the first plugin that's on, else the first's): bright while
+// any of them is on, yellow when one is busy, red on an error, a yellow dot when
+// one warns (a warning doesn't hide whether something is on); a number when more
+// than one is on.
 //   left click: the panel opened last (tabs in it switch to the others)
 
 import QtQuick
@@ -22,6 +23,8 @@ Item {
   readonly property int onCount: statuses.filter(s => s !== "off").length
   readonly property bool anyOpen: ids.some(id => Plugins.instances[id]?.open === true)
   readonly property string lead: ids.length > 0 ? ids[0] : ""
+  // Whose icon stands for the group.
+  readonly property string shown: ids.find((id, i) => statuses[i] !== "off") ?? lead
 
   visible: ids.length > 0
   implicitWidth: single ? (inner.item && inner.item.visible ? inner.item.implicitWidth : 0) : row.implicitWidth
@@ -51,7 +54,7 @@ Item {
 
     Text {
       textFormat: Text.PlainText
-      text: String(Plugins.instances[root.lead]?.icon || "󰖂")
+      text: String(Plugins.instances[root.shown]?.icon || "󰖂")
       color: root.anyOpen ? Theme.accent
         : root.statuses.includes("error") ? Theme.red
         : root.statuses.includes("busy") ? Theme.yellow

@@ -23,7 +23,7 @@ Scope {
 
   // For a plugin group (Plugins.qml).
   readonly property string title: "Proton VPN"
-  readonly property string icon: "󰒙"
+  readonly property string icon: vpn.connected ? "󰕥" : "󰒙"
   readonly property bool available: vpn.started && vpn.available
   readonly property string status: vpn.state === "error" ? "error"
     : vpn.busy === "connect" || vpn.busy === "disconnect" || vpn.state === "connecting" || vpn.state === "disconnecting" ? "busy"
