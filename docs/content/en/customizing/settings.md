@@ -19,6 +19,23 @@ center / right, hide it (off the bar, its panel and keys keep working) or disabl
 a plugin isn't loaded at all, e.g. when the app already has its own tray icon). Plugins shown
 through "plugins (others)" are listed dimmed right after it and can be moved one by one.
 
+**Tray icons.** Some apps send only a small picture, which looks blurry on a scaled screen. Replace
+it in settings-local.lua with a Nerd Font glyph (drawn in the theme's color) or an image file:
+
+```lua
+shell = { tray_icons = { ["some-app"] = "~/Pictures/some-app.svg", Slack = "" } },
+```
+
+The new icon stays the same whatever the app shows. `""` keeps the app's own icon. Slack already has
+a glyph, with a yellow dot for unread messages and a red one for notifications, while
+its interface is in English. The ids of the running apps:
+
+```sh
+busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+  org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems   # e.g. ":1.558/StatusNotifierItem"
+busctl --user get-property :1.558 /StatusNotifierItem org.kde.StatusNotifierItem Id
+```
+
 ## settings-local.lua
 
 Everything is in [`config/hypr/settings.lua`](https://github.com/YouSysAdmin/arch-dotfiles/blob/master/config/hypr/settings.lua)

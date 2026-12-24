@@ -296,6 +296,12 @@ local defaults = {
       hidden = {},
       disabled = {},
     },
+    -- Tray icons to replace, e.g. a blurry one: the app's tray id (the part before
+    -- "_status_icon_1" is enough) = a Nerd Font glyph or an image (/... or ~/...).
+    -- It stays the same whatever the app shows. "" keeps the app's own icon.
+    -- Slack has a glyph with a dot for unread messages without an entry here.
+    -- The ids: docs/content/en/customizing/settings.md.
+    tray_icons = {},
     update_check_minutes = 30,    -- how often to look for package updates
     -- Next to the battery icon in the bar: "low" (the percent at 20% and below,
     -- on battery), "percent", "time" (left on battery, until full while
