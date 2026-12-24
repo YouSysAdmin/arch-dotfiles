@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# GTK's font settings (gsettings) from `fonts` in hypr/settings.lua, through
+# ~/.local/state/hypr-theme/fonts.sh. hypr/theme.lua runs it when the fonts
+# change, bin/install-theme.sh on install. Does nothing before Hyprland has
+# written the file.
+set -euo pipefail
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
+
+fonts="$(state_dir)/hypr-theme/fonts.sh"
+[[ -r $fonts ]] || exit 0
+# shellcheck source=/dev/null
+source "$fonts"
+
+put() { gsettings set org.gnome.desktop.interface "$1" "$2"; }
+put font-name "$FONT_SANS $FONT_UI_SIZE"
+put document-font-name "$FONT_SANS $FONT_UI_SIZE"
+put monospace-font-name "$FONT_MONO $FONT_UI_SIZE"
+put font-antialiasing "$FONT_ANTIALIAS"
+put font-rgba-order "$FONT_RGBA"
+put font-hinting "$FONT_HINTING"

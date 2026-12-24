@@ -17,6 +17,7 @@ Rectangle {
   property alias validator: input.validator
   property alias maximumLength: input.maximumLength
   property alias selectionColor: input.selectionColor
+  readonly property bool focused: input.activeFocus
   signal accepted()
   signal escaped()
   // Changed by typing (not by setting `text`).

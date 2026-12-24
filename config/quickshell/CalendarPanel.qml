@@ -136,7 +136,9 @@ Scope {
   function when(e) {
     const day = t => root.locale.toString(new Date(t), "dddd, d MMMM");
     if (e.allDay) {
-      const last = e.end - 86400000;
+      // The day before the (exclusive) end. Not 24 hours: clock changes.
+      const end = new Date(e.end);
+      const last = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1).getTime();
       return last > e.start ? `${day(e.start)} – ${day(last)}` : `${day(e.start)} · All day`;
     }
     if (!sameDay(new Date(e.start), new Date(e.end)) && e.end > e.start)
@@ -190,28 +192,6 @@ Scope {
   component Cell: Label {
     font.pixelSize: 13
     horizontalAlignment: Text.AlignHCenter
-  }
-
-  // Month navigation arrow.
-  component Arrow: Rectangle {
-    id: arrow
-    property string icon: ""
-    signal clicked()
-    implicitWidth: 28
-    implicitHeight: 28
-    color: arrowArea.containsMouse ? Theme.selection : "transparent"
-    Cell {
-      anchors.centerIn: parent
-      text: arrow.icon
-      color: Theme.fgDark
-    }
-    MouseArea {
-      id: arrowArea
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: arrow.clicked()
-    }
   }
 
   PopupPanel {
@@ -385,7 +365,7 @@ Scope {
           // Month and year with arrows. Clicking the title goes back to today.
           RowLayout {
             Layout.fillWidth: true
-            Arrow { icon: "󰅁"; onClicked: root.shift(-1) }
+            IconButton { icon: "󰅁"; onClicked: root.shift(-1) }
             Cell {
               Layout.fillWidth: true
               text: root.locale.toString(new Date(root.year, root.month, 1), "MMMM yyyy")
@@ -398,7 +378,7 @@ Scope {
                 onClicked: root.showToday()
               }
             }
-            Arrow { icon: "󰅂"; onClicked: root.shift(1) }
+            IconButton { icon: "󰅂"; onClicked: root.shift(1) }
           }
         }
 
@@ -612,7 +592,7 @@ Scope {
               Layout.fillWidth: true
               Layout.fillHeight: false
               spacing: 8
-              Arrow { icon: "󰅁"; onClicked: root.detail = null }
+              IconButton { icon: "󰅁"; onClicked: root.detail = null }
               Rectangle {
                 implicitHeight: detailTitle.implicitHeight
                 implicitWidth: 3

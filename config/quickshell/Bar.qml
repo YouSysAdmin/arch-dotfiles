@@ -58,7 +58,7 @@ PanelWindow {
   Component { id: capture; Capture {} }
   Component { id: notes; Notes {} }
   Component { id: timer; Countdown {} }
-  Component { id: tray; Tray { bar: bar } }
+  Component { id: tray; Tray {} }
   Component { id: keyboard; KeyboardLayout {} }
   Component { id: network; Network {} }
   Component { id: bluetooth; Bluetooth {} }

@@ -65,9 +65,11 @@ case ${1:-} in
     # Run by hand (not in the service's cgroup): take the watcher along.
     trap 'kill "$watcher" 2>/dev/null' EXIT
     trap 'exit 143' TERM INT
+    minutes=0
     while kill -0 "$watcher" 2>/dev/null; do
-      sleep 30 &
-      wait $! || true
+      # Off: only look now and then whether it was turned on.
+      sleep "$((minutes > 0 ? 30 : 300))" &
+      wait -n $! "$watcher" || true
       minutes=$(number clipboard_clear_minutes 0)
       if ((minutes > 0)) && [[ -e $stamp ]] &&
           (($(date +%s) - $(stat -c %Y "$stamp") >= minutes * 60)); then

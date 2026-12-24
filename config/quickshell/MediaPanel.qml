@@ -112,7 +112,8 @@ Scope {
           Image {
             id: art
             anchors.fill: parent
-            source: Media.artUrl(root.player)
+            // It can be a remote one: not on every track while the panel is closed.
+            source: root.open ? Media.artUrl(root.player) : ""
             sourceSize: Qt.size(192, 192)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true

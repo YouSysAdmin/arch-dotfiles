@@ -5,24 +5,17 @@
 import QtQuick
 import ".."
 
-BarText {
+PanelIcon {
+  panel: "notifications"
   text: (Notifications.dnd ? "󰂛" : Notifications.unread > 0 ? "󰂚" : "󰂜")
       + (Notifications.unread > 0 ? " " + Notifications.unread : "")
-  open: Panels.notifications
   tint: Notifications.dnd ? Theme.yellow : Notifications.unread > 0 ? Theme.fgBright : Theme.fg
-
-  // Where the panel goes, also when it's opened by key or IPC.
-  function place() { Panels.notificationsX = mapToItem(null, width / 2, 0).x; }
-  Component.onCompleted: place()
-  onXChanged: place()
-  onWidthChanged: place()
 
   onClicked: mouse => {
     if (mouse.button === Qt.RightButton) {
       Notifications.toggleDnd();
     } else {
-      place();
-      Panels.notifications = !Panels.notifications;
+      toggle();
     }
   }
 }

@@ -9,14 +9,24 @@ import "ui"
 ColumnLayout {
   id: root
 
-  // The provider picked here; applied right away while DoH is on.
-  property string choice: Dns.state.provider || "cloudflare"
+  // The provider picked here ("": none, the one in use shows). Applied right
+  // away while DoH is on.
+  property string picked: ""
+  readonly property string choice: picked || Dns.state.provider || "cloudflare"
   property string customUrl: Dns.state.url || ""
   readonly property bool on: Dns.state.enabled === true
 
   function pick(id) {
-    choice = id;
+    picked = id === Dns.state.provider ? "" : id;
     if (on && id !== "custom" && id !== Dns.state.provider) Dns.enable(id, "");
+  }
+
+  // In use now, or it failed and the old one stays. A custom address that
+  // failed stays open to be corrected.
+  Connections {
+    target: Dns
+    function onStateChanged() { if (Dns.state.provider === root.picked) root.picked = ""; }
+    function onErrorChanged() { if (Dns.error !== "" && root.on && root.picked !== "custom") root.picked = ""; }
   }
 
   spacing: 2
@@ -74,7 +84,7 @@ ColumnLayout {
       icon: root.choice === modelData.id ? "󰄴" : "󰄰"
       text: modelData.label
       detail: modelData.note
-      active: root.choice === modelData.id && root.on
+      active: Dns.state.provider === modelData.id && root.on
       clickable: !Dns.busy
       onClicked: root.pick(modelData.id)
     }

@@ -48,7 +48,7 @@ screenshot directory.
      missing include, mpv complains) and builds the global git ignore file. Ghostty (`?` prefix),
      fontconfig (`ignore_missing`) and uwsm's env (`[ -r ]`) skip a missing local file. With `~/.autologin`, an encrypted `/` and no keyring yet, it creates a passwordless default
      gnome-keyring (nothing types a login password to unlock it, and the disk is encrypted anyway). Without encryption it doesn't: the secrets would be readable from the disk.
-   - `install-theme.sh`: GTK settings through gsettings (adw-gtk3-palette, Papirus light or dark from `mode`, then `folder-icons`; fonts).
+   - `install-theme.sh`: GTK settings through gsettings (adw-gtk3-palette, Papirus light or dark from `mode`, then `folder-icons` and `gtk-fonts`).
 
 ## Running in the installer's chroot
 

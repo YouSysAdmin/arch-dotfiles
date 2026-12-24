@@ -129,24 +129,13 @@ Scope {
   }
 
   // One change at a time: a click while one runs waits for its turn.
-  property var queued: []
-  Process {
+  Command {
     id: apply
-    onExited: {
-      if (root.queued.length > 0) {
-        const lua = root.queued[0];
-        root.queued = root.queued.slice(1);
-        root.dispatch(lua);
-      } else {
-        root.refresh();
-      }
-    }
+    queue: true
+    onDone: if (!pending) root.refresh()
   }
-
   function dispatch(lua) {
-    if (apply.running) { root.queued = root.queued.concat([lua]); return; }
-    apply.command = ["hyprctl", "dispatch", `function() ${lua} end`];
-    apply.running = true;
+    apply.run(["hyprctl", "dispatch", `function() ${lua} end`]);
   }
   function num(x) {
     return isFinite(Number(x)) ? String(Number(x)) : "nil";

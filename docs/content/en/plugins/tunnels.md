@@ -15,7 +15,7 @@ return {
   shell = {
     plugins = {
       { path = "tunnels", settings = {
-        refresh_seconds = 10, -- 2 while the panel is open
+        refresh_seconds = 10, -- while a tunnel is up, 2 with the panel open
         stale_seconds = 180,  -- nothing received this long on a keepalive tunnel: "no reply"
         notify = true,
         import_dir = "",      -- default: your Downloads folder

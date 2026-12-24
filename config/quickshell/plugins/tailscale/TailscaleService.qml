@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.ui
 import "Model.js" as Model
 
 Item {
@@ -27,7 +28,12 @@ Item {
   property string switchingAccountId: ""
   property bool accountsAccessDenied: false
   property string actionStatus: ""
-  property string lastError: ""
+  // Shown in the panel. An action's error stays until the next action, the
+  // others only as long as they're true.
+  readonly property string lastError: actionError || pollError
+    || (accountsAccessDenied ? "Authorize Tailscale operator to show connections" : "")
+  property string actionError: ""
+  property string pollError: ""
 
   // Optimistic off state so the UI reacts the instant you click, rather than
   // waiting for the next status refresh. _desired is -1 while we just follow
@@ -57,8 +63,6 @@ Item {
   function cleanDnsName(name) { return Model.cleanDnsName(name) }
   function displayHostName(hostName, dnsName) { return Model.displayHostName(hostName, dnsName) }
   function osIcon(os) { return Model.osIcon(os) }
-
-  function clearError() { lastError = "" }
 
   function refresh() {
     if (installed) {
@@ -122,11 +126,12 @@ Item {
     var parsed = Model.parseStatus(raw)
     if (!parsed.ok) {
       resetUnavailable(parsed.message || "Status error")
-      lastError = parsed.error || "Failed to parse tailscale status"
+      pollError = parsed.error || "Failed to parse tailscale status"
       return
     }
     if (parsed.unavailable) {
       resetUnavailable(parsed.message || "Disconnected")
+      pollError = ""
       return
     }
 
@@ -151,7 +156,7 @@ Item {
       _preLoginAuthUrl = ""
       loginTimeoutTimer.stop()
     }
-    if (needsLogin) lastError = "This device needs Tailscale login"
+    pollError = needsLogin ? "This device needs Tailscale login" : ""
 
     // The tunnel dropped without us asking: tell the user once.
     if (_prevRunning && !running && !userInitiated()) {
@@ -161,13 +166,11 @@ Item {
   }
 
   function userInitiated() {
-    return actionProcess.running || loginProcess.running || _desired === 0
+    return downCommand.running || loginProcess.running || _desired === 0
   }
 
   function notify(summary, body) {
-    if (notifyProcess.running) return
-    notifyProcess.command = ["notify-send", "--app-name=Tailscale", "--urgency=critical", summary, body || ""]
-    notifyProcess.running = true
+    Quickshell.execDetached(["notify-send", "--app-name=Tailscale", "--urgency=critical", "--", summary, body || ""])
   }
 
   function toggleTailscale() {
@@ -180,7 +183,7 @@ Item {
     // No progress status here. The greyed icon and hero line already convey
     // the optimistic off. Only surface a message if the command fails.
     _desired = 0
-    runAction(["tailscale", "down"], "")
+    if (!downCommand.running) downCommand.run()
   }
 
   function loginOrUp() {
@@ -204,21 +207,15 @@ Item {
     if (needsLogin) loginTimeoutTimer.restart()
   }
 
-  function exitNodeTarget(peer) {
-    if (!peer) return ""
-    return peerAddress(peer)
-  }
-
   function setExitNode(peer) {
-    if (!installed || !running || !peer || exitNodeProcess.running) return
+    if (!installed || !running || !peer || exitNodeCommand.running) return
     var isActive = peer.ExitNode === true
-    var target = isActive ? "" : exitNodeTarget(peer)
+    var target = isActive ? "" : peerAddress(peer)
     if (!isActive && target === "") return
-    clearError()
+    actionError = ""
     actionStatus = isActive ? "Clearing exit node…" : "Setting exit node…"
     settingExitNodeId = String(peer.id || "")
-    exitNodeProcess.command = ["tailscale", "set", "--exit-node=" + target]
-    exitNodeProcess.running = true
+    exitNodeCommand.run(["tailscale", "set", "--exit-node=" + target])
   }
 
   function peerAddress(peer) {
@@ -229,15 +226,13 @@ Item {
     return ips.length > 0 ? ips[0] : ""
   }
 
-
   function switchAccount(id) {
     var accountId = String(id || "")
-    if (!installed || accountId === "" || accountId === selectedAccountId || switchProcess.running) return
-    clearError()
+    if (!installed || accountId === "" || accountId === selectedAccountId || switchCommand.running) return
+    actionError = ""
     actionStatus = "Switching connection…"
     switchingAccountId = accountId
-    switchProcess.command = ["tailscale", "switch", accountId]
-    switchProcess.running = true
+    switchCommand.run(["tailscale", "switch", accountId])
   }
 
   // Tailscale has no read-only operator role: this makes `userName` the
@@ -245,11 +240,10 @@ Item {
   // and the grant persists until revoked. Panel copy and README say so.
 
   function authorizeTailscaleOperator() {
-    if (!installed || operatorProcess.running || userName === "") return
-    clearError()
+    if (!installed || operatorCommand.running || userName === "") return
+    actionError = ""
     actionStatus = "Authorizing Tailscale operator…"
-    operatorProcess.command = ["pkexec", "tailscale", "set", "--operator=" + userName]
-    operatorProcess.running = true
+    operatorCommand.run(["pkexec", "tailscale", "set", "--operator=" + userName])
   }
 
   function accountLabel(account) { return Model.accountLabel(account) }
@@ -261,11 +255,14 @@ Item {
     accountsAccessDenied = false
   }
 
-  function runAction(command, label) {
-    if (actionProcess.running) return
-    actionStatus = label || ""
-    actionProcess.command = command
-    actionProcess.running = true
+  // An action ended: its error (`failure` when it printed none) or `done` for
+  // a moment, then a fresh status.
+  function actionDone(result, failure, done) {
+    actionError = result.code === 0 ? "" : Model.elideError(result.err || result.out || failure)
+    actionStatus = actionError || done || ""
+    if (actionStatus !== "") actionStatusTimer.restart()
+    delayedRefresh.restart()
+    return result.code === 0
   }
 
   function openAuthUrlFrom(text, allowFallback) {
@@ -391,30 +388,41 @@ Item {
       if (exitCode === 0) root.parseStatus(String(statusStdout.text || ""))
       else {
         root.resetUnavailable("Disconnected")
-        root.lastError = Model.elideError(String(statusStderr.text || ""))
+        root.pollError = Model.elideError(String(statusStderr.text || ""))
       }
     }
   }
 
-  Process {
-    id: actionProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: actionStdout; waitForEnd: true }
-    stderr: StdioCollector { id: actionStderr; waitForEnd: true }
-    onExited: function(exitCode) {
-      var stderr = String(actionStderr.text || "")
-      var stdout = String(actionStdout.text || "")
-      if (exitCode !== 0) {
-        root._desired = -1
-        root.lastError = Model.elideError(stderr || stdout || "Tailscale command failed")
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-      }
-      delayedRefresh.restart()
+  Command {
+    id: downCommand
+    command: ["tailscale", "down"]
+    onDone: function(out, err, code) {
+      if (!root.actionDone({ out: out, err: err, code: code }, "Tailscale command failed")) root._desired = -1
+    }
+  }
+
+  Command {
+    id: exitNodeCommand
+    onDone: function(out, err, code) {
+      root.actionDone({ out: out, err: err, code: code }, "Exit node selection failed")
+      root.settingExitNodeId = ""
+    }
+  }
+
+  Command {
+    id: switchCommand
+    onDone: function(out, err, code) {
+      if (root.actionDone({ out: out, err: err, code: code }, "Connection switch failed")) root._lastAccountsRefreshMs = 0
+      root.switchingAccountId = ""
+    }
+  }
+
+  Command {
+    id: operatorCommand
+    onDone: function(out, err, code) {
+      if (!root.actionDone({ out: out, err: err, code: code }, "Tailscale authorization failed", "Tailscale operator authorized")) return
+      root.accountsAccessDenied = false
+      root._lastAccountsRefreshMs = 0
     }
   }
 
@@ -425,41 +433,15 @@ Item {
     stdout: SplitParser { onRead: function(data) { root.handleLoginOutput(data, false) } }
     stderr: SplitParser { onRead: function(data) { root.handleLoginOutput(data, true) } }
     onExited: function(exitCode) {
-      var combined = String(root._loginOutput || "") + "\n" + String(root._loginError || "")
-      var opened = root.openAuthUrlFrom(combined, true)
-      if (exitCode !== 0 && !opened) {
-        root._desired = -1
-        root._loginInProgress = false
-        root.lastError = Model.elideError(combined || "tailscale up failed")
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else if (!opened) {
-        root.lastError = ""
-        root.actionStatus = ""
+      var combined = (root._loginOutput + "\n" + root._loginError).trim()
+      // Done with 0: logged in, the link it printed is used up.
+      if (exitCode !== 0 && root.openAuthUrlFrom(combined, true)) {
+        delayedRefresh.restart()
+        return
       }
-      delayedRefresh.restart()
-    }
-  }
-
-  Process {
-    id: exitNodeProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: exitNodeStdout; waitForEnd: true }
-    stderr: StdioCollector { id: exitNodeStderr; waitForEnd: true }
-    onExited: function(exitCode) {
-      var stderr = String(exitNodeStderr.text || "")
-      var stdout = String(exitNodeStdout.text || "")
-      if (exitCode !== 0) {
-        root.lastError = Model.elideError(stderr || stdout || "Exit node selection failed")
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-      }
-      root.settingExitNodeId = ""
-      delayedRefresh.restart()
+      if (exitCode !== 0) root._desired = -1
+      root._loginInProgress = false
+      root.actionDone({ code: exitCode, out: combined, err: "" }, "tailscale up failed")
     }
   }
 
@@ -478,62 +460,8 @@ Item {
         root.selectedAccountId = ""
         if (/profiles access denied/i.test(stderr)) {
           root.accountsAccessDenied = true
-          root.lastError = "Authorize Tailscale operator to show connections"
         }
       }
     }
-  }
-
-  Process {
-    id: switchProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: switchStdout; waitForEnd: true }
-    stderr: StdioCollector { id: switchStderr; waitForEnd: true }
-    onExited: function(exitCode) {
-      var stderr = String(switchStderr.text || "")
-      var stdout = String(switchStdout.text || "")
-      if (exitCode !== 0) {
-        root.lastError = Model.elideError(stderr || stdout || "Connection switch failed")
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-        root._lastAccountsRefreshMs = 0
-      }
-      root.switchingAccountId = ""
-      delayedRefresh.restart()
-    }
-  }
-
-  Process {
-    id: operatorProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: operatorStdout; waitForEnd: true }
-    stderr: StdioCollector { id: operatorStderr; waitForEnd: true }
-    onExited: function(exitCode) {
-      var stderr = String(operatorStderr.text || "")
-      var stdout = String(operatorStdout.text || "")
-      if (exitCode !== 0) {
-        root.lastError = Model.elideError(stderr || stdout || "Tailscale authorization failed")
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.accountsAccessDenied = false
-        root.lastError = ""
-        root.actionStatus = "Tailscale operator authorized"
-        actionStatusTimer.restart()
-        root._lastAccountsRefreshMs = 0
-      }
-      delayedRefresh.restart()
-    }
-  }
-
-  Process {
-    id: notifyProcess
-    running: false
-    command: []
   }
 }

@@ -101,7 +101,7 @@ fi
 # It sits inside LUKS when / is encrypted, so the image is encrypted too. On
 # resume sd-encrypt unlocks the disk first and systemd finds the image by
 # itself (UEFI, no resume= needed).
-if has_profile btrfs && grep -qsx Battery /sys/class/power_supply/*/type; then
+if has_profile btrfs && has_battery; then
   if [[ $(findmnt -no FSROOT /) != /@ ]]; then
     log "Hibernation: skipped (/ is not the @ subvolume)"
   else
@@ -128,7 +128,7 @@ if has_profile btrfs && grep -qsx Battery /sys/class/power_supply/*/type; then
     if sudo test -f /swap/swapfile; then
       grep -qE '^/swap/swapfile\s' /etc/fstab \
         || printf '/swap/swapfile\tnone\tswap\tdefaults,pri=10\t0 0\n' | sudo tee -a /etc/fstab >/dev/null
-      in_chroot || swapon --show=NAME --noheadings | grep -qx /swap/swapfile || sudo swapon -p 10 /swap/swapfile
+      in_chroot || grep -qx /swap/swapfile < <(swapon --show=NAME --noheadings) || sudo swapon -p 10 /swap/swapfile
     fi
   fi
 fi

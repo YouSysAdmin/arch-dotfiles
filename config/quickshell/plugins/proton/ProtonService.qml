@@ -110,10 +110,17 @@ Item {
 
   // A fresh backend: also picks up connections made outside the panel
   // (e.g. `protonvpn connect` in a terminal).
+  property bool restarting: false
   function restart() {
     root.lastError = "";
-    if (backend.running) backend.running = false;
-    else backend.running = true;
+    restartTimer.stop();
+    restartTimer.interval = 2000;
+    if (backend.running) {
+      root.restarting = true;
+      backend.running = false;
+    } else {
+      backend.running = true;
+    }
   }
 
   function notify(summary, body, urgency) {
@@ -209,6 +216,12 @@ Item {
         return;
       }
       root.busy = "";
+      // Asked for, not a crash: right away, and the backoff stays as it is.
+      if (root.restarting) {
+        root.restarting = false;
+        backend.running = true;
+        return;
+      }
       // One that ran a minute resets the backoff, a crash at start doubles it.
       restartTimer.interval = Date.now() - root.backendStarted > 60000 ? 2000
           : Math.min(restartTimer.interval * 2, 60000);
@@ -216,8 +229,8 @@ Item {
     }
   }
 
-  // Restart a stopped backend (crash, or restart()): 2 s, then longer while
-  // it keeps dying right away, up to a minute.
+  // Restart a crashed backend: 2 s, then longer while it keeps dying right
+  // away, up to a minute.
   property double backendStarted: 0
   Timer {
     id: restartTimer

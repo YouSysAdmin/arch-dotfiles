@@ -86,7 +86,7 @@ bin_max=$((1024 * 1024))
 # Whether a file of a folder above goes in.
 wanted() {
   local d=$1 x=$2 n
-  [[ -f $x && ! -L $x ]] || return 1
+  [[ -f $x && ! -L $x && ${x##*/} != *[[:cntrl:]]* ]] || return 1
   [[ $d == bin ]] || return 0
   for n in "${bin_skip[@]}"; do [[ ${x##*/} == "$n" ]] && return 1; done
   (($(stat -c %s "$x") <= bin_max))
@@ -114,8 +114,9 @@ members() {
   for d in "${trees[@]}"; do
     [[ -d $(real "$d") ]] || continue
     for x in "$(real "$d")"/*; do
-      [[ -d $x && ! -L $x ]] || continue
-      (cd "$(real "$d")" && find "${x##*/}" -type f -size -1025k -printf "$d/%p\n")
+      [[ -d $x && ! -L $x && ${x##*/} != *[[:cntrl:]]* ]] || continue
+      while read -r f; do echo "$d/${x##*/}/$f"; done \
+        < <(find "$x" -type f -size -1025k ! -path $'*\n*' -printf '%P\n')
     done
   done
   true
@@ -140,7 +141,7 @@ wallpaper_link() { [[ -L $state/wallpaper ]] && readlink "$state/wallpaper" || t
 wallpaper_own() {
   local target
   target=$(wallpaper_link)
-  [[ -n $target && -f $target ]] || return 0
+  [[ -n $target && -f $target && $target != *[[:cntrl:]]* ]] || return 0
   [[ $(realpath "$target") == "$repo"/* ]] && return 0
   echo "$target"
 }
@@ -178,18 +179,19 @@ export_to() {
   chmod 600 "$out"
 }
 
-# Archive paths import accepts.
+# Archive paths import accepts. Names can hold spaces and any letters: export
+# takes them, and a wallpaper is often "my photo.jpg".
 allowed() {
   local p=${1#./} f d
+  [[ $p != *[[:cntrl:]]* && /$p/ != */../* ]] || return 1
   [[ $p == "" || $p == MANIFEST || $p == state/wallpaper.link ]] && return 0
   [[ $p == */ ]] && return 0  # folders: only created for files that pass
-  [[ $p == *..* ]] && return 1
   for f in "${files[@]}"; do [[ $p == "$f" ]] && return 0; done
   for d in "${dirs[@]}" state/wallpaper-image; do
-    [[ $p == "$d"/* && ${p#"$d"/} =~ ^[A-Za-z0-9._@+-]+$ ]] && return 0
+    [[ $p == "$d"/?* && ${p#"$d"/} != */* ]] && return 0
   done
   for d in "${trees[@]}"; do
-    [[ $p == "$d"/* && ${p#"$d"/} =~ ^[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+)*$ ]] && return 0
+    [[ $p == "$d"/?* && $p != *//* ]] && return 0
   done
   return 1
 }
@@ -199,7 +201,7 @@ import_from() {
   [[ -f $archive ]] || die "$archive: no such file"
   while read -r entry; do
     allowed "$entry" || die "$archive: unexpected entry '$entry', not importing"
-  done < <(tar -tzf "$archive")
+  done < <(tar --quoting-style=literal -tzf "$archive")
   # Plain files and folders only (no links), before anything is unpacked.
   # (Not `tar | grep -q`: grep stops early, tar dies of SIGPIPE, pipefail fails the test.)
   if grep -qv '^[-d]' < <(tar -tvzf "$archive"); then
@@ -210,6 +212,8 @@ import_from() {
   tar -C "$tmp" --no-same-owner --no-same-permissions -xzf "$archive"
   [[ -f $tmp/MANIFEST && $(head -1 "$tmp/MANIFEST") == 'settings-backup '* ]] || die "$archive: not a settings backup"
   [[ -z $(find "$tmp" ! -type f ! -type d) ]] || die "$archive: holds links or special files, not importing"
+  # The listing above is read by line, so a name with a line break shows only now.
+  [[ -z $(find "$tmp" -name $'*\n*') ]] || die "$archive: holds a file name with a line break, not importing"
 
   mapfile -t incoming < <(cd "$tmp" && find state config bin -type f 2>/dev/null | grep -v -e '^state/wallpaper' | sort)
   echo "From $archive ($(sed -n 's/^created //p' "$tmp/MANIFEST"), $(sed -n 's/^host //p' "$tmp/MANIFEST")):"

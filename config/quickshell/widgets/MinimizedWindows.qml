@@ -5,24 +5,17 @@
 import QtQuick
 import ".."
 
-BarText {
+PanelIcon {
   id: root
+  panel: "minimized"
   visible: Minimized.count > 0
   text: "󰖰 " + Minimized.count
-  open: Panels.minimized
-
-  // Where the panel goes, also when it's opened by key or IPC.
-  function place() { Panels.minimizedX = mapToItem(null, width / 2, 0).x; }
-  Component.onCompleted: place()
-  onXChanged: place()
-  onWidthChanged: place()
 
   onClicked: mouse => {
     if (mouse.button === Qt.RightButton) {
       Minimized.restoreLast();
     } else {
-      place();
-      Panels.minimized = !Panels.minimized;
+      toggle();
     }
   }
 }

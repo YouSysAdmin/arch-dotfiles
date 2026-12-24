@@ -12,16 +12,6 @@ function filterIPv4(ips) {
   return result
 }
 
-function filterIPv6(ips) {
-  var result = []
-  if (!ips || typeof ips.length !== "number") return result
-  for (var i = 0; i < ips.length; i++) {
-    var ip = String(ips[i] || "")
-    if (/^fd7a:115c:a1e0:/i.test(ip)) result.push(ip)
-  }
-  return result
-}
-
 function cleanDnsName(name) {
   var value = String(name || "")
   return value.charAt(value.length - 1) === "." ? value.slice(0, -1) : value
@@ -63,24 +53,13 @@ function peerFromStatus(id, peer) {
   return {
     id: id,
     HostName: displayHostName(peer.HostName, peer.DNSName),
-    DisplayName: displayHostName(peer.HostName, peer.DNSName),
     DNSName: cleanDnsName(peer.DNSName),
     TailscaleIPs: filterIPv4(peer.TailscaleIPs || []),
-    TailscaleIPv6: filterIPv6(peer.TailscaleIPs || []),
     Online: peer.Online === true,
     OS: String(peer.OS || ""),
     ExitNodeOption: peer.ExitNodeOption === true,
-    ExitNode: peer.ExitNode === true,
-    Location: peerLocation(peer.Location)
+    ExitNode: peer.ExitNode === true
   }
-}
-
-function peerLocation(location) {
-  if (!location) return ""
-  var city = String(location.City || "").trim()
-  var country = String(location.Country || "").trim()
-  if (city !== "" && country !== "") return city + ", " + country
-  return city || country
 }
 
 // Parse `tailscale status --json`. Returns
@@ -102,10 +81,10 @@ function parseStatus(raw) {
     for (var id in rawPeers) {
       var peer = rawPeers[id] || {}
       var normalized = peerFromStatus(id, peer)
-      if (normalized.Online) {
-        peers.push(normalized)
-        if (normalized.ExitNodeOption) exitNodes.push(normalized)
-      }
+      if (normalized.Online) peers.push(normalized)
+      // The one in use also when it went offline: traffic still goes to it
+      // until it's cleared.
+      if (normalized.ExitNode || (normalized.Online && normalized.ExitNodeOption)) exitNodes.push(normalized)
     }
 
     peers.sort(function(a, b) {
@@ -221,14 +200,12 @@ function parseAccounts(raw) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     filterIPv4: filterIPv4,
-    filterIPv6: filterIPv6,
     cleanDnsName: cleanDnsName,
     shortDnsName: shortDnsName,
     displayHostName: displayHostName,
     osIcon: osIcon,
     loginPlan: loginPlan,
     peerFromStatus: peerFromStatus,
-    peerLocation: peerLocation,
     parseStatus: parseStatus,
     statusLabel: statusLabel,
     elideError: elideError,

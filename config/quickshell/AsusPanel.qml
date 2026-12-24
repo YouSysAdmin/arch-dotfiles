@@ -99,11 +99,12 @@ Scope {
     root.attributes = attrs;
   }
 
-  // One change at a time, then read everything back. A change asked for while
-  // one runs follows it (the latest one wins).
+  // One change at a time, in the order asked for (they can be different
+  // settings), then read everything back.
   Command {
     id: change
-    onDone: root.refresh()
+    queue: true
+    onDone: if (!pending) root.refresh()
   }
   function run(args) {
     change.run(["asusctl"].concat(args));

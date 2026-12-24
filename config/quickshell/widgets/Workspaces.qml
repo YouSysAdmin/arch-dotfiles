@@ -68,7 +68,11 @@ Row {
   }
 
   // Scroll over the workspaces: neighbouring workspace.
+  WheelSteps {
+    id: steps
+    onStep: up => Hyprland.dispatch(`hl.dsp.focus({ workspace = "${up ? "e-1" : "e+1"}" })`)
+  }
   WheelHandler {
-    onWheel: event => Hyprland.dispatch(`hl.dsp.focus({ workspace = "${event.angleDelta.y > 0 ? "e-1" : "e+1"}" })`)
+    onWheel: event => steps.add(event.angleDelta.y)
   }
 }

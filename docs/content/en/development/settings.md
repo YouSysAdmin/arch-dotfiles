@@ -27,7 +27,8 @@ an empty area stays empty (merge replaces a list with `{}`, and Bar.qml reads `{
 
 After merging, settings.lua writes `$XDG_RUNTIME_DIR/hypr-settings.json` for Quickshell (the
 `shell` section, colors, themes, plugins, the settings panel's schema and values). `Settings.qml`
-follows that file, so the bar picks up changes right away.
+follows that file, so the bar picks up changes right away. `lib.json` sorts the keys, so unchanged
+settings give the same text on every reload and the shell has nothing to redo.
 
 Every config reload starts a fresh Lua state: nothing survives in globals. Runtime state lives in
 files (`$XDG_RUNTIME_DIR` per session, `~/.local/state` persistent). Validate before reloading:

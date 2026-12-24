@@ -17,8 +17,8 @@ BarText {
     if (mouse.button === Qt.MiddleButton) player?.togglePlaying();
     else Panels.media = !Panels.media;
   }
-  onScrolled: delta => {
-    if (delta < 0 && player?.canGoNext) player.next();
-    else if (delta > 0 && player?.canGoPrevious) player.previous();
+  onScrolled: up => {
+    if (!up && player?.canGoNext) player.next();
+    else if (up && player?.canGoPrevious) player.previous();
   }
 }

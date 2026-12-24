@@ -54,7 +54,8 @@ Singleton {
   property bool cacheFirst: true
   property bool again: false
   function refresh() {
-    if (!enabled) {
+    // Not `enabled`: when the links change it may still have its old value here.
+    if (sources.length === 0) {
       calendars = [];
       events = [];
       return;

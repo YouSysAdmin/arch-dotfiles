@@ -4,9 +4,11 @@
 // up/down/autoconnect/remove with nmcli, as the user (NetworkManager's polkit
 // rules allow it for the active session). Other WireGuard interfaces
 // (wg-quick, ...) are shown, not controlled. The snapshot comes from
-// ./tunnel-status, polled every `refresh_seconds` (every 2 s while the panel is
-// open, for the rates). A VPN that asks for a password gets it in a terminal
-// (`nmcli --ask`): the shell has no NetworkManager secret agent.
+// ./tunnel-status, read again when NetworkManager reports a change or a file
+// comes to the import folder. It's polled only for traffic: every
+// `refresh_seconds` while a tunnel is up, every 2 s with the panel open.
+// A VPN that asks for a password gets it in a terminal (`nmcli --ask`): the
+// shell has no NetworkManager secret agent.
 //
 // Config files to import are looked for in `import_dir` (default: your
 // Downloads folder, misc/bin/user-dir). Names, addresses and paths are outside
@@ -14,6 +16,7 @@
 
 import Quickshell
 import Quickshell.Io
+import Qt.labs.folderlistmodel
 import QtQuick
 import qs
 import qs.ui
@@ -68,10 +71,11 @@ Item {
 
   // ---- Snapshot ----
   readonly property string importDir: String(settings.import_dir || "")
+  readonly property string importFolder: importDir || downloads.path
   // Asked while one runs (an action just finished): again after it.
   function refresh() {
     refreshing = true;
-    status.run([root.pluginDir + "/tunnel-status", importDir || downloads.path]);
+    status.run([root.pluginDir + "/tunnel-status", importFolder]);
   }
   Command {
     id: status
@@ -122,12 +126,23 @@ Item {
     running: true
     command: [Util.bin("user-dir"), "DOWNLOAD"]
     stdout: StdioCollector { onStreamFinished: downloads.path = text.trim() }
-    onExited: root.refresh()
+    onRunningChanged: if (!running) root.refresh()
   }
 
+  Connections {
+    target: NetworkState
+    function onChanged() { root.refresh(); }
+  }
+  // Files to import (they show the bar's icon). The same ones tunnel-status looks for.
+  FolderListModel {
+    folder: root.importFolder !== "" ? Util.fileUrl(root.importFolder) : ""
+    nameFilters: ["*.conf", "*.ovpn"]
+    showDirs: false
+    onCountChanged: if (root.loaded) root.refresh()
+  }
   Timer {
     interval: (root.panelOpen ? 2 : root.refreshSeconds) * 1000
-    running: true
+    running: root.panelOpen || root.unmanaged.length > 0 || root.tunnels.some(t => t.state !== "")
     repeat: true
     onTriggered: root.refresh()
   }
@@ -151,8 +166,8 @@ Item {
   function remove(t) {
     run(t.uuid, ["nmcli", "connection", "delete", "uuid", t.uuid], `${t.name} removed`);
   }
-  // The config file stays where it is. NetworkManager brings it up right away.
-  // WireGuard ones come up right away; OpenVPN ones wait for a click.
+  // The config file stays where it is. WireGuard ones come up right away,
+  // OpenVPN ones wait for a click.
   function importConfig(item) {
     const path = String(item.path || "");
     const kind = item.kind === "openvpn" ? "openvpn" : "wireguard";

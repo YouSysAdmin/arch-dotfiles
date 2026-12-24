@@ -20,7 +20,7 @@ mode=${1:-}
 uid=${PKEXEC_UID:-${SUDO_UID:-}}
 [[ $uid =~ ^[0-9]+$ && $uid -ne 0 ]] || die "run it through pkexec or sudo as a regular user"
 user=$(id -nu "$uid")
-id -nG "$user" | tr ' ' '\n' | grep -qx wheel || die "$user is not in wheel"
+[[ " $(id -nG "$user") " == *" wheel "* ]] || die "$user is not in wheel"
 
 rule=/etc/sudoers.d/10-$user
 if [[ -e $rule ]]; then

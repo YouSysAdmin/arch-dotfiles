@@ -18,7 +18,7 @@ log "First login: finishing the setup"
 
 # The Tailscale bar plugin needs this user as the daemon's operator. That
 # takes sudo, so ask, and let it be skipped.
-if command -v tailscale >/dev/null && ! tailscale debug prefs 2>/dev/null | grep -q "\"OperatorUser\": \"$USER\""; then
+if command -v tailscale >/dev/null && ! grep -q "\"OperatorUser\": \"$USER\"" < <(tailscale debug prefs 2>/dev/null); then
   echo
   echo "Tailscale: allow $USER to control it from the bar (sudo password; Ctrl+C skips)."
   sudo tailscale set --operator="$USER" || log "skipped; later: sudo tailscale set --operator=$USER"

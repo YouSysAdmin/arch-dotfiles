@@ -3,8 +3,8 @@ pragma Singleton
 // Night light: one warm color temperature (hyprsunset) from `start` to `stop`
 // (nightlight in hypr/settings.lua). Switching it by hand (SUPER+CTRL+M, the
 // display panel, `qs ipc call nightlight toggle`) holds until the next start or
-// stop, or until switched again when the schedule is off. That choice is kept in
-// ~/.local/state/quickshell-nightlight.json.
+// stop, or until switched again or the schedule turned on when it's off. That
+// choice is kept in ~/.local/state/quickshell-nightlight.json.
 //
 // hyprsunset can't say whether it's neutral, so this is the source of truth:
 // it sends the state on every change and once a minute (also covering a
@@ -62,7 +62,7 @@ Singleton {
   }
 
   function set(on) {
-    manual = { on: on, until: schedule && startMin !== stopMin ? nextSwitch() : 0 };
+    manual = { on: on, until: scheduling ? nextSwitch() : 0 };
     file.setText(JSON.stringify(manual) + "\n");
   }
   function toggle() { set(!active); }
@@ -77,6 +77,15 @@ Singleton {
         ? ["hyprctl", "hyprsunset", "temperature", String(temperature)]
         : ["hyprctl", "hyprsunset", "identity"]);
   }
+  // A choice made without a schedule has no end: it goes once there is one again.
+  readonly property bool scheduling: schedule && startMin !== stopMin
+  // Not before the settings are read: `schedule` is only the default then.
+  // Later, so all that depends on cfg has its new value.
+  onCfgChanged: Qt.callLater(dropEndless)
+  function dropEndless() {
+    if (cfg.schedule !== undefined && scheduling && manual !== null && manual.until === 0) clear();
+  }
+
   onActiveChanged: apply()
   onTemperatureChanged: if (active) apply()
 
@@ -95,6 +104,7 @@ Singleton {
       let raw = null;
       try { raw = JSON.parse(text()); } catch (e) {}
       root.manual = raw && typeof raw.on === "boolean" ? { on: raw.on, until: Number(raw.until) || 0 } : null;
+      Qt.callLater(root.dropEndless);
       root.apply();
     }
     onLoadFailed: root.apply()

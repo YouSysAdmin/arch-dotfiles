@@ -42,13 +42,16 @@ addresses per profile, a VPN's service type and `remote` from `vpn.data`; rx/tx 
 VPN on its `GENERAL.IP-IFACE`), WireGuard interfaces NetworkManager doesn't own
 (`DEVTYPE=wireguard` in sysfs, shown read-only) and importable `.conf` / `.ovpn` files in
 `import_dir`. Profiles named `ProtonVPN …` that live only in memory (under `/run`) are Proton's
-and left out, with their interface. `TunnelsService.qml` polls it, computes rates from the byte
+and left out, with their interface. `TunnelsService.qml` runs it when
+NetworkManager reports a change or a file comes to `import_dir`, and polls it only while a tunnel is
+up or the panel is open. It computes rates from the byte
 deltas and calls nmcli for up/down/autoconnect/delete/import (one at a time; NetworkManager's
 polkit allows that for the active session, no root). The shell has no NetworkManager secret
 agent: when `nmcli connection up` fails for want of secrets, the panel offers `nmcli --ask` in a
 floating terminal. Handshake times need root, so a keepalive WireGuard tunnel whose rx counter
 hasn't moved for `stale_seconds` counts as stalled. For OpenVPN it also reads the first `ca` /
-`cert` expiry (`openssl x509 -enddate`) as `certEnd`. When an OpenVPN start fails,
+`cert` expiry (`openssl x509 -enddate`) as `certEnd`, kept in `$XDG_RUNTIME_DIR/tunnels-certs.json`
+until the file changes. When an OpenVPN start fails,
 `tunnel-status --why <epoch>` reads the `nm-openvpn` journal lines since then and maps them to a
 reason. The last tunnel brought up is kept in
 `~/.local/state/tunnels-plugin.json`.
@@ -68,7 +71,7 @@ loaded inside PluginGroup.
 fastest by score, Secure Core and Tor excluded unless asked), settings. `ProtonService.qml` talks
 to it in NDJSON over stdin/stdout (`{"cmd": ...}` in, `{"event": "state" | "countries" |
 "servers" | "error"}` out) and restarts it if it stops. The Refresh action restarts it too, which
-picks up connections made with the CLI. Sign-in is `protonvpn signin` in a floating terminal, so
+picks up connections made with the CLI. A disconnect or a sign-out cancels a connect still running. Sign-in is `protonvpn signin` in a floating terminal, so
 passwords and 2FA never pass through the shell. The session (client type `cli`) is shared through
 the keyring. Files: the last connect target in `~/.local/state/quickshell-proton/last.json`, the
 connect-at-login marker and connection start time in `$XDG_RUNTIME_DIR`.

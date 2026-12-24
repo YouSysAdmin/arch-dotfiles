@@ -413,8 +413,10 @@ def leave(data: dict, opts: dict, target: str) -> bool:
     current = data.get("current") or ""
     if opts["save_on_leave"] and current and current != target and find(data, current):
         busy(f"saving {current}")
-        find(data, current)["workspaces"] = capture()
-        store(data)
+        # Nothing open (closed by hand, or just logged in): keep what was saved.
+        if workspaces := capture():
+            find(data, current)["workspaces"] = workspaces
+            store(data)
     if not any(on_desk(c) for c in clients()):
         return True
     busy("closing windows")
@@ -486,6 +488,9 @@ def open_desk(name: str, keep: bool) -> int:
         return 1
     opts = settings()
     workspaces = desk.get("workspaces") or []
+    if not workspaces:
+        notify(f"Desk {name} is empty", "Arrange its windows, then save them into it in Settings → Workspaces.")
+        return 1
     # The desk open now (or the one from before a login): nothing closes, and
     # its workspaces that lost all their windows come back. The ones with
     # windows stay as they are.
@@ -569,8 +574,17 @@ def cmd_login(_args) -> int:
             break
         time.sleep(0.5)
     opts = settings()
-    if not opts["enabled"] or opts["restore"] != "last":
+    if not opts["enabled"]:
         return 0
+    if opts["restore"] != "last":
+        # Nothing is opened, so no desk is open: otherwise save_on_leave would
+        # write this session's first windows over the desk from the last one.
+        def forget():
+            data = load()
+            data["current"] = ""
+            store(data)
+            return 0
+        return with_lock(forget)
     # Windows started at login (autostart) stay: --keep.
     return with_lock(lambda: open_desk(data["current"], True))
 

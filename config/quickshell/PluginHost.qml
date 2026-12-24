@@ -16,9 +16,22 @@ Scope {
 
   function sync() {
     const wanted = {};
+    for (const p of Plugins.list) if (p.main) wanted[p.dir] = p;
+
+    // Plugins no longer listed. Before creating the new ones: a plugin whose
+    // path changed keeps its id, and unregistering it later would drop the new one.
+    for (const dir of Object.keys(host.created)) {
+      if (wanted[dir]) continue;
+      const entry = host.created[dir];
+      Plugins.register(entry.id, null);
+      entry.object.destroy();
+      const next = Object.assign({}, host.created);
+      delete next[dir];
+      host.created = next;
+    }
+
     for (const p of Plugins.list) {
       if (!p.main) continue;
-      wanted[p.dir] = p;
 
       const existing = host.created[p.dir];
       if (existing) {
@@ -43,17 +56,6 @@ Scope {
       // For a group's bar icon: which panel to open.
       const id = p.id;
       if (object.openChanged) object.openChanged.connect(() => { if (object.open) Plugins.opened(id); });
-    }
-
-    // Plugins no longer listed.
-    for (const dir of Object.keys(host.created)) {
-      if (wanted[dir]) continue;
-      const entry = host.created[dir];
-      Plugins.register(entry.id, null);
-      entry.object.destroy();
-      const next = Object.assign({}, host.created);
-      delete next[dir];
-      host.created = next;
     }
   }
 

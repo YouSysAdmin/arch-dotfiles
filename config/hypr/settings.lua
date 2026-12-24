@@ -447,7 +447,10 @@ if ok_ui and type(ui_raw) == "table" then
       if v ~= nil and field.type == "choice" then
         valid = false
         for _, o in ipairs(field.options) do
-          if (type(o) == "table" and o.value or o) == v then valid = true end
+          -- Not `and/or`: an option's value may be false.
+          local value = o
+          if type(o) == "table" then value = o.value end
+          if value == v then valid = true end
         end
       end
       -- Bar layout: { left = {...}, center = {...}, right = {...}, hidden = {...}, disabled = {...} },

@@ -28,7 +28,7 @@ top of the theme.
 `hypridle.conf` (the listeners from `settings.idle`, sourced by `config/hypr/hypridle.conf`; a
 change restarts hypridle, also on the session's first load, since it may have started before the
 file existed), `mpv.conf`, `imv.conf` (imv has no includes, so `~/.config/imv/config` links to it), `fonts.conf`
-(fontconfig), `fonts.sh`, `colors.sh`, `mode` (a change switches GTK's color-scheme), `icons.conf` (base Papirus or Papirus-Dark, the
+(fontconfig), `fonts.sh` (a change runs `misc/bin/gtk-fonts`), `colors.sh`, `mode` (a change switches GTK's color-scheme), `icons.conf` (base Papirus or Papirus-Dark, the
 accent, `appearance.folder_color`; a change runs `misc/bin/folder-icons`, which builds
 `~/.local/share/icons/Papirus-Accent`: an icon theme inheriting the base whose folder icons link to
 one of Papirus's own colors, the closest to the accent by default, then flips GTK's icon theme away
@@ -38,7 +38,8 @@ adw-gtk3 or adw-gtk3-dark and sets libadwaita's named colors from the palette;
 `~/.config/gtk-3.0/gtk.css` only at start but reloads its theme when the name changes, so a change
 flips `gtk-theme` away and back), `gtk4.css` (the same colors as CSS variables for libadwaita;
 `~/.config/gtk-4.0/gtk.css` links to it, read when an app starts). `hyprlock.conf` also carries `settings.lock` as
-`$lock_path`, `$lock_blur`, `$lock_brightness` and `$lock_clock` (`$TIME`, or a
+`$lock_path`, `$lock_blur`, `$lock_brightness`, `$lock_font` (`fonts.mono`), `$lock_layout` (the label, from
+`keyboard.layouts`) and `$lock_clock` (`$TIME`, or a
 `cmd[update:1000] date +'...'` label when `clock_format` is set; the format is limited to safe
 characters, and `#` in paths is escaped as `##`). When one changes, it
 reloads the running tool. Luciole watches only its own folder, so `theme.lua` writes its

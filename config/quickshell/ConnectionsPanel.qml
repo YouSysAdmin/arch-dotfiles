@@ -80,14 +80,17 @@ Scope {
   // A change while a poll runs polls again after it (the change isn't missed).
   function refresh() { poll.run(); }
 
+  // The networks around come last: an SSID is anyone's text and can hold the
+  // separator.
   Command {
     id: poll
-    command: ["sh", "-c", "nmcli radio wifi; echo ---; nmcli -t -f TYPE,STATE,CONNECTION,DEVICE device; echo ---; nmcli -t -f NAME,TYPE connection show; echo ---; nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan no; echo ---; ip -4 -o addr show scope global"]
+    command: ["sh", "-c", "nmcli radio wifi; echo ---; nmcli -t -f TYPE,STATE,CONNECTION,DEVICE device; echo ---; nmcli -t -f NAME,TYPE connection show; echo ---; ip -4 -o addr show scope global; echo ---; nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan no"]
     onDone: out => root.parse(out)
   }
 
   function parse(text) {
     const parts = text.split("---\n");
+    const wifi = parts.slice(4).join("---\n");
     root.wifiEnabled = (parts[0] || "").trim() === "enabled";
 
     let eth = "", wdev = "";
@@ -104,7 +107,7 @@ Scope {
     // "2: wlo1    inet 192.168.1.5/24 brd ..." for the devices above only
     // (not VPN tunnels or container bridges).
     const addrs = [];
-    for (const l of lines(parts[4])) {
+    for (const l of lines(parts[3])) {
       const f = l.trim().split(/\s+/);
       if (connected.includes(f[1]) && f[2] === "inet") addrs.push({ device: f[1], ip: f[3].split("/")[0] });
     }
@@ -122,7 +125,7 @@ Scope {
     // One entry per SSID: strongest signal, active if any of its APs is.
     const bySsid = {};
     const list = [];
-    for (const l of lines(parts[3])) {
+    for (const l of lines(wifi)) {
       const f = splitTerse(l);
       const ssid = f[3];
       if (!ssid) continue;
@@ -141,6 +144,10 @@ Scope {
     }
     list.sort((a, b) => (b.active - a.active) || (b.signal - a.signal));
     root.networks = list;
+  }
+  function networkOf(ssid) {
+    return root.networks.find(n => n.ssid === ssid)
+        ?? { ssid: ssid, signal: 0, security: "", secure: false, enterprise: false, active: false, saved: false };
   }
 
   // Asked again while fetching (the network changed): fetched again after.
@@ -170,12 +177,12 @@ Scope {
   }
   Timer {
     interval: 10000
-    running: root.open && root.wifiEnabled
+    running: root.open && root.isNetwork && root.wifiEnabled
     repeat: true
     onTriggered: rescan.run()
   }
   Process {
-    running: root.open
+    running: root.open && root.isNetwork
     command: ["nmcli", "monitor"]
     stdout: SplitParser { onRead: root.refresh() }
   }
@@ -434,32 +441,35 @@ Scope {
             clickable: false
           }
 
+          // By SSID: a new signal level must not rebuild the rows, one may have a
+          // password being typed in it.
           Repeater {
-            model: root.wifiEnabled ? root.networks : []
+            model: ScriptModel { values: root.wifiEnabled ? root.networks.map(n => n.ssid) : [] }
 
             ColumnLayout {
               id: netItem
-              required property var modelData
+              required property string modelData
+              readonly property var net: root.networkOf(modelData)
               Layout.fillWidth: true
               spacing: 0
 
               PanelRow {
-                icon: root.signalIcon(netItem.modelData.signal)
-                text: netItem.modelData.ssid
-                active: netItem.modelData.active
-                detail: root.busy === netItem.modelData.ssid ? (action.connecting ? "Connecting… click to cancel" : "…")
-                    : root.failed === netItem.modelData.ssid ? root.failReason
-                    : netItem.modelData.active ? "Connected"
-                    : (netItem.modelData.saved ? "Saved " : "")
-                      + (netItem.modelData.enterprise && !netItem.modelData.saved ? "802.1X: Network settings " : "")
-                      + (netItem.modelData.secure ? "󰌾" : "")
-                onClicked: root.activate(netItem.modelData)
+                icon: root.signalIcon(netItem.net.signal)
+                text: netItem.net.ssid
+                active: netItem.net.active
+                detail: root.busy === netItem.net.ssid ? (action.connecting ? "Connecting… click to cancel" : "…")
+                    : root.failed === netItem.net.ssid ? root.failReason
+                    : netItem.net.active ? "Connected"
+                    : (netItem.net.saved ? "Saved " : "")
+                      + (netItem.net.enterprise && !netItem.net.saved ? "802.1X: Network settings " : "")
+                      + (netItem.net.secure ? "󰌾" : "")
+                onClicked: root.activate(netItem.net)
               }
 
               // Password field for a new secured network (or a wrong saved password).
               InputField {
                 id: password
-                visible: root.passwordFor === netItem.modelData.ssid
+                visible: root.passwordFor === netItem.net.ssid
                 Layout.fillWidth: true
                 Layout.leftMargin: 38
                 Layout.rightMargin: 10
@@ -467,7 +477,7 @@ Scope {
                 secret: true
                 placeholder: "Password, then Enter"
                 onVisibleChanged: if (visible) { text = ""; focusInput(); }
-                onAccepted: if (text !== "") root.connectWithPassword(netItem.modelData, text)
+                onAccepted: if (text !== "") root.connectWithPassword(netItem.net, text)
                 onEscaped: root.passwordFor = ""
               }
             }

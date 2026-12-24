@@ -64,8 +64,11 @@ Scope {
 
       onVisibleChanged: if (visible) {
         root.selected = 0;
+        moves.reset();
         keys.forceActiveFocus();
       }
+
+      PointerMoves { id: moves }
 
       MouseArea {
         anchors.fill: parent
@@ -139,10 +142,13 @@ Scope {
             }
 
             MouseArea {
+              id: area
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onEntered: root.selected = button.index
+              // Not a pointer that only rests there as the menu opens.
+              onEntered: if (moves.moved(area)) root.selected = button.index
+              onPositionChanged: if (moves.moved(area)) root.selected = button.index
               onClicked: root.run(button.index)
             }
           }

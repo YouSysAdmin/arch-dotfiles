@@ -40,6 +40,17 @@ has_profile() {
   [[ " $(hardware_profiles) $(feature_profiles) " == *" $1 "* ]]
 }
 
+# A system battery, so a laptop (not a mouse's or a headset's: those have scope
+# Device). hypr/settings.lua checks the same way.
+has_battery() {
+  local dir
+  for dir in /sys/class/power_supply/*/; do
+    [[ $(cat "$dir/type" 2>/dev/null) == Battery ]] || continue
+    [[ $(cat "$dir/scope" 2>/dev/null) == Device ]] || return 0
+  done
+  return 1
+}
+
 # Whether / is on an encrypted (dm-crypt) device.
 root_encrypted() {
   local src

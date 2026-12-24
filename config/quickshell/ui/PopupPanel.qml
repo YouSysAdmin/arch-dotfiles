@@ -1,6 +1,7 @@
 // A panel over the screen on the focused monitor: a card (Theme.bg, accent
 // border) that Esc or a click outside closes. The content is a component,
-// built once per screen (Variants makes one window each).
+// built once per screen (Variants makes one window each), the first time the
+// panel opens there, and kept after that.
 //   PopupPanel {
 //     id: panel
 //     open: Panels.battery
@@ -15,7 +16,9 @@
 //
 // Ids inside the content aren't reachable from outside it: give the content's
 // root item functions and call them through `item` (or `onShown`), or let the
-// content read the panel's own state. The content can size itself to the screen
+// content read the panel's own state. `item` is null until the first opening. A
+// closed panel's content stays alive: don't load or compute anything costly in
+// it while `open` is false. The content can size itself to the screen
 // with QsWindow.window.width / height.
 
 import Quickshell
@@ -90,6 +93,7 @@ Scope {
       id: win
       required property var modelData
 
+      property bool built: false
       readonly property Item body: root.scrollable ? scrollLoader.item : fixedLoader.item
       function focusKeys() { keys.forceActiveFocus(); }
       function edit(action) {
@@ -110,6 +114,7 @@ Scope {
       WlrLayershell.namespace: root.namespace
 
       onVisibleChanged: if (visible) {
+        built = true;
         keys.forceActiveFocus();
         root.item = body;
         root.shown(body);
@@ -158,7 +163,7 @@ Scope {
 
         Loader {
           id: fixedLoader
-          active: !root.scrollable
+          active: win.built && !root.scrollable
           anchors { fill: parent; margins: root.padding }
           sourceComponent: root.content
         }
@@ -172,7 +177,7 @@ Scope {
 
           Loader {
             id: scrollLoader
-            active: root.scrollable
+            active: win.built && root.scrollable
             width: parent.width
             sourceComponent: root.content
           }

@@ -18,11 +18,15 @@ Singleton {
   function refresh() { check.run() }
 
   // checkupdates uses a temporary copy of the sync database, so it never
-  // touches the system one. Exit code 2 just means "no updates".
+  // touches the system one. Exit code 2 just means "no updates", 1 that the
+  // check failed (offline, ...): no output then, and the last count stays.
   Command {
     id: check
-    command: ["sh", "-c", "{ checkupdates 2>/dev/null; command -v yay >/dev/null && yay -Qua 2>/dev/null; } | grep -c ."]
-    onDone: out => root.count = parseInt(out) || 0
+    command: ["sh", "-c", "repo=$(checkupdates 2>/dev/null); [ $? -eq 1 ] && exit 1; { printf '%s\\n' \"$repo\"; command -v yay >/dev/null && yay -Qua 2>/dev/null; } | grep -c ."]
+    onDone: out => {
+      const n = parseInt(out);
+      if (!isNaN(n)) root.count = n;
+    }
   }
 
   // Update in a floating terminal; count again when it closes.

@@ -76,7 +76,7 @@ modes=$(v4l2-ctl -d "$device" --list-formats-ext 2>/dev/null | awk '
   mjpg && /Interval: Discrete/ {
     fps = $4; gsub(/[()]/, "", fps)
     if (fps + 0 >= 29.9 && w > 0) print w, h
-  }' | sort -n -k2 -u)
+  }' | sort -n -u -k2,2 -k1,1)
 
 # shellcheck disable=SC2054  # the commas are mpv's, inside one option
 args=(

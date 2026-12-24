@@ -17,6 +17,7 @@ Scope {
   readonly property var entries: [{ name: "", empty: true }].concat(Desks.list)
   property int current: 0
   onOpenChanged: if (open) {
+    moves.reset();
     Desks.refresh();
     current = Math.max(0, entries.findIndex(d => d.name === Desks.current));
   }
@@ -33,6 +34,8 @@ Scope {
     Panels.settingsPage = "workspaces";
     Panels.settings = true;
   }
+
+  PointerMoves { id: moves }
 
   PopupPanel {
     open: root.open
@@ -72,52 +75,38 @@ Scope {
       Repeater {
         model: root.entries
 
-        Rectangle {
+        ListRow {
           id: row
           required property var modelData
           required property int index
-          readonly property bool selected: index === root.current
           readonly property bool isOpen: modelData.name === Desks.current
-          Layout.fillWidth: true
-          implicitHeight: 44
-          color: selected || rowArea.containsMouse ? Theme.selection : "transparent"
+          selected: index === root.current
+          pointer: moves
+          onPicked: root.current = row.index
+          onClicked: root.choose(row.index)
 
-          MouseArea {
-            id: rowArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onEntered: root.current = row.index
-            onClicked: root.choose(row.index)
+          Label {
+            text: row.isOpen ? "󰄬" : row.modelData.empty ? "󰝤" : "󰕰"
+            color: row.isOpen ? Theme.accent : Theme.fgDark
+            font.pixelSize: 16
           }
-
-          RowLayout {
-            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-            spacing: 10
-
+          ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 0
             Label {
-              text: row.isOpen ? "󰄬" : row.modelData.empty ? "󰝤" : "󰕰"
-              color: row.isOpen ? Theme.accent : Theme.fgDark
-              font.pixelSize: 16
-            }
-            ColumnLayout {
               Layout.fillWidth: true
-              spacing: 0
-              Label {
-                Layout.fillWidth: true
-                text: row.modelData.empty ? "Empty" : row.modelData.name
-                color: row.isOpen ? Theme.accent : Theme.fgBright
-                font.bold: row.isOpen
-                elide: Text.ElideRight
-              }
-              Label {
-                Layout.fillWidth: true
-                text: row.modelData.empty ? "Close every window, no desk open"
-                    : (row.modelData.workspaces.length > 1 ? "workspaces " : "workspace ") + row.modelData.workspaces.join(", ") + " · " + row.modelData.windows.join(", ")
-                color: Theme.fgDark
-                font.pixelSize: 10
-                elide: Text.ElideRight
-              }
+              text: row.modelData.empty ? "Empty" : row.modelData.name
+              color: row.isOpen ? Theme.accent : Theme.fgBright
+              font.bold: row.isOpen
+              elide: Text.ElideRight
+            }
+            Label {
+              Layout.fillWidth: true
+              text: row.modelData.empty ? "Close every window, no desk open"
+                  : (row.modelData.workspaces.length > 1 ? "workspaces " : "workspace ") + row.modelData.workspaces.join(", ") + " · " + row.modelData.windows.join(", ")
+              color: Theme.fgDark
+              font.pixelSize: 10
+              elide: Text.ElideRight
             }
           }
         }

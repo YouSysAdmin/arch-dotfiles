@@ -31,7 +31,7 @@ BarText {
       Panels.audio = !Panels.audio;
     }
   }
-  onScrolled: delta => {
-    if (audio) audio.volume = Math.max(0, Math.min(1, audio.volume + (delta > 0 ? 0.05 : -0.05)));
+  onScrolled: up => {
+    if (audio) audio.volume = Math.max(0, Math.min(1, audio.volume + (up ? 0.05 : -0.05)));
   }
 }

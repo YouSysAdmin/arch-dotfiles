@@ -8,7 +8,7 @@
 // IPC (target "tunnels"): toggle (panel), toggleAll (all down, or the last
 // one used up).
 //
-// Settings (shell.plugins entry): refresh_seconds (10), stale_seconds (180:
+// Settings (shell.plugins entry): refresh_seconds (10, while a tunnel is up), stale_seconds (180:
 // no data received for this long on a keepalive tunnel marks it), notify
 // (true), import_dir (default: Downloads).
 

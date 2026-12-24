@@ -19,7 +19,7 @@
 #
 # --why reads NetworkManager's journal (the OpenVPN log goes there) and prints
 # one line saying what went wrong, or nothing.
-# 
+#
 # Handshake times need root (`wg show`), so they're left out: Main.qml judges a
 # WireGuard tunnel by whether its rx counter moves.
 
@@ -27,6 +27,7 @@ import calendar
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -156,7 +157,7 @@ def vpn_data(value):
     return out
 
 
-def tunnels(addrs, foreign):
+def tunnels(addrs, foreign, certs):
     out = []
     text = run(["nmcli", "-t", "-e", "yes", "-f", "NAME,UUID,TYPE,DEVICE,STATE,AUTOCONNECT,FILENAME", "connection", "show"])
     for line in text.splitlines():
@@ -204,7 +205,7 @@ def tunnels(addrs, foreign):
             remote = remote.split(",")[0].strip()
             t["peers"] = [{"endpoint": remote, "allowed": [], "keepalive": 0}] if remote else []
             t["full"] = info.get("ipv4.never-default") != "yes"
-            t["certEnd"] = cert_end([data.get("ca", ""), data.get("cert", "")])
+            t["certEnd"] = cert_end([data.get("ca", ""), data.get("cert", "")], certs)
             # A VPN's DEVICE is the one it runs over; its own is GENERAL.IP-IFACE.
             t["device"] = run(["nmcli", "-g", "GENERAL.IP-IFACE", "connection", "show", "uuid", uuid]).strip() \
                 if state == "activated" else ""
@@ -215,22 +216,60 @@ def tunnels(addrs, foreign):
     return out
 
 
-def cert_end(paths):
+def cert_cache():
+    """Certificate dates read before, so openssl runs once per file and not at every poll."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return os.path.join(runtime, "tunnels-certs.json") if runtime else ""
+
+
+def load_certs():
+    try:
+        with open(cert_cache()) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_certs(certs):
+    path = cert_cache()
+    if not path:
+        return
+    try:
+        with open(path + ".tmp", "w") as f:
+            json.dump(certs, f)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+
+
+def cert_end(paths, certs):
     """Epoch when the first of these PEM certificates expires, or 0."""
-    ends = []
-    for path in paths:
-        if not path.startswith("/") or not os.path.isfile(path):
-            continue
-        out = run(["openssl", "x509", "-noout", "-enddate", "-in", path])
-        m = re.match(r"notAfter=(.+)", out.strip())
-        if not m:
-            continue
-        # "Jun  1 12:00:00 2027 GMT"
+    ends = [end for end in (one_cert_end(p, certs) for p in paths) if end]
+    return min(ends) if ends else 0
+
+
+def one_cert_end(path, certs):
+    """One certificate's end, from `certs` ({path: [mtime, size, end]}) while the file is the same."""
+    if not path.startswith("/") or not os.path.isfile(path):
+        return 0
+    try:
+        st = os.stat(path)
+    except OSError:
+        return 0
+    known = certs.get(path)
+    if isinstance(known, list) and known[:2] == [st.st_mtime_ns, st.st_size]:
+        return known[2]
+    end = 0
+    # "notAfter=Jun  1 12:00:00 2027 GMT"
+    m = re.match(r"notAfter=(.+)", run(["openssl", "x509", "-noout", "-enddate", "-in", path]).strip())
+    if m:
         try:
-            ends.append(calendar.timegm(time.strptime(m.group(1).strip(), "%b %d %H:%M:%S %Y %Z")))
+            end = calendar.timegm(time.strptime(m.group(1).strip(), "%b %d %H:%M:%S %Y %Z"))
         except ValueError:
             pass
-    return min(ends) if ends else 0
+    certs[path] = [st.st_mtime_ns, st.st_size, end]
+    return end
 
 
 # What an OpenVPN log says went wrong, first match wins: a rejected certificate
@@ -310,7 +349,11 @@ def main():
         return
     addrs = addresses()
     foreign = set()
-    ts = tunnels(addrs, foreign)
+    certs = load_certs()
+    before = json.dumps(certs)
+    ts = tunnels(addrs, foreign, certs)
+    if json.dumps(certs) != before:
+        save_certs(certs)
     owned = {t["device"] for t in ts if t["device"]} | foreign
     unmanaged = []
     for dev in wireguard_devices():
@@ -319,7 +362,7 @@ def main():
         rx, tx = traffic(dev)
         unmanaged.append({"device": dev, "addresses": addrs.get(dev, []), "rx": rx, "tx": tx})
     print(json.dumps({
-        "nmcli": bool(run(["nmcli", "-v"])),
+        "nmcli": shutil.which("nmcli") is not None,
         "tunnels": ts,
         "unmanaged": unmanaged,
         "imports": imports(sys.argv[1] if len(sys.argv) > 1 else "", {t["name"] for t in ts}),

@@ -4,7 +4,7 @@ pragma Singleton
 // icon. The work is done by misc/bin/screenshot (grim, satty) and
 // misc/bin/screenrecord (gpu-screen-recorder). A recording in progress is
 // $XDG_RUNTIME_DIR/screenrecord.json ({ pid, start, file }, written by
-// screenrecord, gone when it stops), checked every second.
+// screenrecord, gone when it stops), watched: also seen when it's created.
 //
 // The panel's switches (audio, microphone, fps) go to
 // ~/.local/state/screenrecord.json and win over the `screenrecord` table in
@@ -31,10 +31,13 @@ Singleton {
   FileView {
     id: stateFile
     path: Util.runtime("screenrecord.json")
+    watchChanges: true
     printErrors: false
+    onFileChanged: reload()
     onLoaded: {
       try {
         const d = JSON.parse(text());
+        root.now = Date.now();
         root.start = Number(d.start) || Date.now();
         root.file = String(d.file || "");
         root.recording = true;
@@ -44,15 +47,12 @@ Singleton {
     }
     onLoadFailed: root.recording = false
   }
+  // The elapsed time.
   Timer {
     interval: 1000
     repeat: true
-    running: true
-    triggeredOnStart: true
-    onTriggered: {
-      root.now = Date.now();
-      stateFile.reload();
-    }
+    running: root.recording
+    onTriggered: root.now = Date.now()
   }
 
   // Switches: the panel's choice, else settings.lua.

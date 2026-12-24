@@ -63,7 +63,10 @@ except ImportError:
 def valid_url(s):
     if len(s) > 2048 or any(c.isspace() for c in s):
         return False
-    u = urllib.parse.urlsplit(s)
+    try:
+        u = urllib.parse.urlsplit(s)
+    except ValueError:  # e.g. "https://[name]/": not an IPv6 address
+        return False
     return u.scheme in ("http", "https", "webcal") and bool(u.netloc)
 
 
@@ -142,7 +145,10 @@ def links_of(ev, description_raw):
     for url in found:
         url = url.rstrip(".,;:!?)]}")
         # Google wraps links in description as google.com/url?q=<link>.
-        u = urllib.parse.urlsplit(url)
+        try:
+            u = urllib.parse.urlsplit(url)
+        except ValueError:  # a template like https://[company].zoom.us
+            continue
         if u.netloc in ("www.google.com", "google.com") and u.path == "/url":
             url = (urllib.parse.parse_qs(u.query).get("q") or [url])[0]
         if url.startswith("http://"):

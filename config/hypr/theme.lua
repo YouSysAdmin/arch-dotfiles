@@ -27,7 +27,7 @@
 --                  font settings (gsettings)
 --   mpv.conf       OSD and subtitle font and colors, included by config/mpv/mpv.conf
 --   imv.conf       the whole imv config (it has no includes). ~/.config/imv/config links here
---   fonts.sh       the same for shell: GTK values (bin/install-theme.sh) and
+--   fonts.sh       the same for shell: GTK values (misc/bin/gtk-fonts) and
 --                  FREETYPE_PROPERTIES for stem darkening (config/uwsm/env)
 -- and, straight into ~/.config/luciole/ (Luciole reloads them itself):
 --   colors.toml    the file manager's palette
@@ -167,6 +167,13 @@ local fmt = tostring(lock.clock_format or "")
 if fmt ~= "" and fmt:match("^[%w%%%s:%.,/%-]+$") and #fmt <= 64 then
   lock_clock = "cmd[update:1000] date +'" .. fmt .. "'"
 end
+
+-- The layout's label: keyboard.layouts in capitals ("us,ua": EN, UA).
+local layout_names = {}
+for name in tostring(settings.keyboard.layouts or ""):gmatch("[%w_%-]+") do
+  table.insert(layout_names, (name == "us" or name == "gb") and "EN" or name:upper())
+end
+local lock_layout = #layout_names > 1 and "$LAYOUT[" .. table.concat(layout_names, ",") .. "]" or ""
 
 local c = colors
 
@@ -321,6 +328,8 @@ local files = {
     "$lock_blur = " .. math.floor(lib.clamp(lock.blur_passes, 0, 10, 3)),
     "$lock_brightness = " .. lib.clamp(lock.brightness, 0, 1, 0.5),
     "$lock_clock = " .. lock_clock,
+    "$lock_layout = " .. lock_layout,
+    "$lock_font = " .. hyprlang(fonts.mono),
     -- Fingerprint: hyprlock talks to fprintd itself (D-Bus), next to the password.
     "$lock_fingerprint = " .. tostring(fingerprint),
     "$lock_prompt = Enter Password" .. (lock_fido2 and " or Enter for the key 󰌆" or "") .. (fingerprint and " 󰈷" or ""),
@@ -482,14 +491,7 @@ if changed["mode"] then
   hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme " .. (dark and "prefer-dark" or "prefer-light"))
 end
 if changed["fonts.sh"] then
-  hl.exec_cmd(". " .. lib.shq(M.dir .. "/fonts.sh") .. " && " .. table.concat({
-    "gsettings set org.gnome.desktop.interface font-name \"$FONT_SANS $FONT_UI_SIZE\"",
-    "gsettings set org.gnome.desktop.interface document-font-name \"$FONT_SANS $FONT_UI_SIZE\"",
-    "gsettings set org.gnome.desktop.interface monospace-font-name \"$FONT_MONO $FONT_UI_SIZE\"",
-    "gsettings set org.gnome.desktop.interface font-antialiasing $FONT_ANTIALIAS",
-    "gsettings set org.gnome.desktop.interface font-rgba-order $FONT_RGBA",
-    "gsettings set org.gnome.desktop.interface font-hinting $FONT_HINTING",
-  }, " && "))
+  hl.exec_cmd(lib.shq(os.getenv("HOME") .. "/.local/bin/gtk-fonts"))
 end
 -- Same theme name, new colors: switch away and back so running GTK3 apps
 -- reload it (GTK4/libadwaita apps read gtk4.css at start only).

@@ -45,7 +45,8 @@ shows:
 
 - **At login**: Last opens the desk that was open when you logged out
 - **Close the windows open now**: off, a desk opens next to them
-- **Save the desk you leave**: its windows as they are, before they close
+- **Save the desk you leave**: its windows as they are, before they close. With
+  no windows open, the desk keeps what was saved
 - **Wait for a window**: how long an app gets to show up
 
 ## From a terminal

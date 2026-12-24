@@ -87,9 +87,11 @@ Scope {
       // On opening: an empty search with the keyboard in it, the first item chosen.
       function reset() {
         input.text = "";
-        list.currentIndex = 0;
+        list.toTop();
         input.forceActiveFocus();
       }
+
+      PointerMoves { id: moves }
 
       // Search field
       Item {
@@ -116,22 +118,23 @@ Scope {
           clip: true
           onTextChanged: {
             picker.query = text;
-            list.currentIndex = 0;
+            list.toTop();
           }
 
           Keys.onPressed: event => {
             event.accepted = false;
             picker.keyPressed(event, picker.results[list.currentIndex]);
             if (event.accepted) return;
+            moves.reset();
             const ctrl = event.modifiers & Qt.ControlModifier;
             if (event.key === Qt.Key_Escape) picker.closeRequested();
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-              if (picker.results.length > 0) picker.activated(picker.results[list.currentIndex]);
+              list.activate(list.currentIndex);
             }
-            else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab || (ctrl && event.key === Qt.Key_J)) list.incrementCurrentIndex();
-            else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab || (ctrl && event.key === Qt.Key_K)) list.decrementCurrentIndex();
-            else if (event.key === Qt.Key_PageDown) list.currentIndex = Math.min(list.count - 1, list.currentIndex + picker.maxRows);
-            else if (event.key === Qt.Key_PageUp) list.currentIndex = Math.max(0, list.currentIndex - picker.maxRows);
+            else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab || (ctrl && event.key === Qt.Key_J)) list.select(list.currentIndex + 1);
+            else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab || (ctrl && event.key === Qt.Key_K)) list.select(list.currentIndex - 1);
+            else if (event.key === Qt.Key_PageDown) list.select(list.currentIndex + picker.maxRows);
+            else if (event.key === Qt.Key_PageUp) list.select(list.currentIndex - picker.maxRows);
             else return;
             event.accepted = true;
           }
@@ -179,18 +182,42 @@ Scope {
 
           // When the items change under the selection (a detail updates, a
           // launcher item asks to confirm), stay on the same item: Enter must
-          // never land on another one. Typing still goes back to the top.
+          // never land on another one. Until something is chosen (just opened,
+          // or after typing) it stays at the top, whatever arrives there.
+          // Set by hand, not from currentIndex: a new model puts that back to 0
+          // before onModelChanged runs.
           property string selectedKey: ""
           // An item that went away (deleted): the one now in its place.
           property int selectedIndex: 0
           function keyOf(item) { return item ? String(item.key ?? item.entry?.id ?? item.text ?? "") : ""; }
-          onCurrentIndexChanged: {
-            selectedKey = keyOf(picker.results[currentIndex]);
-            selectedIndex = currentIndex;
+          function toTop() {
+            moves.reset();
+            selectedKey = "";
+            selectedIndex = 0;
+            currentIndex = 0;
+          }
+          function select(i) {
+            selectedIndex = Math.max(0, Math.min(picker.results.length - 1, i));
+            selectedKey = keyOf(picker.results[selectedIndex]);
+            currentIndex = selectedIndex;
+          }
+          function activate(i) {
+            const item = picker.results[i];
+            if (!item) return;
+            select(i);
+            picker.activated(item);
           }
           onModelChanged: {
+            if (selectedKey === "") { currentIndex = 0; return; }
+            // Keys can repeat: the same place first.
+            if (keyOf(picker.results[selectedIndex]) === selectedKey) { currentIndex = selectedIndex; return; }
             const i = picker.results.findIndex(r => keyOf(r) === selectedKey);
-            currentIndex = i >= 0 ? i : Math.max(0, Math.min(selectedIndex, picker.results.length - 1));
+            select(i >= 0 ? i : selectedIndex);
+          }
+
+          WheelHandler {
+            blocking: false
+            onWheel: moves.scrolled()
           }
 
           delegate: Rectangle {
@@ -256,11 +283,13 @@ Scope {
             }
 
             MouseArea {
+              id: rowArea
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onEntered: list.currentIndex = row.index
-              onClicked: picker.activated(row.modelData)
+              onEntered: if (moves.moved(rowArea)) list.select(row.index)
+              onPositionChanged: if (moves.moved(rowArea)) list.select(row.index)
+              onClicked: list.activate(row.index)
             }
           }
         }

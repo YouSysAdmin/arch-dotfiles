@@ -142,7 +142,8 @@ end
 
 -- Minimal JSON: tables, strings, numbers, booleans. Lists become arrays, other
 -- tables objects with their keys as strings. An empty table is written as [].
--- Lua can't tell the two apart, and QML reads it as either.
+-- Lua can't tell the two apart, and QML reads it as either. Keys are sorted, so
+-- the same value always gives the same text (pairs() order changes per load).
 function M.json(value)
   local t = type(value)
   if t == "table" and (next(value) == nil or M.is_list(value)) then
@@ -152,9 +153,12 @@ function M.json(value)
     end
     return "[" .. table.concat(parts, ",") .. "]"
   elseif t == "table" then
+    local keys = {}
+    for k in pairs(value) do table.insert(keys, k) end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
     local parts = {}
-    for k, v in pairs(value) do
-      table.insert(parts, M.json(tostring(k)) .. ":" .. M.json(v))
+    for _, k in ipairs(keys) do
+      table.insert(parts, M.json(tostring(k)) .. ":" .. M.json(value[k]))
     end
     return "{" .. table.concat(parts, ",") .. "}"
   elseif t == "string" then

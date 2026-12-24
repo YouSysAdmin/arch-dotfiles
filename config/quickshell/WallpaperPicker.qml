@@ -15,7 +15,7 @@ import "ui"
 Scope {
   id: root
 
-  property bool open: false
+  readonly property bool open: Panels.wallpaper
   property string current: ""
 
   property string picturesDir: Util.home + "/Pictures"   // until user-dir answers
@@ -30,22 +30,14 @@ Scope {
   }
   readonly property string stateLink: Util.state("wallpaper")
 
-  function toggle() {
-    open = !open;
-    if (open) currentProc.running = true;
-  }
+  onOpenChanged: if (open) currentProc.running = true
 
   function apply(path) {
     if (!path) return;
     // Through uwsm-app so swaybg lives in its own scope, not in the shell's service.
     Quickshell.execDetached(["uwsm-app", "--", "wallpaper", path]);
     current = path;
-    open = false;
-  }
-
-  IpcHandler {
-    target: "wallpaper"
-    function toggle(): void { root.toggle() }
+    Panels.wallpaper = false;
   }
 
   // Path of the current wallpaper, to start the strip on it.
@@ -63,7 +55,7 @@ Scope {
 
   FolderListModel {
     id: files
-    folder: "file://" + root.dir
+    folder: Util.fileUrl(root.dir)
     nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.JPG", "*.JPEG", "*.PNG", "*.WEBP"]
     showDirs: false
     sortField: FolderListModel.Name
@@ -95,7 +87,7 @@ Scope {
     dim: 0.7
     placement: "center"
     padding: 0
-    onCloseRequested: root.open = false
+    onCloseRequested: Panels.wallpaper = false
     onShown: item => item.reset()
 
     Item {
@@ -105,60 +97,25 @@ Scope {
       implicitHeight: 360
 
       // The keyboard in the strip, on the wallpaper in use.
-      function reset() {
-        list.currentIndex = root.indexOf(root.current);
-        list.positionViewAtIndex(list.currentIndex, ListView.Center);
-        list.forceActiveFocus();
-      }
+      function reset() { list.start(root.indexOf(root.current)); }
 
       Connections {
         target: root
         function onCurrentLoaded() {
-          if (!content.win?.visible) return;
-          list.currentIndex = root.indexOf(root.current);
-          list.positionViewAtIndex(list.currentIndex, ListView.Center);
+          if (content.win?.visible) list.show(root.indexOf(root.current));
         }
       }
 
-      ListView {
+      CardStrip {
         id: list
-
-        readonly property int itemWidth: 440
-
+        itemWidth: 440
         anchors { fill: parent; margins: 20; bottomMargin: 44 }
-        orientation: ListView.Horizontal
-        spacing: 16
-        clip: true
         model: files
-        focus: true
-        keyNavigationEnabled: true
-        highlightRangeMode: ListView.StrictlyEnforceRange
-        preferredHighlightBegin: (width - itemWidth) / 2
-        preferredHighlightEnd: (width + itemWidth) / 2
-        highlightMoveDuration: 150
-
-        Keys.onReturnPressed: root.apply(files.get(currentIndex, "filePath"))
-        Keys.onEnterPressed: root.apply(files.get(currentIndex, "filePath"))
-        Keys.onEscapePressed: root.open = false
-        Keys.onPressed: event => {
-          if (event.key === Qt.Key_R && files.count > 0) {
+        onAccepted: root.apply(files.get(currentIndex, "filePath"))
+        onEscaped: Panels.wallpaper = false
+        onKeyPressed: event => {
+          if (event.key === Qt.Key_R && files.count > 0)
             root.apply(files.get(Math.floor(Math.random() * files.count), "filePath"));
-          } else if (event.key === Qt.Key_H) {
-            decrementCurrentIndex();
-          } else if (event.key === Qt.Key_L) {
-            incrementCurrentIndex();
-          }
-        }
-
-        // Mouse wheel / touchpad: one step per notch, touchpad deltas add up.
-        property real wheelAccum: 0
-        WheelHandler {
-          onWheel: event => {
-            const d = event.angleDelta.x !== 0 ? -event.angleDelta.x : event.angleDelta.y;
-            list.wheelAccum += d;
-            while (list.wheelAccum >= 120) { list.decrementCurrentIndex(); list.wheelAccum -= 120; }
-            while (list.wheelAccum <= -120) { list.incrementCurrentIndex(); list.wheelAccum += 120; }
-          }
         }
 
         delegate: Item {
@@ -182,7 +139,7 @@ Scope {
 
             Image {
               anchors { fill: parent; margins: 3 }
-              source: "file://" + cell.filePath
+              source: Util.fileUrl(cell.filePath)
               sourceSize.width: list.itemWidth
               fillMode: Image.PreserveAspectCrop
               asynchronous: true

@@ -45,6 +45,7 @@ Singleton {
   // Notes panel: the note icon's x on screen.
   property real notesX: 0
   property bool themes: false
+  property bool wallpaper: false
   property bool snapshots: false
 
   // Tray menu: the item whose menu is open, and the icon's x on screen.

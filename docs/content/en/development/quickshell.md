@@ -11,6 +11,18 @@ replaces the file): restart the service then.
 - **Panels** open over IPC:
   `qs ipc call launcher|clipboard|keybindings|network|bluetooth|audio|battery|display|settings|asus|media|calendar|notes|notifications|power|wallpaper|themes|snapshots toggle`.
 
+- **Settings:** `Settings.get(key, fallback)` gives the top-level keys of `hypr-settings.json`. Each
+  key changes only when its own value did, so a Hyprland reload doesn't rebuild the bar or the
+  plugins. That compares JSON text and needs the sorted keys of `lib.json`.
+
+- **Shared by the monitors:** the bar and its widgets exist once per screen, so what they show comes
+  from singletons. `NetworkState.qml` runs the one `nmcli monitor` (its `changed` signal is for
+  others too, like the tunnels plugin), `KeyboardState.qml` follows the layout.
+
+- **Bar icons with a panel** are a `widgets/PanelIcon.qml` with `panel: "<name in Panels.qml>"`: it
+  measures where the panel goes when it opens, on the focused monitor. Scrolling goes through
+  `widgets/WheelSteps.qml`, which turns a touchpad's small deltas into whole notches.
+
 - **Battery watch:** `PowerWatch.qml` (no window) follows UPower's `onBattery` and the display
   device's percentage (plus a 30 s check) and acts on settings.lua `power`: notifications through
   notify-send (the critical one's id from `-p`, dismissed with `makoctl dismiss -n` when plugged
@@ -45,7 +57,9 @@ replaces the file): restart the service then.
 
 - **Notifications:** mako stays the daemon. `Notifications.qml` reads `makoctl list -j` (on
   screen) and `makoctl history -j` (`max-history` in config/mako/config), reloading when
-  `dbus-monitor` sees `Notify`/`NotificationClosed` on the session bus (30 s timer as fallback).
+  `dbus-monitor` sees `Notify`/`NotificationClosed` or a mako restart (`NameOwnerChanged`) on the
+  session bus. A 5 min timer is the fallback, also for a mode set with `makoctl` elsewhere. The
+  `makoctl` calls run one at a time, so a dismiss can't overtake the action before it.
   mako has no times or read state, so first-seen times, the read mark, cleared and dismissed ids
   live in `$XDG_RUNTIME_DIR/notification-center.json` (reset when mako's ids start over).
   `NotificationsPanel.qml` is the center (`qs ipc call notifications toggle|clearAll`, SUPER+N),
@@ -71,15 +85,25 @@ replaces the file): restart the service then.
   the focused monitor, a card under the bar (`placement` "right" or "top", `anchorX` for a bar
   icon's x), in the middle ("center") or a fifth down ("upper"), with `dim` for a dimmed screen
   (overlay layer). Esc and a click outside emit `closeRequested`. Other keys go to `keyPressed`
-  (set `event.accepted` for the handled ones). The content is a component, built once per screen,
-  so its ids aren't reachable from outside: `onShown: item => item.reset()` calls a function on
+  (set `event.accepted` for the handled ones). The content is a component, built once per screen the
+  first time the panel opens there and kept after that. `item` is null before, and nothing costly
+  should load in it while the panel is closed. Its ids aren't reachable from outside: `onShown: item => item.reset()` calls a function on
   it, `focusKeys()` takes the keyboard back off a text field, and the content sizes itself to the
   screen with `QsWindow.window`. TrayMenu (right-click outside closes it too) and PowerMenu (no
   card) keep their own windows.
 
-- **Singletons for helpers:** `Util` (`state()`, `runtime()`, `bin()` paths, `iconUrl()`,
+- **Singletons for helpers:** `Util` (`state()`, `runtime()`, `bin()` paths, `fileUrl()` for a path as an encoded URL, `iconUrl()`,
   `copy()` to the clipboard, `validUrl()` for outside URLs, `list()`), `Binds` (`hyprctl binds`
   with the modifiers decoded).
+
+- **Running commands:** `ui/Command` runs one process at a time and gives its output and exit code to
+  `onDone`. A `run()` meanwhile follows when it ends, the latest one wins. With `queue: true` each
+  one gets its turn, for changes that don't replace each other.
+
+- **Lists:** models are keys (`ScriptModel` of SSIDs, field names, desk names) and the row looks the
+  rest up, so a poll or a reload doesn't rebuild a row that's being typed in. `ui/PointerMoves` tells
+  a real mouse move from a row that appeared under a resting pointer: only a move selects.
+  `ui/ListRow` has it built in, `ui/CardStrip` is the strip of the theme and wallpaper pickers.
 
 - **Launcher:** desktop entries, most launched first (`~/.local/state/launcher-history.json`),
   plus the shell's own panels and "Play link". Hidden apps: `config/quickshell/launcher-hidden` plus the user's
@@ -88,8 +112,8 @@ replaces the file): restart the service then.
 - **Settings backup:** `misc/bin/settings-backup` keeps its list of files (`files`, `dirs`) at
   the top, as `state/...` / `config/...` paths mapped to `$XDG_STATE_HOME` / `$XDG_CONFIG_HOME`.
   **A new piece of state the user chooses (or a new per-machine file) goes on that list**;
-  generated files, caches and history don't. Import accepts only those paths (plain names, no
-  links, checked before unpacking), saves the current files first, then runs `install-local.sh`
+  generated files, caches and history don't. Import accepts only those paths (any file
+  name without control characters, no `..`, no links, checked before unpacking), saves the current files first, then runs `install-local.sh`
   (git's ignore), `hyprctl reload`, restarts the shell and `wallpaper`.
 
 - **Wallpapers:** `misc/bin/wallpaper <image>` runs swaybg and keeps the choice as a symlink at
@@ -128,7 +152,7 @@ replaces the file): restart the service then.
   panel is off the screen (250 ms). screenrecord runs gpu-screen-recorder (h264 on VA-API here,
   aac audio, one track mixing `default_output` and `default_input`), writes
   `$XDG_RUNTIME_DIR/screenrecord.json` (`{ pid, start, file }`) while recording and removes it at
-  the end; Recorder.qml reloads it every second for the bar. Stopping is SIGINT to that pid (only
+  the end. Recorder.qml watches it, also while it doesn't exist. Stopping is SIGINT to that pid (only
   if its comm is gpu-screen-recorder). The panel's switches go to `~/.local/state/screenrecord.json`
   and win over `settings.screenrecord` (exported as `shell.screenrecord`).
 
@@ -143,10 +167,9 @@ replaces the file): restart the service then.
 - **Desks:** the work is in `misc/bin/desk` (Python, one call at a time through a lock in
   `$XDG_RUNTIME_DIR`). `Desks.qml` (singleton) runs `desk list` whenever
   `~/.local/state/desks.json` changes, and reads `$XDG_RUNTIME_DIR/desks-busy` (what an opening
-  desk waits for) every second for a while after a start, since a watch can't see a file that
-  doesn't exist yet. `widgets/DeskIcon.qml` (first in `widgets/Workspaces.qml`) and `DesksPanel.qml`
-  (`Panels.desksX`) switch, Settings → Workspaces lists them (a section of its own in
-  `SettingsPanel.qml`, after the page's groups). Options: `desks` in settings.lua, passed
+  desk waits for) through a watch, which also sees it being created and removed. `widgets/DeskIcon.qml` (first in `widgets/Workspaces.qml`) and `DesksPanel.qml`
+  (`Panels.desksX`) switch, Settings → Workspaces lists them (`SettingsDesks.qml`,
+  after the page's groups). Options: `desks` in settings.lua, passed
   through `hypr-settings.json`. `desks.enabled` false (`Desks.enabled`) hides the icon, the
   panel and the launcher entry, and `desk login` opens nothing. `hypr/autostart.lua` runs
   `desk login`. IPC target `desks`: `toggle`, `open <name>`.
@@ -203,7 +226,7 @@ replaces the file): restart the service then.
 
 - **Night light:** `Nightlight.qml` (singleton, loaded from shell.qml) works out on/off from
   `shell.nightlight` (settings.lua's `nightlight`) and a manual choice kept in
-  `~/.local/state/quickshell-nightlight.json` (`{ on, until }`, until the next start/stop). It
+  `~/.local/state/quickshell-nightlight.json` (`{ on, until }`, until the next start/stop, or without a schedule until one is turned on). It
   drives hyprsunset.service over IPC (`hyprctl hyprsunset temperature N` / `identity`) on every
   change and once a minute: hyprsunset can't report identity, and after a restart it starts neutral
   (`--identity`, set by `config/systemd/user/hyprsunset.service.d/identity.conf`). There's no

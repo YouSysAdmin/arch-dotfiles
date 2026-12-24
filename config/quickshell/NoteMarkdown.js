@@ -21,7 +21,8 @@
 //     written here, the only raw HTML that gets through. The Markdown importer
 //     colors links from the application palette and ignores linkColor, so the
 //     theme's color can only come in as an inline style. The URL in the tag is
-//     limited to characters that can't leave the attribute.
+//     limited to characters that can't leave the attribute ("&" goes in as an
+//     entity). Not in indented code, which would show the tag as text.
 //
 // Links are only opened through linkTarget(): http(s), mailto, file, and paths
 // relative to the note's folder. The editor's text itself is never rewritten.
@@ -38,6 +39,7 @@ var BOX_DONE = "\u{F0135}";   // nf-md-checkbox_marked_outline
 var MAX_URL = 2048;
 
 var TASK_RE = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+)\[([ xX])\](?=\s|$)/;
+var LIST_RE = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|$)/;
 var FENCE_RE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
 var IMAGE_LINE_RE = /^\s*!\[([^\[\]]*)\]\(\s*(<[^<>\n]*>|[^\s()<>]+)(?:\s+"[^"]*")?\s*\)\s*$/;
 var INLINE_IMAGE_RE = /!\[([^\[\]]*)\]\(\s*(<[^<>\n]*>|[^\s()<>]+)(?:\s+"[^"]*")?\s*\)/g;
@@ -157,13 +159,15 @@ function cssColor(c) {
 }
 
 // An "<a>" tag. href holds only URL characters that can't close the attribute
-// or start a tag ("\"", "'", "<", ">", "&", "\\" and whitespace never match).
-var URL_CHARS = "[^\\s<>\"'&\\\\()\\[\\]`]";
+// or start a tag ("\"", "'", "<", ">", "\\" and whitespace never match, "&" is
+// written as "&amp;"). Parentheses only in pairs, so the one around a link stays out.
+var URL_CHAR = "[^\\s<>\"'\\\\()\\[\\]`]";
+var URL_CHARS = "(?:" + URL_CHAR + "|\\(" + URL_CHAR + "*\\))";
 function anchor(href, label, color, plain) {
   var style = [];
   if (cssColor(color)) style.push("color:" + cssColor(color));
   if (plain) style.push("text-decoration:none");
-  return "<a href=\"" + href + "\"" + (style.length ? " style=\"" + style.join(";") + "\"" : "") + ">"
+  return "<a href=\"" + href.replace(/&/g, "&amp;") + "\"" + (style.length ? " style=\"" + style.join(";") + "\"" : "") + ">"
     + label + "</a>";
 }
 
@@ -179,6 +183,8 @@ function linkify(s, color) {
   if (!cssColor(color)) return s;
   return s.replace(LINK_RE, function (all, slashes, label, url, angled, bare, mail, at) {
     if (angled !== undefined) url = angled;
+    // Inside "[label](url ...)" in a form not matched above: md4c's own link.
+    if (url === undefined && /\]\((?:\\<)?$/.test(s.slice(0, at))) return all;
     // After an escaping backslash the tag would show as text: leave it plain.
     if (url === undefined && backslashesBefore(s, at) % 2 === 1) return all;
     if (url !== undefined) {
@@ -192,8 +198,8 @@ function linkify(s, color) {
     tail = tail ? tail[0] : "";
     var link = bare.slice(0, bare.length - tail.length);
     var href = /^www\./i.test(link) ? "http://" + link : link;
-    // The label can't be a URL md4c would link again: ":" and "." as entities.
-    var label = link.replace(/:/g, "&#58;").replace(/\./g, "&#46;");
+    // The label can't be a URL md4c would link again, or hold emphasis: as entities.
+    var label = link.replace(/[:.&_*~]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
     return anchor(href, label, color, false) + tail;
   });
 }
@@ -261,10 +267,18 @@ function render(text, opts) {
   var segments = [];
   var md = [];
   var code = null;   // { fence, indent, lines }
+  // For indented code: four spaces after a blank line, but not inside a list,
+  // where that's the item's own text.
+  var blank = true;
+  var indented = false;
+  var inList = false;
 
   function flushMd() {
     if (md.length > 0 && md.join("").trim() !== "") segments.push({ kind: "md", text: md.join("\n") });
     md = [];
+    // The next segment is a document of its own.
+    blank = true;
+    indented = inList = false;
   }
 
   for (var n = 0; n < lines.length; n++) {
@@ -296,6 +310,15 @@ function render(text, opts) {
         continue;
       }
       // Not shown: a link instead, through the inline rewrite below.
+    }
+    var wasBlank = blank;
+    blank = line.trim() === "";
+    if (LIST_RE.test(line)) inList = true;
+    else if (wasBlank && /^ ?\S/.test(line)) inList = false;
+    indented = !blank && !inList && (wasBlank || indented) && /^(?: {4}| {0,3}\t)/.test(line);
+    if (indented) {
+      md.push(escapeLine(line));
+      continue;
     }
     var task = line.match(TASK_RE);
     if (task) {

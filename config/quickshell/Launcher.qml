@@ -65,7 +65,7 @@ Scope {
     return root.hidden.some(re => re.test(e.id) || re.test(e.name));
   }
 
-  // System actions: run `cmd` (argv) or `ipc` (qs ipc call <target> <fn>).
+  // System actions: run `cmd` (argv), open `panel` or do `action`.
   // `confirm`: shown in place of the detail after the first Enter; the second runs it.
   readonly property var system: [
     { text: "Update system", detail: PackageUpdates.count > 0 ? `${PackageUpdates.count} updates waiting` : "Packages (pacman, AUR)", icon: "󰚰", action: "update", keywords: "upgrade pacman yay packages updates" },
@@ -74,18 +74,18 @@ Scope {
     { text: "Log out", detail: "End the session", icon: "󰍃", cmd: ["uwsm", "stop"], confirm: "Enter again to log out", keywords: "logout log out exit session power" },
     { text: "Reboot", detail: "Restart the computer", icon: "󰜉", cmd: ["systemctl", "reboot"], confirm: "Enter again to reboot", keywords: "restart reboot power" },
     { text: "Shutdown", detail: "Turn the computer off", icon: "󰐥", cmd: ["systemctl", "poweroff"], confirm: "Enter again to shut down", keywords: "shutdown power off poweroff turn off" },
-    { text: "Desks", detail: Desks.current !== "" ? `Open: ${Desks.current}` : "Switch between saved desktops", icon: "󰕰", ipc: ["desks", "toggle"], keywords: "desk desks layout workspace session switch" },
-    { text: "Power menu", detail: "Lock, suspend, hibernate, log out, reboot, shut down", icon: "󰐥", ipc: ["power", "toggle"], bind: "Power menu", keywords: "power session" },
-    { text: "Do not disturb", detail: Notifications.dnd ? "On: turn off" : "Off: turn on", icon: Notifications.dnd ? "󰂛" : "󰂚", ipc: ["notifications", "toggleDnd"], bind: "Toggle do not disturb", keywords: "dnd notifications silence quiet focus" },
-    { text: "Night light", detail: Nightlight.active ? "On: turn off" : "Off: turn on", icon: "󰖔", ipc: ["nightlight", "toggle"], bind: "Night light on/off", keywords: "night light warm sunset blue" },
-    { text: "Notifications", detail: "Notification center", icon: "󰂚", ipc: ["notifications", "toggle"], bind: "Notification center", keywords: "notification center history" },
+    { text: "Desks", detail: Desks.current !== "" ? `Open: ${Desks.current}` : "Switch between saved desktops", icon: "󰕰", panel: "desks", keywords: "desk desks layout workspace session switch" },
+    { text: "Power menu", detail: "Lock, suspend, hibernate, log out, reboot, shut down", icon: "󰐥", panel: "power", bind: "Power menu", keywords: "power session" },
+    { text: "Do not disturb", detail: Notifications.dnd ? "On: turn off" : "Off: turn on", icon: Notifications.dnd ? "󰂛" : "󰂚", action: "dnd", bind: "Toggle do not disturb", keywords: "dnd notifications silence quiet focus" },
+    { text: "Night light", detail: Nightlight.active ? "On: turn off" : "Off: turn on", icon: "󰖔", action: "nightlight", bind: "Night light on/off", keywords: "night light warm sunset blue" },
+    { text: "Notifications", detail: "Notification center", icon: "󰂚", panel: "notifications", bind: "Notification center", keywords: "notification center history" },
     { text: "Screenshot", detail: "Select a region", icon: "󰹑", shot: "region", bind: "Screenshot region", keywords: "screenshot region capture print" },
     { text: "Screenshot screen", detail: "The whole screen", icon: "󰍹", shot: "output", bind: "Screenshot screen", keywords: "screenshot screen capture print" },
-    { text: "Clipboard history", detail: "Copied text and images", icon: "󰅌", ipc: ["clipboard", "toggle"], bind: "Clipboard history", keywords: "clipboard copy paste history" },
-    { text: "Keybindings", detail: "All keyboard shortcuts", icon: "󰌌", ipc: ["keybindings", "toggle"], bind: "Keybindings", keywords: "keys shortcuts bindings help" },
-    { text: "Audio", detail: "Outputs, inputs, per-app volume", icon: "󰕾", ipc: ["audio", "toggle"], bind: "Audio panel", keywords: "sound volume speaker microphone" },
-    { text: "Bluetooth", detail: "Devices, headphones", icon: "󰂯", ipc: ["bluetooth", "toggle"], bind: "Bluetooth panel", keywords: "bluetooth headphones devices pair" },
-    { text: "Network", detail: "Wi-Fi, VPN", icon: "󰖩", ipc: ["network", "toggle"], bind: "Network panel", keywords: "wifi wi-fi network vpn internet" },
+    { text: "Clipboard history", detail: "Copied text and images", icon: "󰅌", panel: "clipboard", bind: "Clipboard history", keywords: "clipboard copy paste history" },
+    { text: "Keybindings", detail: "All keyboard shortcuts", icon: "󰌌", panel: "keybindings", bind: "Keybindings", keywords: "keys shortcuts bindings help" },
+    { text: "Audio", detail: "Outputs, inputs, per-app volume", icon: "󰕾", panel: "audio", bind: "Audio panel", keywords: "sound volume speaker microphone" },
+    { text: "Bluetooth", detail: "Devices, headphones", icon: "󰂯", panel: "bluetooth", bind: "Bluetooth panel", keywords: "bluetooth headphones devices pair" },
+    { text: "Network", detail: "Wi-Fi, VPN", icon: "󰖩", panel: "network", bind: "Network panel", keywords: "wifi wi-fi network vpn internet" },
   ].map(i => Object.assign({ system: true }, i))
 
   // Keybinding per description (hyprctl binds, Binds.qml), read when the launcher opens.
@@ -159,28 +159,37 @@ Scope {
     { text: "Display", detail: "Night light, refresh rate and scale", icon: "󰍹", panel: "display", bind: "Display panel (refresh rate, scale)", keywords: "monitor screen resolution hz night light sunset" },
     { text: "Theme", detail: "Color theme", icon: "󰏘", panel: "themes", bind: "Theme picker", keywords: "colors palette dark light" },
     { text: "Wallpaper", detail: "Desktop background", icon: "󰸉", panel: "wallpaper", bind: "Wallpaper picker", keywords: "background image" },
-    ...root.system.filter(p => p.ipc?.[0] !== "desks" || Desks.enabled),
+    ...root.system.filter(p => p.panel !== "desks" || Desks.enabled),
     ...(root.hasSnapshots ? [{ text: "Snapshots", detail: "Btrfs snapshots of /, roll back", icon: "󰁯", panel: "snapshots", keywords: "snapper btrfs backup restore rollback undo update" }] : []),
   ]
 
+  // The desktop entries as items. On their own, so a changed count or window
+  // title doesn't look every icon up again.
+  readonly property var desktopItems: (DesktopEntries.applications.values || [])
+    .filter(e => !e.noDisplay && !root.isHidden(e))
+    .map(e => ({
+      text: e.name,
+      detail: e.genericName || "",
+      image: Util.iconUrl(e.icon),
+      icon: "󰣆",
+      keywords: (e.keywords || []).join(" ") + " " + e.id + " " + (e.comment || ""),
+      entry: e,
+    }))
+
+  // Only while it's open: titles of minimized windows can change all the time.
   readonly property var apps: {
+    if (!Panels.launcher) return [];
     const c = root.counts;
     const shellItems = root.panels.map(p => {
-      const id = "shell:" + (p.panel || p.action || p.text) + (p.playlist ? ":" + p.playlist : "");
+      // The launch counts are kept by it. System actions go by their text: the
+      // Audio panel isn't the "audio" action (play a link).
+      const name = p.system && p.action !== "update" ? p.text : p.panel || p.action || p.text;
+      const id = "shell:" + name + (p.playlist ? ":" + p.playlist : "");
       const keys = p.bind ? root.bindKeys[p.bind] : "";
       const detail = root.confirming === id ? p.confirm : [p.detail, keys].filter(x => x).join("  ·  ");
       return Object.assign({ image: "", entry: { id: id } }, p, { detail: detail });
     });
-    const list = shellItems.concat((DesktopEntries.applications.values || [])
-      .filter(e => !e.noDisplay && !root.isHidden(e))
-      .map(e => ({
-        text: e.name,
-        detail: e.genericName || "",
-        image: Util.iconUrl(e.icon),
-        icon: "󰣆",
-        keywords: (e.keywords || []).join(" ") + " " + e.id + " " + (e.comment || ""),
-        entry: e,
-      })));
+    const list = shellItems.concat(root.desktopItems);
     list.sort((a, b) => ((c[b.entry.id] || 0) - (c[a.entry.id] || 0)) || a.text.localeCompare(b.text));
     // Minimized windows first: picking one brings it back.
     const minimized = Minimized.windows.map(w => ({
@@ -244,8 +253,12 @@ Scope {
       Quickshell.execDetached(app.cmd);
       return;
     }
-    if (app.ipc) {
-      Quickshell.execDetached(["qs", "ipc", "call"].concat(app.ipc));
+    if (app.action === "dnd") {
+      Notifications.toggleDnd();
+      return;
+    }
+    if (app.action === "nightlight") {
+      Nightlight.toggle();
       return;
     }
     // After the launcher has closed, so the region selection gets the screen.
@@ -280,8 +293,6 @@ Scope {
     if (app.action === "play" || app.action === "audio") {
       clipboard.mode = app.action;
       clipboard.run();
-    } else if (app.panel === "wallpaper") {
-      Quickshell.execDetached(["qs", "ipc", "call", "wallpaper", "toggle"]);
     } else if (app.panel) {
       Panels[app.panel] = true;
     } else if (e.runInTerminal) {

@@ -31,20 +31,12 @@ Singleton {
   function remove(name) { run(["delete", name]); }
   function empty() { run(["empty"]); }
 
-  function run(args) {
-    Quickshell.execDetached([Util.bin("desk")].concat(args));
-    root.watch();
-  }
-  // Seconds left to look for the busy file. A watch doesn't see a file that
-  // doesn't exist yet, so after a start (here, or a desks.json change from
-  // `desk` run elsewhere) it's read every second for a while.
-  property int polls: 0
-  function watch() { root.polls = 10; }
-  // desks.json is replaced whole (written aside, then renamed), which a watch
-  // can miss: read the list again when an opening ends, while looking for the
-  // busy file, and when a panel opens.
+  function run(args) { Quickshell.execDetached([Util.bin("desk")].concat(args)); }
+  // Also when an opening ends and when a panel opens, in case a watch missed
+  // desks.json being replaced.
   function refresh() { lister.run(); }
-  onBusyChanged: lister.run()
+  readonly property bool opening: busy !== ""
+  onOpeningChanged: if (!opening) lister.run()
 
   Command {
     id: lister
@@ -63,10 +55,11 @@ Singleton {
     path: Util.state("desks.json")
     watchChanges: true
     printErrors: false
-    onFileChanged: { lister.run(); root.watch(); }
+    onFileChanged: lister.run()
     onLoaded: lister.run()
     onLoadFailed: lister.run()
   }
+  // The watch also sees the file being created and removed.
   FileView {
     id: busyFile
     path: Util.runtime("desks-busy")
@@ -75,15 +68,5 @@ Singleton {
     onFileChanged: reload()
     onLoaded: root.busy = text().trim()
     onLoadFailed: root.busy = ""
-  }
-  Timer {
-    interval: 1000
-    repeat: true
-    running: root.busy !== "" || root.polls > 0
-    onTriggered: {
-      if (root.polls > 0) root.polls--;
-      busyFile.reload();
-      lister.run();
-    }
   }
 }

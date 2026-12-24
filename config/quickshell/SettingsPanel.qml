@@ -53,92 +53,15 @@ Scope {
     onExited: code => root.hasSnapshots = code === 0
   }
 
-  // Passwordless sudo: not a settings.lua value but the system's state, read
-  // with `sudo -k -n true` (-k: a cached password doesn't count). Turning it on
-  // asks for the password through pkexec, so the panel hides meanwhile to let
-  // the polkit agent's window take the keyboard. Turning it off needs none.
-  property bool sudoNoPasswd: false
-  property bool authorizing: false
-  property string sudoError: ""
-  Command {
-    id: checkSudo
-    command: ["sudo", "-k", "-n", "true"]
-    onDone: (out, err, code) => root.sudoNoPasswd = code === 0
-  }
-  Process {
-    id: setSudo
-    stderr: StdioCollector { id: setSudoErr }
-    onExited: code => {
-      root.authorizing = false;
-      // 126/127: the password dialog was dismissed.
-      root.sudoError = code === 0 || code === 126 || code === 127 ? "" : setSudoErr.text.trim();
-      checkSudo.run();
-    }
-  }
-  function setSudoNoPasswd(on) {
-    root.sudoError = "";
-    if (on) {
-      root.authorizing = true;
-      setSudo.command = ["pkexec", "/usr/local/bin/sudo-nopasswd", "on"];
-    } else {
-      setSudo.command = ["sudo", "-n", "/usr/local/bin/sudo-nopasswd", "off"];
-    }
-    setSudo.running = true;
-  }
-
-  // Autologin on tty1: on while ~/.autologin exists. getty looks for the file at
-  // every start (bin/install-system.sh), so creating or removing it is enough.
-  readonly property string autologinFile: Quickshell.env("HOME") + "/.autologin"
-  property bool autologin: false
-  property string autologinError: ""
-  Command {
-    id: checkAutologin
-    command: ["test", "-e", root.autologinFile]
-    onDone: (out, err, code) => root.autologin = code === 0
-  }
-  Command {
-    id: setAutologin
-    onDone: (out, err, code) => {
-      root.autologinError = code === 0 ? "" : err.trim();
-      checkAutologin.run();
-    }
-  }
-  function toggleAutologin() {
-    root.autologinError = "";
-    setAutologin.run(root.autologin ? ["rm", "-f", root.autologinFile] : ["touch", root.autologinFile]);
-  }
-
-  // Kernel log while sleeping: on while ~/.sleep-log exists. The sleep hook
-  // (system/base/usr/lib/systemd/system-sleep/sleep-log) looks for it each time.
-  readonly property string sleepLogFile: Quickshell.env("HOME") + "/.sleep-log"
-  property bool sleepLog: false
-  Command {
-    id: checkSleepLog
-    command: ["test", "-e", root.sleepLogFile]
-    onDone: (out, err, code) => root.sleepLog = code === 0
-  }
-  Command {
-    id: setSleepLog
-    onDone: () => checkSleepLog.run()
-  }
-
-  // Workspaces page, its desks: the desk being renamed, and the one asked to
-  // delete (a second click deletes it).
-  property string deskRenaming: ""
-  property string deskDeleting: ""
+  SettingsSystemState { id: machine }
 
   onOpenChanged: if (open) {
-    root.deskRenaming = "";
-    root.deskDeleting = "";
     Desks.refresh();
     checkSnapshots.running = true;
-    checkSudo.run();
-    root.sudoError = "";
-    checkAutologin.run();
-    root.autologinError = "";
-    checkSleepLog.run();
+    machine.refresh();
     root.query = "";
-    root.values = JSON.parse(JSON.stringify(data?.ui ?? {}));
+    // Still writing the last change: the settings file doesn't have it yet.
+    if (!writer.running) root.values = JSON.parse(JSON.stringify(data?.ui ?? {}));
     if (Panels.settingsPage !== "" && pages.some(p => p.id === Panels.settingsPage)) root.page = Panels.settingsPage;
     Panels.settingsPage = "";
   }
@@ -185,19 +108,26 @@ Scope {
     return lines.join("\n") + "\n";
   }
 
-  // One write at a time. A change made meanwhile is written right after.
-  property bool dirty: false
+  // One write at a time. Of the changes made meanwhile the last one has them
+  // all, and is written right after.
   function save() {
-    if (writer.running) { root.dirty = true; return; }
-    root.dirty = false;
-    writer.command = ["sh", "-c", 'mkdir -p "$(dirname "$1")" && printf "%s" "$2" > "$1.tmp" && mv "$1.tmp" "$1" && hyprctl reload >/dev/null',
-                      "sh", root.data.file, root.lua(root.values)];
-    writer.running = true;
+    writer.run(["sh", "-c", 'mkdir -p "$(dirname "$1")" && printf "%s" "$2" > "$1.tmp" && mv "$1.tmp" "$1" && hyprctl reload >/dev/null',
+                "sh", root.data.file, root.lua(root.values)]);
   }
-  Process {
-    id: writer
-    onExited: if (root.dirty) root.save()
-  }
+  Command { id: writer }
+
+  // Groups and fields by key: the lists show keys and look the rest up, so a
+  // reload (after every change) updates the rows in place. New rows would drop
+  // what's being typed or dragged in them.
+  function groupKey(sec) { return [sec.page, sec.id, sec.title].join("/"); }
+  readonly property var groupKeys: (query === "" ? groupsOf(pageInfo.id)
+      : sections.filter(sec => sec.fields.some(f => matches(sec, f)))).map(groupKey)
+  // Also matched while searching: what isn't a settings.lua field.
+  function matchesWords(words) { return words.some(w => w.includes(root.query.trim().toLowerCase())); }
+  readonly property bool showSystem: query === "" ? pageInfo.id === "system"
+      : matchesWords(["system", "sudo", "password", "passwordless", "autologin", "login", "kernel", "log", "sleep", "hibernate", "suspend", "debug"])
+  readonly property bool showDesks: Desks.enabled && (query === "" ? pageInfo.id === "workspaces"
+      : matchesWords(["desks", "desk", "save", "layout", "workspaces"]))
 
   function matches(section, field) {
     const q = root.query.trim().toLowerCase();
@@ -271,19 +201,14 @@ Scope {
         }
       }
 
-      Text {
-        textFormat: Text.PlainText
+      TextAction {
+        id: reset
         visible: row.field.changed && !row.locked
         text: "Reset"
-        color: resetArea.containsMouse ? Theme.accent : Theme.fgDark
-        font.family: Theme.font
-        font.pixelSize: 11
-        MouseArea {
-          id: resetArea
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: root.set(row.section.id, row.field.key, undefined, row.field.base)
+        onClicked: {
+          // What's being typed is saved first, or it would come back after.
+          reset.forceActiveFocus();
+          root.set(row.section.id, row.field.key, undefined, row.field.base);
         }
       }
 
@@ -332,8 +257,14 @@ Scope {
             function commit() {
               if (num.current !== row.value) root.set(row.section.id, row.field.key, num.current, row.field.base);
             }
+            Connections {
+              target: row
+              // Reset or a change from elsewhere, not under the user's hand.
+              function onValueChanged() { if (!slider.active) num.current = row.value; }
+            }
 
             Slider {
+              id: slider
               Layout.fillWidth: true
               value: (num.current - num.min) / (num.max - num.min)
               onMoved: v => num.current = num.snap(v)
@@ -364,37 +295,33 @@ Scope {
 
         Component {
           id: stringControl
-          Rectangle {
+          InputField {
+            id: input
+            // Last read from the settings or saved to them.
+            property string known: ""
             implicitHeight: 28
-            color: Theme.bgLight
-            border.color: input.activeFocus ? Theme.accent : Theme.muted
-            border.width: 1
+            fontSize: 12
+            selectionColor: Theme.selection
+            placeholder: focused ? "" : "empty"
 
-            TextInput {
-              id: input
-              anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-              verticalAlignment: TextInput.AlignVCenter
-              text: row.value
-              color: Theme.fgBright
-              selectionColor: Theme.selection
-              font.family: Theme.font
-              font.pixelSize: 12
-              clip: true
-              function commit() {
-                if (text !== row.value) root.set(row.section.id, row.field.key, text, row.field.base);
-              }
-              Keys.onReturnPressed: commit()
-              Keys.onEnterPressed: commit()
-              Keys.onEscapePressed: Panels.settings = false
+            function show() {
+              if (!focused || text === known) text = row.value ?? "";
+              known = row.value ?? "";
             }
-            Text {
-              textFormat: Text.PlainText
-              visible: input.text === "" && !input.activeFocus
-              anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-              text: "empty"
-              color: Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 12
+            function commit() {
+              if (text === known) return;
+              known = text;
+              root.set(row.section.id, row.field.key, text, row.field.base);
+            }
+            Component.onCompleted: show()
+            // Saved on Enter, when the field loses focus, or when the page goes away.
+            onAccepted: commit()
+            onFocusedChanged: if (!focused) commit()
+            Component.onDestruction: commit()
+            onEscaped: Panels.settings = false
+            Connections {
+              target: row
+              function onValueChanged() { input.show(); }
             }
           }
         }
@@ -482,37 +409,31 @@ Scope {
     }
   }
 
-  // A group: its title, then its fields.
+  // A group: its title, then its fields (the matching ones while searching).
   component FieldGroup: ColumnLayout {
     id: grp
-    required property var section
-    property var fields: section.fields
+    required property string key
+    readonly property var section: root.sections.find(sec => root.groupKey(sec) === key) ?? ({ fields: [] })
     Layout.fillWidth: true
     spacing: 2
 
-    Text {
-      textFormat: Text.PlainText
-      Layout.leftMargin: 10
-      Layout.topMargin: 8
-      Layout.bottomMargin: 2
-      text: grp.section.title
-      color: Theme.accent
-      font.family: Theme.font
-      font.pixelSize: 12
-      font.bold: true
+    GroupTitle {
+      text: (root.query === "" ? "" : root.pageTitle(grp.section.page) + " · ") + (grp.section.title ?? "")
     }
     Repeater {
-      model: grp.fields
+      model: ScriptModel {
+        values: grp.section.fields.filter(f => root.matches(grp.section, f)).map(f => f.key)
+      }
       Field {
-        required property var modelData
+        required property string modelData
         section: grp.section
-        field: modelData
+        field: grp.section.fields.find(f => f.key === modelData) ?? ({})
       }
     }
   }
 
   PopupPanel {
-    open: root.open && !root.authorizing
+    open: root.open && !machine.authorizing
     namespace: "settings-panel"
     dim: 0.6
     placement: "center"
@@ -530,6 +451,11 @@ Scope {
         search.text = "";
         search.forceActiveFocus();
         flick.contentY = 0;
+      }
+      // A field being typed in saves when it loses focus.
+      Connections {
+        target: root
+        function onOpenChanged() { if (!root.open) search.forceActiveFocus(); }
       }
 
       // Sidebar: search, then the pages.
@@ -749,342 +675,37 @@ Scope {
                 text: modelData.label
                 onClicked: {
                   Panels.settings = false;
-                  if (modelData.panel === "wallpaper") Quickshell.execDetached(["qs", "ipc", "call", "wallpaper", "toggle"]);
-                  else Panels[modelData.panel] = true;
+                  Panels[modelData.panel] = true;
                 }
               }
             }
           }
 
           // System: the machine's state rather than settings.lua values.
-          ColumnLayout {
-            readonly property bool shown: root.query === "" ? root.pageInfo.id === "system"
-                : ["system", "sudo", "password", "passwordless", "autologin", "login", "kernel", "log", "sleep", "hibernate", "suspend", "debug"].some(w => w.includes(root.query.trim().toLowerCase()))
-            visible: shown
-            Layout.fillWidth: true
-            spacing: 2
-
-            Text {
-              textFormat: Text.PlainText
-              Layout.leftMargin: 10
-              Layout.topMargin: 8
-              Layout.bottomMargin: 2
-              text: root.query === "" ? "Security" : "System · Security"
-              color: Theme.accent
-              font.family: Theme.font
-              font.pixelSize: 12
-              font.bold: true
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              Layout.topMargin: 4
-              Layout.bottomMargin: 4
-              spacing: 16
-
-              ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 1
-                Text {
-                  textFormat: Text.PlainText
-                  Layout.fillWidth: true
-                  text: "Passwordless sudo"
-                  color: Theme.fg
-                  font.family: Theme.font
-                  font.pixelSize: 13
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  Layout.fillWidth: true
-                  text: root.sudoError || "sudo without the password prompt. Turning it on asks for it once"
-                  color: root.sudoError ? Theme.red : Theme.fgDark
-                  font.family: Theme.font
-                  font.pixelSize: 11
-                  wrapMode: Text.WordWrap
-                }
-              }
-
-              Toggle {
-                checked: root.sudoNoPasswd
-                onToggled: if (!setSudo.running) root.setSudoNoPasswd(!root.sudoNoPasswd)
-              }
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              Layout.topMargin: 4
-              Layout.bottomMargin: 4
-              spacing: 16
-
-              ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 1
-                Text {
-                  textFormat: Text.PlainText
-                  Layout.fillWidth: true
-                  text: "Autologin"
-                  color: Theme.fg
-                  font.family: Theme.font
-                  font.pixelSize: 13
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  Layout.fillWidth: true
-                  text: root.autologinError || "Straight to the desktop at boot, without the login password (~/.autologin)"
-                  color: root.autologinError ? Theme.red : Theme.fgDark
-                  font.family: Theme.font
-                  font.pixelSize: 11
-                  wrapMode: Text.WordWrap
-                }
-              }
-
-              Toggle {
-                checked: root.autologin
-                onToggled: if (!setAutologin.running) root.toggleAutologin()
-              }
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              Layout.leftMargin: 10
-              Layout.topMargin: 8
-              Layout.bottomMargin: 2
-              text: root.query === "" ? "Troubleshooting" : "System · Troubleshooting"
-              color: Theme.accent
-              font.family: Theme.font
-              font.pixelSize: 12
-              font.bold: true
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              Layout.topMargin: 4
-              Layout.bottomMargin: 4
-              spacing: 16
-
-              ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 1
-                Text {
-                  textFormat: Text.PlainText
-                  Layout.fillWidth: true
-                  text: "Kernel log while sleeping"
-                  color: Theme.fg
-                  font.family: Theme.font
-                  font.pixelSize: 13
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  Layout.fillWidth: true
-                  text: "Suspend and hibernate show the kernel's messages on a text console (tty2), so a hang leaves its last lines on screen (~/.sleep-log)"
-                  color: Theme.fgDark
-                  font.family: Theme.font
-                  font.pixelSize: 11
-                  wrapMode: Text.WordWrap
-                }
-              }
-
-              Toggle {
-                checked: root.sleepLog
-                onToggled: if (!setSleepLog.running) setSleepLog.run(root.sleepLog ? ["rm", "-f", root.sleepLogFile] : ["touch", root.sleepLogFile])
-              }
-            }
+          SettingsSystem {
+            visible: root.showSystem
+            system: machine
+            prefix: root.query === "" ? "" : "System · "
           }
 
           // Groups: the page's, or every matching one while searching.
           Repeater {
-            model: root.query === "" ? root.groupsOf(root.pageInfo.id)
-                : root.sections.filter(sec => sec.fields.some(f => root.matches(sec, f)))
-                    .map(sec => Object.assign({}, sec, {
-                      title: root.pageTitle(sec.page) + " · " + sec.title,
-                      fields: sec.fields.filter(f => root.matches(sec, f)),
-                    }))
+            model: ScriptModel { values: root.groupKeys }
             FieldGroup {
-              required property var modelData
-              section: modelData
+              required property string modelData
+              key: modelData
             }
           }
 
-          // Desks: the saved desks (misc/bin/desk), not settings.lua values. After
-          // the Workspaces page's groups, shown while desks are on.
-          ColumnLayout {
-            visible: Desks.enabled && (root.query === "" ? root.pageInfo.id === "workspaces"
-                : ["desks", "desk", "save", "layout", "workspaces"].some(w => w.includes(root.query.trim().toLowerCase())))
-            Layout.fillWidth: true
-            spacing: 2
-
-            Text {
-              textFormat: Text.PlainText
-              Layout.leftMargin: 10
-              Layout.topMargin: 8
-              Layout.bottomMargin: 2
-              text: root.query === "" ? "Your desks" : "Desks · Your desks"
-              color: Theme.accent
-              font.family: Theme.font
-              font.pixelSize: 12
-              font.bold: true
-            }
-
-            Repeater {
-              model: Desks.list
-
-              RowLayout {
-                id: deskRow
-                required property var modelData
-                readonly property bool isOpen: modelData.name === Desks.current
-                readonly property bool renaming: root.deskRenaming === modelData.name
-                Layout.fillWidth: true
-                Layout.leftMargin: 10
-                Layout.rightMargin: 10
-                Layout.topMargin: 4
-                Layout.bottomMargin: 4
-                spacing: 12
-
-                ColumnLayout {
-                  Layout.fillWidth: true
-                  spacing: 1
-                  visible: !deskRow.renaming
-                  Text {
-                    textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    text: (deskRow.isOpen ? "󰄬 " : "") + deskRow.modelData.name
-                    color: deskRow.isOpen ? Theme.accent : Theme.fg
-                    font.family: Theme.font
-                    font.pixelSize: 13
-                    elide: Text.ElideRight
-                  }
-                  Text {
-                    textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    text: (deskRow.modelData.workspaces.length > 1 ? "workspaces " : "workspace ")
-                        + deskRow.modelData.workspaces.join(", ") + " · " + deskRow.modelData.windows.join(", ")
-                    color: Theme.fgDark
-                    font.family: Theme.font
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                  }
-                }
-                InputField {
-                  id: renameField
-                  visible: deskRow.renaming
-                  Layout.fillWidth: true
-                  placeholder: "New name, then Enter"
-                  maximumLength: 40
-                  onVisibleChanged: if (visible) {
-                    text = deskRow.modelData.name;
-                    focusInput();
-                  }
-                  onAccepted: {
-                    const name = text.trim();
-                    if (name !== "" && name !== deskRow.modelData.name) Desks.rename(deskRow.modelData.name, name);
-                    root.deskRenaming = "";
-                  }
-                  onEscaped: root.deskRenaming = ""
-                }
-
-                TextAction {
-                  visible: !deskRow.renaming
-                  text: deskRow.isOpen ? "Reopen" : "Open"
-                  onClicked: {
-                    Panels.settings = false;
-                    Desks.open(deskRow.modelData.name);
-                  }
-                }
-                TextAction {
-                  visible: !deskRow.renaming
-                  text: "Save windows"
-                  onClicked: Desks.capture(deskRow.modelData.name)
-                }
-                TextAction {
-                  visible: !deskRow.renaming
-                  text: "Rename"
-                  onClicked: {
-                    root.deskDeleting = "";
-                    root.deskRenaming = deskRow.modelData.name;
-                  }
-                }
-                TextAction {
-                  visible: !deskRow.renaming
-                  text: root.deskDeleting === deskRow.modelData.name ? "Sure?" : "Delete"
-                  hover: Theme.red
-                  onClicked: {
-                    if (root.deskDeleting === deskRow.modelData.name) {
-                      Desks.remove(deskRow.modelData.name);
-                      root.deskDeleting = "";
-                    } else {
-                      root.deskDeleting = deskRow.modelData.name;
-                    }
-                  }
-                }
-              }
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              visible: Desks.list.length === 0
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              Layout.topMargin: 4
-              text: "None yet. Arrange windows on your workspaces for a task, then save them here. The bar's desk icon switches between desks."
-              color: Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 11
-              wrapMode: Text.WordWrap
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              Layout.topMargin: 8
-              Layout.bottomMargin: 4
-              spacing: 8
-
-              InputField {
-                id: newDesk
-                Layout.fillWidth: true
-                icon: "󰕰"
-                placeholder: "Save the windows open now as…"
-                maximumLength: 40
-                onAccepted: saveNew.clicked()
-              }
-              Button {
-                id: saveNew
-                Layout.fillWidth: false
-                implicitWidth: 80
-                text: "Save"
-                primary: newDesk.text.trim() !== ""
-                onClicked: {
-                  const name = newDesk.text.trim();
-                  if (name === "") return;
-                  Desks.capture(name);
-                  newDesk.text = "";
-                }
-              }
-            }
-            Text {
-              textFormat: Text.PlainText
-              Layout.fillWidth: true
-              Layout.leftMargin: 10
-              Layout.rightMargin: 10
-              text: "Tiled windows on the workspaces. Floating and minimized ones stay out. A name that exists is replaced."
-              color: Theme.fgDark
-              font.family: Theme.font
-              font.pixelSize: 11
-              wrapMode: Text.WordWrap
-            }
+          // Desks: the saved desks, after the Workspaces page's groups.
+          SettingsDesks {
+            visible: root.showDesks
+            prefix: root.query === "" ? "" : "Desks · "
           }
 
           Text {
             textFormat: Text.PlainText
-            visible: root.query !== "" && !root.sections.some(sec => sec.fields.some(f => root.matches(sec, f)))
+            visible: root.query !== "" && root.groupKeys.length === 0 && !root.showSystem && !root.showDesks
             Layout.leftMargin: 10
             Layout.topMargin: 8
             text: "Nothing matches."

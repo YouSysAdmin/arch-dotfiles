@@ -11,6 +11,9 @@ Item {
   signal moved(real value)
   signal released()           // end of a drag or click, or half a second after scrolling
 
+  // Being dragged or scrolled, `released` still to come.
+  readonly property bool active: area.pressed || settle.running
+
   implicitHeight: 18
 
   function set(v) {
@@ -42,6 +45,7 @@ Item {
   }
 
   MouseArea {
+    id: area
     anchors.fill: parent
     cursorShape: Qt.PointingHandCursor
     onPressed: mouse => root.set(mouse.x / width)

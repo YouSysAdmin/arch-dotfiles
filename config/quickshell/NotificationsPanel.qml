@@ -25,6 +25,7 @@ Scope {
     if (open) {
       readBefore = Notifications.readUpTo;
       current = -1;
+      moves.reset();
       expanded = {};
       now = Date.now();
       Notifications.refresh();
@@ -69,6 +70,8 @@ Scope {
   // What's on screen, in order (keyboard moves).
   readonly property var flat: Notifications.groups.reduce((all, g) => all.concat(shown(g)), [])
   function selected() { return flat[current] ?? null; }
+
+  PointerMoves { id: moves }
 
   PopupPanel {
     open: root.open
@@ -220,7 +223,8 @@ Scope {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: root.current = group.first + row.index
+                    onEntered: if (moves.moved(rowArea)) root.current = group.first + row.index
+                    onPositionChanged: if (moves.moved(rowArea)) root.current = group.first + row.index
                     onClicked: {
                       Notifications.open(row.n);
                       Panels.notifications = false;

@@ -34,9 +34,14 @@ Scope {
 
   // Note texts by index, as last loaded or typed.
   property var contents: []
-  // Notes typed into but not written yet.
+  // Notes typed into but not on disk yet.
   property var dirty: ({})
-  property int current: 0
+  // Notes whose last write failed (shown, tried again on the next save).
+  property var failed: ({})
+  // The note asked for. With fewer notes than that (shell.notes_count lowered)
+  // the last one shows.
+  property int wanted: 0
+  readonly property int current: Math.max(0, Math.min(count - 1, wanted))
   // Over the whole screen instead of a card under the bar.
   property bool full: false
   // The rendered view instead of the editor. Edit by default: the panel is for
@@ -53,12 +58,17 @@ Scope {
     c[i] = text;
     root.contents = c;
   }
+  function mark(name, i, on) {
+    if (!!root[name][i] === on) return;
+    const next = Object.assign({}, root[name]);
+    if (on) next[i] = true;
+    else delete next[i];
+    root[name] = next;
+  }
   // A note changed here (typed, a task box, a pasted image): written soon.
   function edited(i, text) {
     if (text === root.textOf(i)) return;
-    const d = Object.assign({}, root.dirty);
-    d[i] = true;
-    root.dirty = d;
+    root.mark("dirty", i, true);
     root.setContent(i, text);
     saveTimer.restart();
   }
@@ -71,7 +81,7 @@ Scope {
     onLoaded: {
       try {
         const saved = JSON.parse(text());
-        root.current = Math.max(0, Math.min(root.count - 1, saved.current | 0));
+        root.wanted = saved.current | 0;
         root.full = saved.full === true;
         root.view = saved.view === true;
       } catch (e) {}
@@ -81,7 +91,7 @@ Scope {
   function show(i) {
     if (i < 0 || i >= count) return;
     saveNow();
-    current = i;
+    wanted = i;
     remember();
     Panels.notes = true;
   }
@@ -121,12 +131,17 @@ Scope {
     running: root.dir !== ""
   }
 
+  // Always all nine: a note past a lowered shell.notes_count may still have
+  // something to write.
   Instantiator {
     id: files
-    model: root.dir !== "" ? root.count : 0
+    model: root.dir !== "" ? 9 : 0
 
     delegate: FileView {
+      id: file
       required property int index
+      // The text of the last write.
+      property string written: ""
       path: root.path(index)
       watchChanges: true
       printErrors: false
@@ -138,6 +153,23 @@ Scope {
       }
       // No file (yet, or deleted): an empty note.
       onLoadFailed: if (!root.dirty[index] && root.textOf(index) !== "") root.setContent(index, "")
+      // Typed in meanwhile: still dirty, the timer saves that.
+      onSaved: {
+        root.mark("failed", index, false);
+        if (root.textOf(index) === written) root.mark("dirty", index, false);
+      }
+      onSaveFailed: {
+        root.mark("failed", index, true);
+        root.mark("dirty", index, true);
+      }
+      function save(text) {
+        written = text;
+        // A write of the text it already has does nothing and reports nothing.
+        // After a failure it has the text, but the disk doesn't.
+        if (root.failed[index]) setText(text + "\n");
+        else if (text === file.text()) root.mark("dirty", index, false);
+        setText(text);
+      }
     }
   }
 
@@ -145,9 +177,8 @@ Scope {
     for (const key of Object.keys(root.dirty)) {
       const i = +key;
       const f = files.objectAt(i);
-      if (f && root.dir !== "") f.setText(root.textOf(i));
+      if (f && root.dir !== "") f.save(root.textOf(i));
     }
-    root.dirty = {};
   }
 
   // The note's file in the editor, in a terminal: argv, not a shell line.
@@ -190,7 +221,7 @@ Scope {
 
       readonly property int fontSize: root.full ? 15 : 13
       // The view, rendered from the note's text only while it's on screen.
-      readonly property var segments: root.view
+      readonly property var segments: root.open && root.view
           ? Md.render(root.textOf(root.current), {
             dir: root.dir, remoteImages: root.remoteImages,
             colors: { link: String(Theme.accent), box: String(Theme.fgDark), boxDone: String(Theme.green) }
@@ -429,83 +460,41 @@ Scope {
             textFormat: Text.PlainText
             Layout.fillWidth: true
             readonly property string t: root.textOf(root.current)
-            text: `${t.trim() === "" ? 0 : t.trim().split(/\s+/).length} words · ${t.length} chars`
-            color: Theme.fgDark
+            text: root.failed[root.current] ? `Couldn't save ${root.path(root.current)}`
+                : `${t.trim() === "" ? 0 : t.trim().split(/\s+/).length} words · ${t.length} chars`
+            color: root.failed[root.current] ? Theme.red : Theme.fgDark
+            elide: Text.ElideMiddle
             font.family: Theme.font
             font.pixelSize: 11
           }
-          Text {
-            textFormat: Text.PlainText
+          TextAction {
             Layout.rightMargin: 10
             text: root.view ? "󰷈 Write" : "󰈈 View"
-            color: viewArea.containsMouse ? Theme.accent : Theme.fgDark
-            font.family: Theme.font
-            font.pixelSize: 11
-            MouseArea {
-              id: viewArea
-              anchors.fill: parent
-              anchors.margins: -4
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: root.toggleView()
-            }
+            onClicked: root.toggleView()
           }
-          Text {
-            textFormat: Text.PlainText
+          TextAction {
             Layout.rightMargin: 10
             text: root.full ? "󰊔 Small" : "󰊓 Full"
-            color: fullArea.containsMouse ? Theme.accent : Theme.fgDark
-            font.family: Theme.font
-            font.pixelSize: 11
-            MouseArea {
-              id: fullArea
-              anchors.fill: parent
-              anchors.margins: -4
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                root.toggleFull();
-                content.focusMode();
-              }
+            onClicked: {
+              root.toggleFull();
+              content.focusMode();
             }
           }
-          Text {
-            textFormat: Text.PlainText
+          TextAction {
             Layout.rightMargin: 10
             text: "󰏫 Edit"
-            color: editArea.containsMouse ? Theme.accent : Theme.fgDark
-            font.family: Theme.font
-            font.pixelSize: 11
-            MouseArea {
-              id: editArea
-              anchors.fill: parent
-              anchors.margins: -4
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: root.edit()
-            }
+            onClicked: root.edit()
           }
-          Text {
-            textFormat: Text.PlainText
+          TextAction {
             text: copied.running ? "Copied" : "󰆏 Copy"
-            color: copyArea.containsMouse ? Theme.accent : Theme.fgDark
-            font.family: Theme.font
-            font.pixelSize: 11
-            MouseArea {
-              id: copyArea
-              anchors.fill: parent
-              anchors.margins: -4
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                const pos = editor.cursorPosition;
-                editor.selectAll();
-                editor.copy();
-                editor.deselect();
-                editor.cursorPosition = pos;
-                content.focusMode();
-                copied.restart();
-              }
+            onClicked: {
+              const pos = editor.cursorPosition;
+              editor.selectAll();
+              editor.copy();
+              editor.deselect();
+              editor.cursorPosition = pos;
+              content.focusMode();
+              copied.restart();
             }
             Timer { id: copied; interval: 1200 }
           }

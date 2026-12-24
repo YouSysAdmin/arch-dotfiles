@@ -7,7 +7,8 @@ weight: 20
 ## Themes
 
 SUPER+Ctrl+T. The whole desktop changes: the bar and panels, terminals, GTK apps, notifications,
-the lock screen.
+the lock screen. Moving through the list previews each one. Enter or a click keeps it, closing the
+picker any other way brings the old one back.
 
 - **One color:** `colors = { accent = "#..." }` in settings-local.lua.
 - **A theme of your own** is a file in `~/.config/hypr/themes/` next to the repo's (copy one, give

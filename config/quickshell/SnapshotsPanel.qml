@@ -1,6 +1,6 @@
 // Btrfs snapshots of / (snapper), from the settings panel or
 // `qs ipc call snapshots toggle`. Esc or a click outside closes it.
-//   Up/Down   choose        N   new snapshot      Del   delete
+//   Up/Down   choose        N   new snapshot      Del   delete (asks first)
 //   R         roll back to the chosen one (asks first, then pkexec snapshot-rollback)
 //
 // Listing, creating and deleting go through snapperd (wheel is allowed in
@@ -25,78 +25,89 @@ Scope {
   property bool available: false   // snapper answered for config "root"
   property bool loading: false
   property bool creating: false      // description input shown
-  property bool confirm: false       // rollback confirmation shown
+  // Waiting for a yes: "rollback" or "delete" ("": nothing asked), and the
+  // snapshot it's about. Kept apart from `current`, which moves with the list.
+  property string confirm: ""
+  property var asked: null
+  function ask(what) {
+    if (!root.current) return;
+    root.asked = root.current;
+    root.confirm = what;
+  }
   readonly property var current: snapshots[selected] ?? null
 
   onOpenChanged: if (open) {
     root.error = "";
     root.creating = false;
-    root.confirm = false;
+    root.confirm = "";
+    root.selected = 0;
     reload();
   }
 
   function reload() {
     root.loading = true;
-    list.running = true;
+    list.run();
   }
 
-  Process {
+  Command {
     id: list
     command: ["snapper", "--jsonout", "-c", "root", "list"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          const all = JSON.parse(text).root ?? [];
-          root.snapshots = all.filter(s => s.number > 0).reverse().map(s => ({
-            number: s.number,
-            type: s.type ?? "single",
-            pre: s["pre-number"] ?? 0,
-            date: String(s.date ?? "").replace(/:\d\d$/, ""),
-            description: String(s.description ?? ""),
-            important: (s.userdata?.important ?? "") === "yes",
-            cleanup: String(s.cleanup ?? ""),
-          }));
-          root.selected = Math.min(root.selected, Math.max(0, root.snapshots.length - 1));
-          root.available = true;
-        } catch (e) {
-          root.snapshots = [];
-        }
-      }
-    }
-    stderr: StdioCollector { id: listErr }
-    // Also when snapper isn't installed and the process never starts.
-    onRunningChanged: if (!running) root.loading = false
-    onExited: code => {
+    // Also when snapper isn't installed (code -1).
+    onDone: (out, err, code) => {
+      root.loading = list.pending;
       if (code !== 0) {
         root.available = false;
         root.snapshots = [];
-        root.error = listErr.text.trim();
+        root.error = err.trim();
+        return;
       }
+      // Stay on the same snapshot when others came or went. The top one is just
+      // the newest.
+      const number = root.selected > 0 ? root.current?.number : undefined;
+      try {
+        const all = JSON.parse(out).root ?? [];
+        root.snapshots = all.filter(s => s.number > 0).reverse().map(s => ({
+          number: s.number,
+          type: s.type ?? "single",
+          pre: s["pre-number"] ?? 0,
+          date: String(s.date ?? "").replace(/:\d\d$/, ""),
+          description: String(s.description ?? ""),
+          important: (s.userdata?.important ?? "") === "yes",
+          cleanup: String(s.cleanup ?? ""),
+        }));
+        root.available = true;
+      } catch (e) {
+        root.snapshots = [];
+      }
+      const i = root.snapshots.findIndex(s => s.number === number);
+      root.selected = i >= 0 ? i : Math.min(root.selected, Math.max(0, root.snapshots.length - 1));
     }
   }
 
-  // create / delete (snapperd). The output is only needed for errors.
-  Process {
+  // create / delete (snapperd), one after the other. The output is only needed
+  // for errors.
+  Command {
     id: change
-    stderr: StdioCollector { id: changeErr }
-    onExited: code => {
-      root.error = code === 0 ? "" : (changeErr.text.trim() || "snapper failed");
+    queue: true
+    onDone: (out, err, code) => {
+      if (code !== 0) root.error = err.trim() || "snapper failed";
       root.reload();
     }
   }
 
   function create(description) {
     root.creating = false;
+    root.error = "";
     // No cleanup algorithm: kept until deleted here.
-    change.command = ["snapper", "-c", "root", "create", "-t", "single",
-                      "-d", description.trim() || "manual snapshot", "--userdata", "important=yes"];
-    change.running = true;
+    change.run(["snapper", "-c", "root", "create", "-t", "single",
+                "-d", description.trim() || "manual snapshot", "--userdata", "important=yes"]);
   }
 
   function remove() {
-    if (!root.current) return;
-    change.command = ["snapper", "-c", "root", "delete", String(root.current.number)];
-    change.running = true;
+    if (!root.asked) return;
+    root.confirm = "";
+    root.error = "";
+    change.run(["snapper", "-c", "root", "delete", String(root.asked.number)]);
   }
 
   // The rollback asks for the password (polkit agent), so the panel closes
@@ -123,11 +134,11 @@ Scope {
   }
 
   function rollbackTo(reboot) {
-    if (!root.current) return;
-    rollback.number = root.current.number;
+    if (!root.asked) return;
+    rollback.number = root.asked.number;
     rollback.reboot = reboot;
-    rollback.command = ["pkexec", "/usr/local/bin/snapshot-rollback", String(root.current.number)];
-    root.confirm = false;
+    rollback.command = ["pkexec", "/usr/local/bin/snapshot-rollback", String(root.asked.number)];
+    root.confirm = "";
     Panels.snapshots = false;
     rollback.running = true;
   }
@@ -150,9 +161,14 @@ Scope {
     onKeyPressed: event => {
       const n = root.snapshots.length;
       if (event.key === Qt.Key_Escape) {
-        if (!root.confirm) return;
-        root.confirm = false;
-      } else if (root.confirm) {
+        if (root.confirm === "") return;
+        root.confirm = "";
+      } else if (event.key === Qt.Key_Delete) {
+        // Held down it would confirm itself.
+        if (event.isAutoRepeat) {}
+        else if (root.confirm === "") root.ask("delete");
+        else if (root.confirm === "delete") root.remove();
+      } else if (root.confirm !== "") {
         return;
       } else if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
         if (n) root.selected = Math.min(n - 1, root.selected + 1);
@@ -160,10 +176,8 @@ Scope {
         if (n) root.selected = Math.max(0, root.selected - 1);
       } else if (event.key === Qt.Key_N) {
         if (root.available) panel.item.startCreating();
-      } else if (event.key === Qt.Key_Delete) {
-        root.remove();
       } else if (event.key === Qt.Key_R) {
-        if (root.current) root.confirm = true;
+        root.ask("rollback");
       } else {
         return;
       }
@@ -179,7 +193,7 @@ Scope {
       function startCreating() {
         root.creating = true;
         description.text = "";
-        description.forceActiveFocus();
+        description.focusInput();
       }
 
       SectionHeader {
@@ -192,39 +206,18 @@ Scope {
       }
 
       // New snapshot: description, Enter creates.
-      Rectangle {
+      InputField {
+        id: description
         visible: root.creating
         Layout.fillWidth: true
         Layout.leftMargin: 10
         Layout.rightMargin: 10
-        implicitHeight: 30
-        color: Theme.bgLight
-        border.color: description.activeFocus ? Theme.accent : Theme.muted
-        border.width: 1
-
-        TextInput {
-          id: description
-          anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-          verticalAlignment: TextInput.AlignVCenter
-          color: Theme.fgBright
-          selectionColor: Theme.selection
-          font.family: Theme.font
-          font.pixelSize: 12
-          maximumLength: 120
-          clip: true
-          Keys.onReturnPressed: { root.create(text); panel.focusKeys(); }
-          Keys.onEnterPressed: { root.create(text); panel.focusKeys(); }
-          Keys.onEscapePressed: { root.creating = false; panel.focusKeys(); }
-        }
-        Text {
-          textFormat: Text.PlainText
-          visible: description.text === ""
-          anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-          text: "Description, Enter to create (kept until you delete it)"
-          color: Theme.fgDark
-          font.family: Theme.font
-          font.pixelSize: 12
-        }
+        fontSize: 12
+        selectionColor: Theme.selection
+        maximumLength: 120
+        placeholder: "Description, Enter to create (kept until you delete it)"
+        onAccepted: { root.create(text); panel.focusKeys(); }
+        onEscaped: { root.creating = false; panel.focusKeys(); }
       }
 
       Text {
@@ -304,24 +297,26 @@ Scope {
             id: area
             anchors.fill: parent
             hoverEnabled: true
-            onClicked: { root.selected = row.index; root.confirm = false; panel.focusKeys(); }
+            onClicked: { root.selected = row.index; root.confirm = ""; panel.focusKeys(); }
           }
         }
       }
 
       Divider {}
 
-      // Rollback confirmation.
+      // Rollback and delete ask first.
       Text {
         textFormat: Text.PlainText
-        visible: root.confirm && root.current !== null
+        visible: root.confirm !== ""
         Layout.fillWidth: true
         Layout.leftMargin: 10
         Layout.rightMargin: 10
         wrapMode: Text.WordWrap
-        text: root.current
-            ? `Roll / back to #${root.current.number} (${root.current.date})? It takes effect after a reboot. `
+        text: root.confirm === "rollback"
+            ? `Roll / back to #${root.asked.number} (${root.asked.date})? It takes effect after a reboot. `
               + "The current state is kept as a snapshot, so this can be undone. /home and logs are not touched."
+            : root.confirm === "delete"
+            ? `Delete #${root.asked.number} (${root.asked.date})? This can't be undone. Del again deletes it.`
             : ""
         color: Theme.yellow
         font.family: Theme.font
@@ -335,31 +330,37 @@ Scope {
         spacing: 6
 
         Button {
-          visible: root.confirm
+          visible: root.confirm === "rollback"
           text: "Roll back and reboot"
           primary: true
           onClicked: root.rollbackTo(true)
         }
         Button {
-          visible: root.confirm
+          visible: root.confirm === "rollback"
           text: "Roll back, reboot later"
           onClicked: root.rollbackTo(false)
         }
         Button {
-          visible: root.confirm
+          visible: root.confirm === "delete"
+          text: "Delete #" + (root.asked?.number ?? "")
+          primary: true
+          onClicked: root.remove()
+        }
+        Button {
+          visible: root.confirm !== ""
           text: "Cancel"
-          onClicked: root.confirm = false
+          onClicked: root.confirm = ""
         }
 
         Button {
-          visible: !root.confirm && root.current !== null
+          visible: root.confirm === "" && root.current !== null
           text: "Roll back to #" + (root.current?.number ?? "") + "…"
-          onClicked: root.confirm = true
+          onClicked: root.ask("rollback")
         }
         Button {
-          visible: !root.confirm && root.current !== null
-          text: "Delete #" + (root.current?.number ?? "")
-          onClicked: root.remove()
+          visible: root.confirm === "" && root.current !== null
+          text: "Delete #" + (root.current?.number ?? "") + "…"
+          onClicked: root.ask("delete")
         }
       }
 

@@ -7,6 +7,8 @@
 //     onDone: (out, err, code) => root.parse(out)
 //   }
 //   read.run()                       // or read.run(["asusctl", ...]) to change it first
+// With `queue: true` every run() while it's running waits for its turn, in
+// order (for changes that don't replace each other).
 
 import QtQuick
 import Quickshell.Io
@@ -20,11 +22,19 @@ QtObject {
   // replacing the first's command).
   property bool busy: false
   readonly property bool running: busy
+  property bool queue: false
+  // Commands waiting for their turn (queue mode).
+  property var waiting: []
   // A run was asked for while this one runs: it follows when this one exits.
   property bool pending: false
   signal done(string out, string err, int code)
 
   function run(argv) {
+    if (root.busy && root.queue) {
+      root.waiting = root.waiting.concat([argv !== undefined ? argv : root.command]);
+      root.pending = true;
+      return;
+    }
     if (argv !== undefined) root.command = argv;
     if (root.busy) {
       root.pending = true;
@@ -32,9 +42,9 @@ QtObject {
     }
     start();
   }
-  function refresh() { run(); }
-  // Sends a signal to the running command (15: SIGTERM). A pending run is dropped.
+  // Sends a signal to the running command (15: SIGTERM). Pending runs are dropped.
   function kill(sig) {
+    root.waiting = [];
     root.pending = false;
     if (proc.running) proc.signal(sig === undefined ? 15 : sig);
   }
@@ -43,7 +53,11 @@ QtObject {
   function start() {
     root.exited = false;
     root.busy = true;
-    root.pending = false;
+    if (root.waiting.length > 0) {
+      root.command = root.waiting[0];
+      root.waiting = root.waiting.slice(1);
+    }
+    root.pending = root.waiting.length > 0;
     proc.command = root.command;
     proc.running = true;
   }

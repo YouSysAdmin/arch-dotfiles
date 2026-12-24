@@ -99,6 +99,8 @@ class Backend:
         self.settings: dict = {}
         self.protocols: list = []
         self.lock = asyncio.Lock()
+        # Connect requests running, waiting for the lock or retrying at login.
+        self.connects: set = set()
         self.reconnect_needed = False
         self.since_ms = 0
         self.pending_target: dict | None = None
@@ -456,9 +458,18 @@ class Backend:
         self.since_ms = 0
         waiting = asyncio.ensure_future(self.wait_for({2}, CONNECT_TIMEOUT, old_conn))
         await asyncio.sleep(0)
+        starting = asyncio.ensure_future(self.connector.connect(vpn_server, protocol=settings.protocol))
         try:
-            await self.connector.connect(vpn_server, protocol=settings.protocol)
+            # Shielded: a cancel must not leave the connector halfway through a state change.
+            await asyncio.shield(starting)
             kind = await waiting
+        except asyncio.CancelledError:
+            # The disconnect that cancelled this waits for the lock and then
+            # takes the tunnel down, so the connector has to know about it first.
+            self.pending_target = None
+            waiting.cancel()
+            await asyncio.gather(starting, return_exceptions=True)
+            raise
         except asyncio.TimeoutError:
             self.pending_target = None
             await self.safe_disconnect()
@@ -471,8 +482,13 @@ class Backend:
             raise
         if kind == 4:
             self.pending_target = None
+            reason = self.state_error  # disconnecting clears it
             await self.safe_disconnect()
-            raise UserError(self.state_error or "The VPN connection failed")
+            raise UserError(reason or "The VPN connection failed")
+
+    def cancel_connects(self) -> None:
+        for task in self.connects:
+            task.cancel()
 
     async def safe_disconnect(self) -> None:
         try:
@@ -605,6 +621,9 @@ class Backend:
         except ValueError:
             self.error("Bad request")
             return
+        task = asyncio.current_task()
+        if cmd in ("connect", "reconnect", "autoconnect"):
+            self.connects.add(task)
         try:
             if cmd == "snapshot":
                 self.snapshot()
@@ -620,12 +639,14 @@ class Backend:
                 async with self.lock:
                     await self.connect(parse_target(target))
             elif cmd == "disconnect":
+                self.cancel_connects()  # or it would wait for them
                 async with self.lock:
                     await self.disconnect()
             elif cmd == "set":
                 async with self.lock:
                     await self.set_setting(str(msg.get("key", ""))[:32], msg.get("value"))
             elif cmd == "logout":
+                self.cancel_connects()
                 async with self.lock:
                     await self.logout()
             elif cmd == "autoconnect":
@@ -638,6 +659,7 @@ class Backend:
             log.exception("%s failed", cmd)
             self.error(f"{cmd} failed: {exc}")
         finally:
+            self.connects.discard(task)
             if cmd in ("connect", "reconnect", "disconnect"):
                 self.snapshot()
 

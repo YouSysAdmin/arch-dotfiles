@@ -8,8 +8,8 @@ pragma Singleton
 // mako keeps no times and no read state, so this does: when each one was
 // first seen, which were read (the center was opened since), cleared or
 // dismissed, in $XDG_RUNTIME_DIR/notification-center.json (gone at logout,
-// like mako's history). dbus-monitor on the notification interface triggers a
-// reload as soon as one comes or goes; a slow timer is the fallback.
+// like mako's history). dbus-monitor triggers a reload as soon as one comes or
+// goes, or mako restarts. A slow timer is the fallback.
 //
 // Do not disturb is mako's "do-not-disturb" mode (config/mako/config hides
 // all but critical notifications in it). They still land here.
@@ -109,7 +109,23 @@ Singleton {
     save();
   }
 
-  function run(argv) { Quickshell.execDetached(argv); }
+  // One makoctl at a time, in order: a dismiss that overtook the invoke before
+  // it would leave no notification to invoke.
+  property var queue: []
+  function run(argv) {
+    queue = queue.concat([argv]);
+    next();
+  }
+  function next() {
+    if (acting.running || queue.length === 0) return;
+    acting.command = queue[0];
+    queue = queue.slice(1);
+    acting.running = true;
+  }
+  Process {
+    id: acting
+    onRunningChanged: if (!running) root.next()
+  }
 
   // Pango markup and entities out, length capped.
   function plain(s) {
@@ -280,10 +296,11 @@ Singleton {
     running: true
     command: ["dbus-monitor", "--session",
       "type='method_call',interface='org.freedesktop.Notifications',member='Notify'",
-      "type='signal',interface='org.freedesktop.Notifications'"]
+      "type='signal',interface='org.freedesktop.Notifications'",
+      "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.Notifications'"]
     stdout: SplitParser {
       onRead: line => {
-        if (/member=(Notify|NotificationClosed|ActionInvoked)\b/.test(line)) settle.restart();
+        if (/member=(Notify|NotificationClosed|ActionInvoked|NameOwnerChanged)\b/.test(line)) settle.restart();
       }
     }
     onExited: rewatch.start()
@@ -291,7 +308,10 @@ Singleton {
   Timer {
     id: rewatch
     interval: 5000
-    onTriggered: watch.running = true
+    onTriggered: {
+      watch.running = true;
+      root.refresh();
+    }
   }
   Timer {
     id: settle
@@ -299,9 +319,9 @@ Singleton {
     onTriggered: root.refresh()
   }
 
-  // Fallback, and mako restarts in its default mode.
+  // Fallback, and for a mode changed with makoctl elsewhere (no signal says so).
   Timer {
-    interval: 30000
+    interval: 300000
     running: true
     repeat: true
     onTriggered: root.refresh()

@@ -31,16 +31,7 @@ gsettings set org.gnome.desktop.interface gtk-theme "$gtk"
 gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita'
 gsettings set org.gnome.desktop.interface cursor-size 24
 
-# Fonts from `fonts` in hypr/settings.lua (written by hypr/theme.lua, Hyprland
-# also applies changes itself while it runs).
-fonts="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-theme/fonts.sh"
-if [[ -r $fonts ]]; then
-  log "GTK: fonts"
-  source "$fonts"
-  gsettings set org.gnome.desktop.interface font-name "$FONT_SANS $FONT_UI_SIZE"
-  gsettings set org.gnome.desktop.interface document-font-name "$FONT_SANS $FONT_UI_SIZE"
-  gsettings set org.gnome.desktop.interface monospace-font-name "$FONT_MONO $FONT_UI_SIZE"
-  gsettings set org.gnome.desktop.interface font-antialiasing "$FONT_ANTIALIAS"
-  gsettings set org.gnome.desktop.interface font-rgba-order "$FONT_RGBA"
-  gsettings set org.gnome.desktop.interface font-hinting "$FONT_HINTING"
-fi
+# Fonts from `fonts` in hypr/settings.lua (Hyprland also applies changes itself
+# while it runs).
+log "GTK: fonts"
+"$DOTFILES/misc/bin/gtk-fonts"

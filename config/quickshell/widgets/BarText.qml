@@ -10,7 +10,8 @@ Text {
   id: root
 
   signal clicked(var mouse)
-  signal scrolled(int delta)
+  // Once per wheel notch: up or down.
+  signal scrolled(bool up)
 
   property bool open: false
   property color tint: Theme.fg
@@ -19,12 +20,14 @@ Text {
   font.pixelSize: Theme.fontSize
   verticalAlignment: Text.AlignVCenter
 
+  WheelSteps { id: steps; onStep: up => root.scrolled(up) }
+
   MouseArea {
     anchors.fill: parent
     anchors.margins: -4
     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
     cursorShape: Qt.PointingHandCursor
     onClicked: mouse => root.clicked(mouse)
-    onWheel: wheel => root.scrolled(wheel.angleDelta.y)
+    onWheel: wheel => steps.add(wheel.angleDelta.y)
   }
 }

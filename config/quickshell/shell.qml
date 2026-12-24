@@ -61,7 +61,9 @@ ShellRoot {
   }
   IpcHandler {
     target: "media"
-    function toggle(): void { Panels.media = !Panels.media }
+    // Without a player there's nothing to show, and it would open by itself
+    // once one starts.
+    function toggle(): void { Panels.media = Media.player !== null && !Panels.media }
   }
   IpcHandler {
     target: "calendar"
@@ -131,6 +133,10 @@ ShellRoot {
     function toggle(): void { Panels.themes = !Panels.themes }
   }
   IpcHandler {
+    target: "wallpaper"
+    function toggle(): void { Panels.wallpaper = !Panels.wallpaper }
+  }
+  IpcHandler {
     target: "snapshots"
     function toggle(): void { Panels.snapshots = !Panels.snapshots }
   }
@@ -167,9 +173,7 @@ ShellRoot {
   SnapshotsPanel {}
   TrayMenu {}
   PowerMenu {}
-
-  // Wallpaper picker (`qs ipc call wallpaper toggle`).
-  WallpaperPicker { id: wallpaperPicker }
+  WallpaperPicker {}
 
   // `qs ipc call panels closeAll`: every panel, picker and plugin panel shut.
   // SUPER+W / SUPER+Q call it while one of them has the keyboard, so the window
@@ -184,7 +188,6 @@ ShellRoot {
         if (typeof Panels[key] === "boolean") Panels[key] = false;
       }
       Panels.trayItem = null;
-      wallpaperPicker.open = false;
       for (const id in Plugins.instances) {
         const plugin = Plugins.instances[id];
         if (plugin && typeof plugin.open === "boolean") plugin.open = false;

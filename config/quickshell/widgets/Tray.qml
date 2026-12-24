@@ -11,7 +11,6 @@ import ".."
 Row {
   id: root
 
-  required property var bar
   spacing: 8
   // No icons: hidden, so the bar doesn't keep a gap for it.
   visible: items.count > 0

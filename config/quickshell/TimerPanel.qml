@@ -14,34 +14,6 @@ Scope {
 
   readonly property bool open: Panels.timer
 
-  // Centered 13 px text: day numbers, times, ...
-  component Cell: Label {
-    font.pixelSize: 13
-    horizontalAlignment: Text.AlignHCenter
-  }
-
-  // Round-ish icon button.
-  component Arrow: Rectangle {
-    id: arrow
-    property string icon: ""
-    signal clicked()
-    implicitWidth: 28
-    implicitHeight: 28
-    color: arrowArea.containsMouse ? Theme.selection : "transparent"
-    Cell {
-      anchors.centerIn: parent
-      text: arrow.icon
-      color: Theme.fgDark
-    }
-    MouseArea {
-      id: arrowArea
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: arrow.clicked()
-    }
-  }
-
   PopupPanel {
     id: panel
     open: root.open
@@ -72,12 +44,13 @@ Scope {
         onChosen: value => Timers.setMode(value)
       }
 
-      Cell {
+      Label {
         Layout.alignment: Qt.AlignHCenter
         text: Timers.panelText
         color: Timers.active || Timers.state.durationMs > 0 ? Theme.fgBright : Theme.fgDark
         opacity: Timers.active && !Timers.running ? 0.6 : 1
         font.pixelSize: 36
+        horizontalAlignment: Text.AlignHCenter
         font.bold: true
         font.features: { "tnum": 1 }
       }
@@ -147,14 +120,14 @@ Scope {
       RowLayout {
         Layout.alignment: Qt.AlignHCenter
         spacing: 10
-        Arrow {
+        IconButton {
           visible: Timers.isTimer
           icon: "󰍴"
           enabled: Timers.active
           opacity: enabled ? 1 : 0.35
           onClicked: Timers.adjust(-60000)
         }
-        Arrow {
+        IconButton {
           icon: Timers.running ? "󰏤" : "󰐊"
           border.width: 1
           border.color: Theme.muted
@@ -162,13 +135,13 @@ Scope {
           opacity: enabled ? 1 : 0.35
           onClicked: Timers.toggle()
         }
-        Arrow {
+        IconButton {
           icon: "󰑓"
           enabled: Timers.active
           opacity: enabled ? 1 : 0.35
           onClicked: Timers.reset()
         }
-        Arrow {
+        IconButton {
           visible: Timers.isTimer
           icon: "󰐕"
           enabled: Timers.active

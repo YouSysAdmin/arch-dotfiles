@@ -177,7 +177,7 @@ Scope {
           icon: ts.osIcon(modelData.OS)
           text: ts.displayHostName(modelData.HostName, modelData.DNSName)
           active: modelData.ExitNode === true
-          detail: String(modelData.id || "") === ts.settingExitNodeId ? "…" : active ? "In use" : ""
+          detail: String(modelData.id || "") === ts.settingExitNodeId ? "…" : !active ? "" : modelData.Online ? "In use" : "In use, offline"
           onClicked: ts.setExitNode(modelData)
         }
       }

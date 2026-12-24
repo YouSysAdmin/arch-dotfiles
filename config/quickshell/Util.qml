@@ -4,6 +4,7 @@ pragma Singleton
 //   Util.state("x.json")     $XDG_STATE_HOME/x.json (~/.local/state)
 //   Util.runtime("x.json")   $XDG_RUNTIME_DIR/x.json (/tmp without it)
 //   Util.bin("user-dir")     ~/.local/bin/user-dir (misc/bin in the repo)
+//   Util.fileUrl(path)       an absolute path as a file:// URL ("#", "?", "%" encoded)
 //   Util.iconUrl(icon)       an icon name or path as an Image source
 //   Util.copy(text)          to the clipboard (wl-copy)
 //   Util.list(x)             x as a list of strings, [] when it's no list
@@ -22,11 +23,13 @@ Singleton {
   function runtime(name) { return runtimeDir + "/" + name; }
   function bin(name) { return home + "/.local/bin/" + name; }
 
+  function fileUrl(path) { return "file://" + String(path).split("/").map(encodeURIComponent).join("/"); }
+
   // A theme icon name, an absolute path or a file:// URL. "" when there's none.
   function iconUrl(icon) {
     if (!icon) return "";
     if (icon.startsWith("file://")) return icon;
-    if (icon.startsWith("/")) return "file://" + icon;
+    if (icon.startsWith("/")) return fileUrl(icon);
     return Quickshell.iconPath(icon, true);
   }
 

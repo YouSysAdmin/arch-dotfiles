@@ -25,6 +25,6 @@ On Btrfs the `btrfs` feature profile installs snapper and snap-pac (`packages/bt
   with the old root. `/home`, `/var/log` and the pacman cache are untouched.
 - `SnapshotsPanel.qml` (from the launcher and the settings panel, which show it only where
   `snapshot-rollback` is installed): list, new (manual snapshots have no cleanup algorithm, so they
-  stay until deleted), delete, roll back. The rollback goes through `pkexec` with the password (no
+  stay until deleted), delete (asks first, Del twice), roll back. The rollback goes through `pkexec` with the password (no
   polkit rule), so the panel closes first to let the polkit agent take the keyboard, and the result
   comes as a notification.

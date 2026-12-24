@@ -41,9 +41,23 @@ end
 -- Color profile for a monitor: the most specific `icc` pattern matching its
 -- output name or its description ("BOE NE160WUM-NX2"), if the file is there.
 local config_dir = u.xdg("config") .. "/hypr"
+-- The model, as the monitor describes itself ("" when it doesn't).
+local function description(monitor)
+  return ((monitor.description or ""):gsub("%s+$", ""))
+end
+
+-- A file of the output's DRM connector in sysfs, opened, or nil for outputs
+-- without one (headless).
+local function connector_file(name, file)
+  for card = 0, 9 do
+    local f = io.open(string.format("/sys/class/drm/card%d-%s/%s", card, name, file), "rb")
+    if f then return f end
+  end
+end
+
 local function icc_for(monitor)
   if not settings.color_profiles or type(settings.icc) ~= "table" then return nil end
-  local names = { monitor.name or "", ((monitor.description or ""):gsub("%s+$", "")) }
+  local names = { monitor.name or "", description(monitor) }
   local best = u.glob_best(settings.icc, names, function(path) return type(path) == "string" end)
   if not best then return nil end
   if best:sub(1, 2) == "~/" then
@@ -74,7 +88,7 @@ local function read_choices()
 end
 
 local function model_of(monitor)
-  local desc = (monitor.description or ""):gsub("%s+$", "")
+  local desc = description(monitor)
   return desc ~= "" and desc or monitor.name
 end
 
@@ -89,15 +103,9 @@ local clamp = u.clamp
 local gamut_cache = {}
 local function gamut_of(name)
   if gamut_cache[name] ~= nil then return gamut_cache[name] or nil end
-  local edid
-  for card = 0, 9 do
-    local f = io.open(string.format("/sys/class/drm/card%d-%s/edid", card, name), "rb")
-    if f then
-      edid = f:read(128)
-      f:close()
-      break
-    end
-  end
+  local f = connector_file(name, "edid")
+  local edid = f and f:read(128)
+  if f then f:close() end
   local ratio = false
   if edid and #edid >= 35 then
     local lo1, lo2 = edid:byte(26), edid:byte(27)
@@ -234,14 +242,11 @@ end
 -- The connector's state in sysfs: "connected", "disconnected", or nil for
 -- outputs that aren't DRM connectors (headless).
 local function drm_status(name)
-  for card = 0, 9 do
-    local f = io.open(string.format("/sys/class/drm/card%d-%s/status", card, name), "r")
-    if f then
-      local status = f:read("*l")
-      f:close()
-      return status
-    end
-  end
+  local f = connector_file(name, "status")
+  if not f then return nil end
+  local status = f:read("l")
+  f:close()
+  return status
 end
 
 -- Connected monitors (enabled or not) with a stable id: the model, plus the
@@ -254,8 +259,7 @@ local function connected(gone)
   local list, count = {}, {}
   for _, m in ipairs(hl.get_monitors({ all = true })) do
     if m.name ~= "FALLBACK" and not (unplugged and m.name == gone) then
-      local desc = (m.description or ""):gsub("%s+$", "")
-      table.insert(list, { monitor = m, name = m.name, desc = desc ~= "" and desc or m.name, internal = is_internal(m.name) ~= nil })
+      table.insert(list, { monitor = m, name = m.name, desc = model_of(m), internal = is_internal(m.name) ~= nil })
       count[list[#list].desc] = (count[list[#list].desc] or 0) + 1
     end
   end

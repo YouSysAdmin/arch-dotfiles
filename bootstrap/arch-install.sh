@@ -100,7 +100,7 @@ ask_secret() {
 
 valid_timezone() { [[ $1 != *..* && -f /usr/share/zoneinfo/$1 ]]; }
 valid_locale() { grep -qx "$1 UTF-8" /usr/share/i18n/SUPPORTED 2>/dev/null; }
-valid_keymap() { localectl list-keymaps 2>/dev/null | grep -qx -- "$1"; }
+valid_keymap() { grep -qx -- "$1" < <(localectl list-keymaps 2>/dev/null); }
 
 ###############################################################################
 # Checks

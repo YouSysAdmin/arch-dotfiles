@@ -2,7 +2,8 @@
 // Opened with `qs ipc call themes toggle` (SUPER+CTRL+T).
 //   Left/Right, scroll   preview (the theme applies live)
 //   Enter, click         keep it and close
-//   Esc, click outside   go back to the theme from before and close
+//   Esc, click outside   go back to the theme from before and close (so does
+//                        closing it any other way)
 // Themes are the files in hypr/themes/. Hyprland lists them in the settings JSON.
 // The choice is written to ~/.local/state/hypr-theme/selected (it overrides
 // `theme` in hypr/settings.lua on this computer), then Hyprland reloads and
@@ -33,16 +34,28 @@ Scope {
   // rewritten the settings, so Esc or Enter during a preview compares to this.
   property string requested: ""
 
+  property bool kept: false             // closed by choosing one
+
+  // Closed any other way than by choosing (Esc, a click outside, SUPER+W, the
+  // toggle key): back to the theme from before.
   onOpenChanged: {
     if (open) {
-      original = current;
-      requested = current;
+      kept = false;
+      if (apply.running) {
+        // The last choice is still being applied: `current` and the file lag.
+        original = requested;
+        originalSelected = requestedViaFile;
+      } else {
+        original = current;
+        requested = current;
+        readSelected.running = true;
+      }
       ids = Object.keys(themes).sort((a, b) =>
-          (b === current) - (a === current) || themes[a].name.localeCompare(themes[b].name));
-      readSelected.running = true;
+          (b === original) - (a === original) || themes[a].name.localeCompare(themes[b].name));
     } else {
       ready = false;
       preview.stop();
+      if (!kept && requested !== original) set(original, originalSelected);
     }
   }
 
@@ -52,34 +65,17 @@ Scope {
     onExited: code => root.originalSelected = code === 0
   }
 
-  // One apply at a time. A request made while one runs waits, and only the
-  // latest waiting request is kept (otherwise Esc during a preview got lost).
-  property var queued: null
-
-  Process {
-    id: apply
-    onExited: {
-      if (root.queued) {
-        const q = root.queued;
-        root.queued = null;
-        root.set(q.id, q.viaFile);
-      }
-    }
-  }
+  // One at a time. Of the requests made while one runs only the latest follows.
+  Command { id: apply }
 
   // Write the picker's choice (or remove it, falling back to settings) and reload.
+  property bool requestedViaFile: false
   function set(id, viaFile) {
     root.requested = id;
-    if (apply.running) {
-      root.queued = { id: id, viaFile: viaFile };
-      return;
-    }
-    if (viaFile) {
-      apply.command = ["sh", "-c", 'mkdir -p "$1" && printf "%s\\n" "$2" > "$1/selected" && hyprctl reload', "sh", root.stateDir, id];
-    } else {
-      apply.command = ["sh", "-c", 'rm -f "$1/selected" && hyprctl reload', "sh", root.stateDir];
-    }
-    apply.running = true;
+    root.requestedViaFile = viaFile;
+    apply.run(viaFile
+        ? ["sh", "-c", 'mkdir -p "$1" && printf "%s\\n" "$2" > "$1/selected" && hyprctl reload', "sh", root.stateDir, id]
+        : ["sh", "-c", 'rm -f "$1/selected" && hyprctl reload', "sh", root.stateDir]);
   }
 
   // Live preview, debounced so scrolling through doesn't reload on every step.
@@ -98,16 +94,9 @@ Scope {
 
   // Enter / click: keep what is shown.
   function keep(id) {
-    preview.stop();
+    kept = true;
     Panels.themes = false;
     if (id && id !== root.requested) root.set(id, true);
-  }
-
-  // Esc / click outside: back to the theme from before.
-  function revert() {
-    preview.stop();
-    Panels.themes = false;
-    if (root.requested !== root.original) root.set(root.original, root.originalSelected);
   }
 
   PopupPanel {
@@ -116,7 +105,7 @@ Scope {
     dim: 0.7
     placement: "center"
     padding: 0
-    onCloseRequested: root.revert()
+    onCloseRequested: Panels.themes = false
     onShown: item => {
       item.reset();
       root.ready = true;
@@ -127,48 +116,15 @@ Scope {
       implicitHeight: 260
 
       // On opening: the keyboard in the strip, on the theme in use (the first).
-      function reset() {
-        list.currentIndex = 0;
-        list.positionViewAtIndex(0, ListView.Center);
-        list.forceActiveFocus();
-      }
+      function reset() { list.start(0); }
 
-      ListView {
+      CardStrip {
         id: list
-
-        readonly property int itemWidth: 280
-
         anchors { fill: parent; margins: 20; bottomMargin: 44 }
-        orientation: ListView.Horizontal
-        spacing: 16
-        clip: true
         model: root.ids
-        focus: true
-        keyNavigationEnabled: true
-        highlightRangeMode: ListView.StrictlyEnforceRange
-        preferredHighlightBegin: (width - itemWidth) / 2
-        preferredHighlightEnd: (width + itemWidth) / 2
-        highlightMoveDuration: 150
-
         onCurrentIndexChanged: root.previewAt(currentIndex)
-
-        Keys.onReturnPressed: root.keep(root.ids[currentIndex])
-        Keys.onEnterPressed: root.keep(root.ids[currentIndex])
-        Keys.onEscapePressed: root.revert()
-        Keys.onPressed: event => {
-          if (event.key === Qt.Key_H) decrementCurrentIndex();
-          else if (event.key === Qt.Key_L) incrementCurrentIndex();
-        }
-
-        property real wheelAccum: 0
-        WheelHandler {
-          onWheel: event => {
-            const d = event.angleDelta.x !== 0 ? -event.angleDelta.x : event.angleDelta.y;
-            list.wheelAccum += d;
-            while (list.wheelAccum >= 120) { list.decrementCurrentIndex(); list.wheelAccum -= 120; }
-            while (list.wheelAccum <= -120) { list.incrementCurrentIndex(); list.wheelAccum += 120; }
-          }
-        }
+        onAccepted: root.keep(root.ids[currentIndex])
+        onEscaped: Panels.themes = false
 
         delegate: Item {
           id: cell

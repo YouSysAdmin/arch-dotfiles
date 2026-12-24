@@ -16,6 +16,7 @@ Scope {
   property int current: 0
   onOpenChanged: if (open) {
     current = 0;
+    moves.reset();
     Hyprland.refreshToplevels();
   }
   // The last one brought back or closed: nothing left to show. Set once, not
@@ -30,6 +31,8 @@ Scope {
       root.current = Math.min(root.current, Math.max(0, Minimized.count - 1));
     }
   }
+
+  PointerMoves { id: moves }
 
   PopupPanel {
     open: root.open
@@ -74,79 +77,65 @@ Scope {
       Repeater {
         model: Minimized.windows
 
-        Rectangle {
+        ListRow {
           id: row
           required property var modelData
           required property int index
-          readonly property bool selected: index === root.current
-          Layout.fillWidth: true
-          implicitHeight: 44
-          color: selected || rowArea.containsMouse ? Theme.selection : "transparent"
-
-          MouseArea {
-            id: rowArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onEntered: root.current = row.index
-            onClicked: {
-              if (Minimized.count === 1) Panels.minimized = false;
-              Minimized.restore(row.modelData.address);
-            }
+          selected: index === root.current
+          pointer: moves
+          onPicked: root.current = row.index
+          onClicked: {
+            if (Minimized.count === 1) Panels.minimized = false;
+            Minimized.restore(row.modelData.address);
           }
 
-          RowLayout {
-            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-            spacing: 10
-
-            Item {
-              implicitWidth: 24
-              implicitHeight: 24
-              Image {
-                id: appIcon
-                anchors.fill: parent
-                source: Util.iconUrl(row.modelData.icon)
-                sourceSize: Qt.size(48, 48)
-                visible: status === Image.Ready
-                asynchronous: true
-              }
-              Label {
-                anchors.centerIn: parent
-                visible: !appIcon.visible
-                text: "󰖯"
-                color: Theme.accent
-                font.pixelSize: 18
-              }
-            }
-            ColumnLayout {
-              Layout.fillWidth: true
-              spacing: 0
-              Label {
-                Layout.fillWidth: true
-                text: row.modelData.title
-                color: Theme.fgBright
-                elide: Text.ElideRight
-              }
-              Label {
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: row.modelData.name
-                color: Theme.fgDark
-                font.pixelSize: 10
-                elide: Text.ElideRight
-              }
+          Item {
+            implicitWidth: 24
+            implicitHeight: 24
+            Image {
+              id: appIcon
+              anchors.fill: parent
+              source: Util.iconUrl(row.modelData.icon)
+              sourceSize: Qt.size(48, 48)
+              visible: status === Image.Ready
+              asynchronous: true
             }
             Label {
-              text: "󰅖"
-              color: closeArea.containsMouse ? Theme.red : Theme.fgDark
-              font.pixelSize: 14
-              MouseArea {
-                id: closeArea
-                anchors { fill: parent; margins: -6 }
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: Minimized.close(row.modelData.address)
-              }
+              anchors.centerIn: parent
+              visible: !appIcon.visible
+              text: "󰖯"
+              color: Theme.accent
+              font.pixelSize: 18
+            }
+          }
+          ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 0
+            Label {
+              Layout.fillWidth: true
+              text: row.modelData.title
+              color: Theme.fgBright
+              elide: Text.ElideRight
+            }
+            Label {
+              Layout.fillWidth: true
+              visible: text !== ""
+              text: row.modelData.name
+              color: Theme.fgDark
+              font.pixelSize: 10
+              elide: Text.ElideRight
+            }
+          }
+          Label {
+            text: "󰅖"
+            color: closeArea.containsMouse ? Theme.red : Theme.fgDark
+            font.pixelSize: 14
+            MouseArea {
+              id: closeArea
+              anchors { fill: parent; margins: -6 }
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: Minimized.close(row.modelData.address)
             }
           }
         }
