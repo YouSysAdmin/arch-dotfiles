@@ -1,0 +1,4 @@
+# Installed when there is an NVIDIA GPU from Turing (GTX 16xx, RTX 20xx) on
+# (feature profile, see bin/lib.sh). Older ones stay on nouveau.
+nvidia-open
+nvidia-utils

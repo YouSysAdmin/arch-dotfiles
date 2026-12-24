@@ -1,0 +1,3 @@
+# Installed when there is an Intel GPU (feature profile, see bin/lib.sh).
+vulkan-intel
+intel-media-driver   # hardware video decoding (Broadwell and newer)

@@ -26,6 +26,13 @@ Profiles so far:
 
 - [ASUS ROG Strix G16 (G614JU)](/hardware/asus-g614ju/), `laptop-asus-hybrid`.
 
-Besides hardware profiles there are feature profiles, picked from the system's setup: `btrfs`
-when `/` is on Btrfs (snapper, snap-pac, `snapshot-rollback`). They use the same
-`packages/<profile>.txt` and `system/<profile>/`.
+Besides hardware profiles there are feature profiles, picked from what the system has. They use the
+same `packages/<profile>.txt` and `system/<profile>/`:
+
+- `btrfs` when `/` is on Btrfs: snapper, snap-pac, `snapshot-rollback`.
+- `gpu-intel`, `gpu-amd`, `gpu-nvidia` by the GPUs on the PCI bus: Vulkan and video decoding for
+  Intel, Vulkan for AMD, `nvidia-open` for NVIDIA. A machine with several gets all of them.
+
+`nvidia-open` needs a Turing card (GTX 16xx, RTX 20xx) or newer. An older one stays on nouveau, and
+the install says so. A hardware profile lists its own drivers, so the `gpu-*` profiles don't apply
+next to one.

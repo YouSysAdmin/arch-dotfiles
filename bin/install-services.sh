@@ -51,9 +51,11 @@ if sudo bootctl is-installed >/dev/null 2>&1; then
   sudo systemctl enable systemd-boot-update.service
 fi
 
-if has_profile laptop-asus-hybrid; then
+if has_profile laptop-asus-hybrid || has_profile gpu-nvidia; then
   log "NVIDIA: preserve video memory across suspend"
   sudo systemctl enable nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service
+fi
+if has_profile laptop-asus-hybrid; then
   log "GPU mode switching (gpu-mode.service)"
   sudo systemctl enable "${now[@]}" gpu-mode.service
 fi

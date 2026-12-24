@@ -12,6 +12,14 @@ for profile in $(hardware_profiles) $(feature_profiles); do
   [[ -f $DOTFILES/packages/$profile.txt ]] && files+=("$DOTFILES/packages/$profile.txt")
 done
 
+if [[ -z $(hardware_profiles) ]]; then
+  while read -r vendor device; do
+    if [[ $vendor == 0x10de ]] && ! nvidia_open_supports "$device"; then
+      warn "NVIDIA GPU $device is too old for nvidia-open: it stays on nouveau (the last driver for it is in the AUR)"
+    fi
+  done < <(gpu_ids)
+fi
+
 # One name per line, comments and surrounding spaces dropped.
 mapfile -t pkgs < <(sed 's/#.*//' "${files[@]}" | awk 'NF { print $1 }')
 

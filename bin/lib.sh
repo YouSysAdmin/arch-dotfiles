@@ -29,15 +29,44 @@ hardware_profiles() {
   esac
 }
 
-# Profiles from the system's setup rather than its hardware, used the same way
+# Vendor and device id of each GPU on the PCI bus, like "0x10de 0x2882".
+gpu_ids() {
+  local dir
+  for dir in "${PCI_DEVICES:-/sys/bus/pci/devices}"/*/; do
+    [[ $(cat "$dir/class" 2>/dev/null) == 0x03* ]] || continue # display controllers
+    echo "$(cat "$dir/vendor") $(cat "$dir/device")"
+  done
+}
+
+# nvidia-open drives Turing (GTX 16xx, RTX 20xx) and newer: device ids from 1e00.
+nvidia_open_supports() { (($1 >= 0x1e00)); }
+
+# Driver profiles for the GPUs found: gpu-intel, gpu-amd, gpu-nvidia. None on a
+# machine with a hardware profile: that one lists its own drivers (a dGPU can be
+# switched off and missing from the bus). An older NVIDIA card stays on nouveau:
+# nvidia-utils turns that off, and nvidia-open wouldn't take over.
+gpu_profiles() {
+  [[ -z $(hardware_profiles) ]] || return 0
+  local vendor device
+  while read -r vendor device; do
+    case $vendor in
+      0x8086) echo gpu-intel ;;
+      0x1002) echo gpu-amd ;;
+      0x10de) if nvidia_open_supports "$device"; then echo gpu-nvidia; fi ;;
+    esac
+  done < <(gpu_ids) | sort -u
+}
+
+# Profiles from what the system has rather than its model, used the same way
 # (packages/<profile>.txt, system/<profile>/): btrfs when / is on Btrfs
-# (snapper snapshots).
+# (snapper snapshots), gpu-* for the graphics drivers.
 feature_profiles() {
   if [[ $(findmnt -no FSTYPE / 2>/dev/null) == btrfs ]]; then echo btrfs; fi
+  gpu_profiles
 }
 
 has_profile() {
-  [[ " $(hardware_profiles) $(feature_profiles) " == *" $1 "* ]]
+  grep -qxF -- "$1" < <(hardware_profiles; feature_profiles) # one per line
 }
 
 # A system battery, so a laptop (not a mouse's or a headset's: those have scope
