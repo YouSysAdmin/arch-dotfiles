@@ -87,12 +87,65 @@ bind("SUPER + W", "Close window (or the open panel)", close)
 bind("SUPER + Q", "Close window (or the open panel)", close)
 bind("SUPER + J", "Toggle split", hl.dsp.layout("togglesplit"))
 bind("SUPER + P", "Pseudo tile", hl.dsp.window.pseudo())
-bind("SUPER + T", "Toggle floating", hl.dsp.window.float({ action = "toggle" }))
+
+-- Hyprland picks the size of a window that starts floating without looking at
+-- the gaps, so its border could end up past the screen edge. Bring it back
+-- inside the free area (without the bar), at the same distance as tiled ones.
+local function keep_on_screen(window)
+  local monitor = window.monitor
+  if not window.floating or not monitor then
+    return
+  end
+  local width, height = monitor.width / monitor.scale, monitor.height / monitor.scale
+  if monitor.transform % 2 == 1 then -- rotated by 90 or 270 degrees
+    width, height = height, width
+  end
+  local gaps, border = hl.get_config("general.gaps_out"), hl.get_config("general.border_size")
+  local reserved = monitor.reserved
+  local left = monitor.x + reserved.left + gaps.left + border
+  local top = monitor.y + reserved.top + gaps.top + border
+  local right = monitor.x + width - reserved.right - gaps.right - border
+  local bottom = monitor.y + height - reserved.bottom - gaps.bottom - border
+
+  local at, size = window.at, window.size
+  local w = math.floor(math.min(size.x, right - left))
+  local h = math.floor(math.min(size.y, bottom - top))
+  local x = math.floor(u.clamp(at.x, left, right - w))
+  local y = math.floor(u.clamp(at.y, top, bottom - h))
+  if w ~= size.x or h ~= size.y then
+    hl.dispatch(hl.dsp.window.resize({ x = w, y = h, window = window }))
+  end
+  -- Always: a resize may have moved the window.
+  hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = window }))
+end
+
+local function toggle_floating(window)
+  hl.dispatch(hl.dsp.window.float({ action = "toggle", window = window }))
+  keep_on_screen(window)
+end
+
+bind("SUPER + T", "Toggle floating", function()
+  local window = hl.get_active_window()
+  if window then
+    toggle_floating(window)
+  end
+end)
 bind("SUPER + F", "Fullscreen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 bind("SUPER + ALT + F", "Maximize", hl.dsp.window.fullscreen({ mode = "maximized" }))
 bind("SUPER + O", "Pop window out (float & pin)", function()
-  hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
-  hl.dispatch(hl.dsp.window.pin())
+  local window = hl.get_active_window()
+  if not window then
+    return
+  end
+  local pinned, floating = window.pinned, window.floating
+  -- Only a floating window can be pinned, so one that already floats must not
+  -- be toggled back to tiled first.
+  if pinned or not floating then
+    toggle_floating(window)
+  end
+  if not pinned then
+    hl.dispatch(hl.dsp.window.pin())
+  end
 end)
 
 for _, d in ipairs({ { "LEFT", "l", "left" }, { "RIGHT", "r", "right" }, { "UP", "u", "up" }, { "DOWN", "d", "down" } }) do
