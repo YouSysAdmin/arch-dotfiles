@@ -220,6 +220,10 @@ local defaults = {
     -- Interfaces trusted entirely (a trailing * matches any suffix): Tailscale,
     -- Docker and libvirt bridges.
     interfaces = "tailscale0\ndocker0\nbr-*\nvirbr*",
+    -- Kill switch: no internet outside a VPN (WireGuard and OpenVPN profiles, a
+    -- Tailscale exit node). Works with `enabled` off too.
+    killswitch = false,
+    killswitch_lan = true,  -- printers, a NAS, the router stay reachable
   },
 
   -- Fonts for all apps: written as a fontconfig file and GTK settings by

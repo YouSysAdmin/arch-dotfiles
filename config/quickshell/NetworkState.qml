@@ -15,6 +15,10 @@ Singleton {
 
   property string kind: "none"   // wifi | ethernet | none
   property int signal: 0
+  // The firewall's kill switch, as loaded (not as set), and whether it stops
+  // the internet now: the way out isn't a tunnel.
+  property bool killswitch: false
+  property bool blocked: false
 
   signal changed()
 
@@ -23,9 +27,12 @@ Singleton {
   // Active connection and Wi-Fi signal strength.
   Command {
     id: poll
-    command: ["sh", "-c", "nmcli -t -f TYPE,STATE device; echo ---; nmcli -t -f IN-USE,SIGNAL device wifi list --rescan no"]
+    command: ["sh", "-c", "nmcli -t -f TYPE,STATE device; echo ---; nmcli -t -f IN-USE,SIGNAL device wifi list --rescan no; echo ---; "
+      // Asks the routing table only, nothing is sent.
+      + "if [ -e /run/dotfiles-killswitch.loaded ]; then dev=$(ip -o route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \\([^ ]*\\).*/\\1/p'); "
+      + "if [ -n \"$dev\" ] && { [ -e \"/sys/class/net/$dev/tun_flags\" ] || grep -qs '^DEVTYPE=wireguard' \"/sys/class/net/$dev/uevent\"; }; then echo tunnel; else echo blocked; fi; fi"]
     onDone: out => {
-      const [devices, wifi] = out.split("---\n");
+      const [devices, wifi, guard] = out.split("---\n");
       let kind = "none";
       for (const line of devices.trim().split("\n")) {
         const [type, state] = line.split(":");
@@ -36,6 +43,8 @@ Singleton {
       const active = (wifi || "").split("\n").find(l => l.startsWith("*"));
       root.signal = active ? parseInt(active.split(":")[1]) : 0;
       root.kind = kind;
+      root.killswitch = (guard || "").trim() !== "";
+      root.blocked = (guard || "").trim() === "blocked";
     }
   }
   Component.onCompleted: refresh()

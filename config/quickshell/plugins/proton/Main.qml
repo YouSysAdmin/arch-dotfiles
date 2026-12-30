@@ -309,6 +309,21 @@ Scope {
           Layout.rightMargin: 10
         }
 
+        Text {
+          textFormat: Text.PlainText
+          visible: NetworkState.killswitch
+          text: vpn.vpnSettings.killswitch > 0
+            ? "The firewall's kill switch is on too. One is enough: turn this one off, or that one in Settings → Firewall."
+            : "The firewall's kill switch is on (Settings → Firewall), so this one can stay off."
+          color: vpn.vpnSettings.killswitch > 0 ? Theme.yellow : Theme.fgDark
+          wrapMode: Text.WordWrap
+          font.family: Theme.font
+          font.pixelSize: 11
+          Layout.fillWidth: true
+          Layout.leftMargin: 10
+          Layout.rightMargin: 10
+        }
+
         SettingLabel { text: "NetShield: block at DNS"; visible: vpn.paid }
         Segmented {
           visible: vpn.paid

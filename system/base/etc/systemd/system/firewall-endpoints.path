@@ -1,0 +1,11 @@
+# Kill switch (/usr/local/bin/firewall): a VPN profile saved or changed, let its
+# server through. Enabled by `firewall apply` while the kill switch is on.
+[Unit]
+Description=Watch the VPN profiles for the kill switch
+
+[Path]
+PathChanged=/etc/NetworkManager/system-connections
+PathChanged=/etc/wireguard
+
+[Install]
+WantedBy=multi-user.target

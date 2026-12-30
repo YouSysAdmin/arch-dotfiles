@@ -62,7 +62,7 @@ when DoH is on but it's missing (paused at shutdown).
 
 ## Firewall
 
-Incoming only. `/usr/local/bin/firewall` (`system/base`, Python run as `python3 -I`) owns one
+Incoming connections, and the kill switch below. `/usr/local/bin/firewall` (`system/base`, Python run as `python3 -I`) owns one
 nftables table, `inet dotfiles_firewall`, with one `input` base chain (policy drop): established
 and related, `lo`, the ICMPv6 that neighbor discovery and path MTU need, ICMP errors, DHCP
 replies, ping (rate limited, optional), trusted interfaces (`iifname`, wildcards allowed), the
@@ -86,3 +86,37 @@ boot of a new install) the defaults apply: on, nothing open, the default trusted
 runs `restore` on `up`/`down` while per-network rules exist, so they follow the interface.
 `firewall status` (JSON) and `firewall blocked` (from `journalctl -k`) need no root, and
 `dotfiles firewall` shows both plus `nft list table`.
+
+### Kill switch
+
+`firewall.killswitch` loads a second table, `inet dotfiles_killswitch`, from the same helper and
+independent of `firewall.enabled`. Its `output` and `forward` chains (policy drop) share one list:
+`lo`, tunnels by kind (`meta oifkind` `wireguard` and `tun`, so names don't matter), local bridges
+to private addresses, neighbor discovery, DHCP, the VPN servers (sets of address, protocol and
+port), then DNS (53, 853) is rejected, then Tailscale's own packets (mark `0x80000/0xff0000`),
+replies to private addresses, and the LAN when allowed. The rest gets a reject, so programs fail
+at once. Things to keep:
+
+- No plain `ct state established accept`: a connection from before, or from a tunnel that is gone,
+  would go on outside it. Only the reply direction, and only to private addresses.
+- DNS is rejected before the Tailscale and LAN rules, since MagicDNS and the router pass lookups on.
+  tailscaled may still use DNS over HTTPS to a well-known resolver with its mark. With DoH on, it
+  asks dnscrypt-proxy, which is blocked like the rest.
+- The servers come from the NetworkManager keyfiles and `/etc/wireguard/*.conf`, read directly: at
+  boot there is no NetworkManager yet. Names are looked up on `apply`, before the rules load, kept
+  in `/etc/dotfiles/killswitch.json` and pinned in a block in `/etc/hosts`. `firewall refresh` looks
+  them up again (past that block, `getent -s hosts:dns`) and a failed lookup keeps the old address.
+  The dispatcher runs it, and `firewall-endpoints.path` when a profile is saved (enabled only while
+  the kill switch is on).
+- Proton VPN keeps its profile in memory and picks from its own list, and it gives up with "Timeout"
+  when no TCP port of the server answers before the tunnel is up. So `apply` and `refresh` read
+  `~/.cache/Proton/VPN/serverlist.json` and the ports in `clientconfig.json`, in a child running as
+  the user who called pkexec (root never opens files in a home). Only global addresses and port
+  numbers come back. They are kept in `killswitch.json` for the next boot. Its API and DNS stay blocked.
+- `killswitch.json` exists only while it's on. Unreadable `firewall.json` with that file there means
+  on, and settings that lack the key leave it as it is.
+- `90-doh` doesn't pause DoH while it's on: without a VPN connectivity is limited, and the network's
+  DNS is blocked anyway.
+
+`/run/dotfiles-killswitch.loaded` tells `NetworkState.qml` that it's loaded. It then asks the routing
+table (`ip route get`) whether the way out is a tunnel, for the wall icon in the bar.

@@ -49,12 +49,19 @@ Scope {
     property string sent: ""
     command: ["pkexec", root.helper, "apply"]
     stdinEnabled: true
+    stdout: StdioCollector { id: out }
     stderr: StdioCollector { id: err }
     // One line of JSON (the helper reads a single line).
     onStarted: write(sent + "\n")
     onExited: code => {
       if (code === 0) {
         root.applied = sent;
+        NetworkState.refresh();
+        // A helper from before the kill switch ignores it without an error.
+        if (JSON.parse(sent).killswitch === true && !out.text.includes("killswitch on")) {
+          Quickshell.execDetached(["notify-send", "-a", "Firewall", "-i", "security-low", "-u", "critical", "--",
+            "The kill switch is not on", "The installed firewall helper is too old. Run: dotfiles system"]);
+        }
       } else {
         const msg = err.text.trim().replace(/^firewall: /, "") || (code === 126 || code === 127 ? "Not allowed" : `Failed (${code})`);
         console.warn(`firewall: ${msg}`);

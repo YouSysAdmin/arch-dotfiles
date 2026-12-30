@@ -2,9 +2,19 @@
 # DNS over HTTPS (/usr/local/bin/doh) around Wi-Fi login pages: paused while
 # connectivity is limited or behind a portal, resumed once it's full and the
 # provider answers over HTTPS. Does nothing while DoH is off.
+#
+# With the firewall's kill switch on, no VPN also looks like limited
+# connectivity, and the network's DNS is blocked. Pausing would leave no DNS at
+# all once the VPN is up, so DoH stays, and one paused before resumes with it.
 
-[ "$2" = connectivity-change ] || exit 0
 [ -x /usr/local/bin/doh ] || exit 0
+if [ -e /etc/dotfiles/killswitch.json ]; then
+  case "$2" in
+    up | vpn-up | connectivity-change) exec /usr/local/bin/doh resume ;;
+  esac
+  exit 0
+fi
+[ "$2" = connectivity-change ] || exit 0
 
 case "$CONNECTIVITY_STATE" in
   PORTAL | LIMITED) exec /usr/local/bin/doh pause ;;

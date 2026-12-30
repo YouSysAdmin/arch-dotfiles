@@ -1,12 +1,14 @@
 #!/bin/sh
 # Firewall (/usr/local/bin/firewall): ports opened on named connections
 # (settings.lua firewall.networks) follow the network's interface, so reload
-# when a connection comes up or goes down.
+# when a connection comes up or goes down. With the kill switch on, the VPN
+# servers' names are looked up again, whenever that can work.
 
 case "$2" in
-  up | down) ;;
+  up | down | vpn-up | vpn-down) ;;
   *) exit 0 ;;
 esac
 [ -x /usr/local/bin/firewall ] || exit 0
+[ -e /etc/dotfiles/killswitch.json ] && exec /usr/local/bin/firewall refresh
 grep -q '"networks": {}' /etc/dotfiles/firewall.json 2>/dev/null && exit 0
 exec /usr/local/bin/firewall restore

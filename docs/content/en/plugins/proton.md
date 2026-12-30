@@ -33,7 +33,8 @@ middle click refreshes.
 ## The panel
 
 - **Quick connect** at the top.
-- **Protection:** the kill switch (off, while connected, or always) and NetShield.
+- **Protection:** the kill switch (off, while connected, or always) and NetShield. The firewall
+  has a [kill switch](/security/firewall/#kill-switch) for every VPN, Proton too: pick one.
 - **More:** protocol, port forwarding, VPN Accelerator, Moderate NAT and IPv6.
 - **Countries → cities → servers**, with their load.
 

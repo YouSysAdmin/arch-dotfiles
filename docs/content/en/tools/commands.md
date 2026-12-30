@@ -20,7 +20,7 @@ dotfiles snapshot "before X"  # Btrfs: a snapshot of / now
 dotfiles fingerprint          # sudo, polkit and the lock screen take a finger too
 dotfiles fido2                # sudo, polkit (and the lock screen) take a FIDO2 key touch
 dotfiles disk-fido2           # the disk unlocks at boot with the key too
-dotfiles firewall             # what the firewall lets in, and what it blocked lately
+dotfiles firewall             # what the firewall lets in, what it blocked lately, the kill switch
 dotfiles clean                # package cache, journal; orphan packages after asking
 ```
 

@@ -213,6 +213,13 @@ return {
     },
   },
   {
+    page = "firewall", id = "firewall", title = "Kill switch",
+    fields = {
+      { key = "killswitch", type = "bool", label = "No internet outside a VPN", note = "WireGuard, OpenVPN or a Tailscale exit node. Without one connected nothing gets out" },
+      { key = "killswitch_lan", type = "bool", label = "Allow the local network", note = "printers, a NAS, the router. Never its DNS" },
+    },
+  },
+  {
     page = "power", id = "shell", title = "In the bar",
     fields = {
       { key = "battery_label", type = "choice", label = "Next to the icon", note = "Low: the % at 20% and below, on battery. Time: left, or until full while charging", requires = "battery", options = {

@@ -286,13 +286,25 @@ firewall_status() {
     "Firewall: " + (if .settings.enabled then (if .loaded then "on" else "on in settings, not loaded" end) else "off" end),
     "Open everywhere: " + (.settings.open | if length > 0 then join(" ") else "nothing" end),
     (.settings.networks | to_entries[] | "Open on \(.key): \(.value | join(" "))"),
-    "Trusted interfaces: " + (.settings.interfaces | join(" "))'
+    "Trusted interfaces: " + (.settings.interfaces | join(" ")),
+    "Kill switch: " + (if .settings.killswitch then (if .killswitch.loaded then "on" else "on in settings, not loaded" end) else "off" end)
+      + (if .settings.killswitch and .settings.killswitch_lan then ", local network allowed" else "" end),
+    (select((.killswitch.proton // 0) > 0) | "  Proton VPN servers let through: \(.killswitch.proton)"),
+    ((.killswitch.pins // {}) | to_entries[] | select(.value == []) | "  no address known for \(.key): turn the kill switch off once so it can be looked up")'
   echo
   echo "Rules (sudo nft list table inet dotfiles_firewall):"
   sudo nft list table inet dotfiles_firewall 2>/dev/null | sed 's/^/  /' || echo "  not loaded"
   echo
   echo "Blocked lately (time, interface, from, port):"
   "$fw" blocked | sed 's/^/  /'
+  if [[ $("$fw" status | jq -r '.settings.killswitch') == true ]]; then
+    echo
+    echo "Kill switch (sudo nft list table inet dotfiles_killswitch):"
+    sudo nft list table inet dotfiles_killswitch 2>/dev/null | sed 's/^/  /' || echo "  not loaded"
+    echo
+    echo "Stopped by it lately (time, interface, to, port):"
+    "$fw" blocked out | sed 's/^/  /'
+  fi
 }
 
 case $cmd in

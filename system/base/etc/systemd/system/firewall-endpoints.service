@@ -1,0 +1,6 @@
+[Unit]
+Description=Let new VPN servers through the kill switch
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/firewall refresh
