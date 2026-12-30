@@ -10,6 +10,9 @@ Singleton {
   // SUPER+C/X/V/A over a panel: copy, cut, paste or selectAll on the focused
   // field of the open panel (ui/PopupPanel.qml).
   signal edit(string action)
+  // Flip an on/off field of the settings panel without opening it, saved the
+  // same way (SettingsPanel.qml).
+  signal toggleSetting(string section, string key)
 
   property bool network: false
   property bool bluetooth: false

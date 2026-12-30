@@ -215,7 +215,7 @@ return {
   {
     page = "firewall", id = "firewall", title = "Kill switch",
     fields = {
-      { key = "killswitch", type = "bool", label = "No internet outside a VPN", note = "WireGuard, OpenVPN or a Tailscale exit node. Without one connected nothing gets out" },
+      { key = "killswitch", type = "bool", label = "Enable", note = "no internet outside a VPN: WireGuard, OpenVPN, Proton VPN or a Tailscale exit node" },
       { key = "killswitch_lan", type = "bool", label = "Allow the local network", note = "printers, a NAS, the router. Never its DNS" },
     },
   },

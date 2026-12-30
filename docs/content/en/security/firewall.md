@@ -46,9 +46,10 @@ leaves out broadcast and multicast chatter.
 
 ## Kill switch
 
-**No internet outside a VPN** (`killswitch`, off by default) stops everything that would leave
-outside a tunnel: when the VPN drops, before it's up, and from boot on. Containers and VMs are
-stopped too. It works with the firewall itself off.
+Settings → Firewall → Kill switch → **Enable** (`killswitch`, off by default), or **Toggle
+Killswitch** in the launcher, stops everything that would leave outside a tunnel: when the VPN
+drops, before it's up, and from boot on. Containers and VMs are stopped too. It works with the
+firewall itself off.
 
 ```lua
 return {

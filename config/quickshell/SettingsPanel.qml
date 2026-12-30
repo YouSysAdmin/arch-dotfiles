@@ -59,11 +59,32 @@ Scope {
     Desks.refresh();
     machine.refresh();
     root.query = "";
+    loadValues();
+    if (Panels.settingsPage !== "" && pages.some(p => p.id === Panels.settingsPage)) root.page = Panels.settingsPage;
+    Panels.settingsPage = "";
+  }
+
+  function loadValues() {
     // Still writing the last change: the settings file doesn't have it yet.
     // (No changes yet arrive as [], and an array would lose named keys when copied.)
     if (!writer.running) root.values = Object.assign({}, JSON.parse(JSON.stringify(data?.ui ?? {})));
-    if (Panels.settingsPage !== "" && pages.some(p => p.id === Panels.settingsPage)) root.page = Panels.settingsPage;
-    Panels.settingsPage = "";
+  }
+
+  // The launcher's "Toggle Killswitch".
+  Connections {
+    target: Panels
+    function onToggleSetting(section, key) {
+      const field = root.sections.filter(sec => sec.id === section)
+          .reduce((all, sec) => all.concat(sec.fields), []).find(f => f.key === key && f.type === "bool");
+      if (!field) return;
+      if (field.locked) {
+        Quickshell.execDetached(["notify-send", "-a", "Settings", "-i", "preferences-system", "--",
+          "Not changed", `${section}.${key} is set in settings-local.lua`]);
+        return;
+      }
+      if (!root.open) root.loadValues();
+      root.set(section, key, !(root.values[section]?.[key] ?? field.base), field.base);
+    }
   }
 
   // value === undefined, or the default (`base`), resets the field.

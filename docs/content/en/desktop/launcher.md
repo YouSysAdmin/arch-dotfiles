@@ -12,7 +12,7 @@ key show it on the right.
 ## System actions
 
 Update system, Lock, Suspend, Log out, Reboot, Shutdown (these three ask for a second Enter), do
-not disturb, night light, screenshots, clipboard history, keybindings and the panels.
+not disturb, night light, the [kill switch](/security/firewall/#kill-switch), screenshots, clipboard history, keybindings and the panels.
 
 ## Links and music
 
