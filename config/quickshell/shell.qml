@@ -123,6 +123,8 @@ ShellRoot {
   BatteryPanel {}
   // Low battery notifications, power profile by power source (no window).
   PowerWatch {}
+  // The same for headphones, mice and the like.
+  DeviceBattery {}
   FirewallSync {}
   DisplayPanel {}
   SettingsPanel {}

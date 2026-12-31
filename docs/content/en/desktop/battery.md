@@ -31,6 +31,12 @@ settings.lua. A profile you pick yourself after an automatic switch is left alon
 
 ![Settings → Battery](/screenshots/battery-settings.webp)
 
+## Headphones, mice, keyboards
+
+A notification comes when one of them is down to 20%, once until you charge it. It works for devices
+that report their charge: most Bluetooth ones, and mice and keyboards with a receiver that Linux
+knows. Settings → Battery → Devices, `power.device_warning` in settings.lua, 0 turns it off.
+
 ## ASUS laptops
 
 asusd switches profiles by power source itself (Quiet on battery, Performance plugged in, by

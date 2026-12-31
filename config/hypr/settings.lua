@@ -187,6 +187,9 @@ local defaults = {
     -- profiles (asusctl profile set -a / -b), and "" keeps asusd's.
     on_battery = "",
     on_ac = "",
+    -- Headphones, mice, keyboards (DeviceBattery.qml): a notification at this
+    -- charge, once until it's charged. Also on computers without a battery.
+    device_warning = 20,
   },
 
   -- Desks: named desktops, their workspaces and windows, saved and opened

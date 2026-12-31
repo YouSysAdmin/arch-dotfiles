@@ -239,6 +239,12 @@ return {
     },
   },
   {
+    page = "power", id = "power", title = "Devices",
+    fields = {
+      { key = "device_warning", type = "number", label = "Low battery warning at", note = "percent, 0: off. Headphones, mice, keyboards", min = 0, max = 50, step = 5 },
+    },
+  },
+  {
     page = "power", id = "power", title = "Power profile",
     fields = {
       { key = "saver_below", type = "number", label = "Power saver on battery below", note = "percent, 0: off", min = 0, max = 50, step = 5, requires = "battery" },

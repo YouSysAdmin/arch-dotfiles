@@ -35,6 +35,10 @@ replaces the file): restart the service then.
   fields with `requires = "battery"` (and pages left empty) are dropped by settings.lua on machines
   without a system battery.
 
+- **Device batteries:** `DeviceBattery.qml` (no window) goes through `UPower.devices` without the ones
+  that power the computer. It warns once per device name at `power.device_warning`, and again only
+  after charging or 10% above that. UPower gets Bluetooth charge from BlueZ, so there's one source.
+
 - **Wi-Fi connecting:** `misc/bin/wifi-connect` (the panel runs it, the password goes in on stdin
   and on to nmcli through `passwd-file`, so it never shows in `ps`). It uses the saved profile for
   the SSID, or adds one (`wpa-psk`, or `sae` for WPA3 alone) and deletes it again on failure. With
