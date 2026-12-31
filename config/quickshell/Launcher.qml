@@ -5,7 +5,8 @@
 // from `hyprctl binds` by the binding's description. System actions aren't
 // counted, so Shutdown never climbs to the top; Log out, Reboot and Shutdown
 // ask for a second Enter. Open windows and the apps' own actions ("New Private
-// Window") show up only when typing. Entries matching launcher-hidden
+// Window") show up only when typing. A calculation (Calc.js, qalc) gets its
+// answer on top, Enter copies it. Entries matching launcher-hidden
 // (next to this file, from the repo) or launcher-hidden.local (yours, created
 // by bin/install-local.sh) are left out. Apps start through uwsm-app and
 // gtk-launch, so each gets its own systemd scope. Terminal apps open in ghostty.
@@ -15,6 +16,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import QtQuick
 import "ui"
+import "Calc.js" as Calc
 
 Scope {
   id: root
@@ -216,6 +218,29 @@ Scope {
       });
   }
 
+  // Calculator. qalc keeps its own settings and history: in the runtime
+  // directory, away from the user's. Exchange rates are left out, they'd need the
+  // network. It exits with an error for what it can't make sense of.
+  readonly property string expression: Panels.launcher ? Calc.expression(picker.query) : ""
+  property var calculated: ({ expression: "", answer: "" })
+  onExpressionChanged: if (expression !== "") qalc.run(["env",
+      "XDG_CONFIG_HOME=" + Util.runtime("launcher-qalc"), "XDG_STATE_HOME=" + Util.runtime("launcher-qalc"),
+      "qalc", "-t", "-nocurrencies", "-m", "500", "-set", "precision 14", "-set", "exp 15", "--", expression])
+  Command {
+    id: qalc
+    onDone: (out, err, code) => {
+      const e = command[command.length - 1];
+      root.calculated = { expression: e, answer: code === 0 ? Calc.answer(out, e) : "" };
+    }
+  }
+  readonly property var answers: expression === "" || calculated.expression !== expression || calculated.answer === "" ? [] : [{
+    text: calculated.answer,
+    detail: expression + "  ·  Enter copies",
+    icon: "󰃬",
+    key: "calculator",
+    action: "copy",
+  }]
+
   // Only while it's open: titles of minimized windows can change all the time.
   readonly property var apps: {
     if (!Panels.launcher) return [];
@@ -275,6 +300,10 @@ Scope {
   function launch(app) {
     if (app.action === "restore") {
       Minimized.restore(app.address);
+      return;
+    }
+    if (app.action === "copy") {
+      Util.copy(app.text);
       return;
     }
     if (app.action === "focus") {
@@ -363,10 +392,12 @@ Scope {
   }
 
   Picker {
+    id: picker
     open: Panels.launcher
     namespace: "launcher"
-    placeholder: "Search apps"
+    placeholder: "Search apps or calculate"
     items: root.apps
+    answers: root.answers
     searchItems: root.windowItems.concat(root.actionItems)
     onCloseRequested: Panels.launcher = false
     onActivated: item => {

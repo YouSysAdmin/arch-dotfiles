@@ -110,6 +110,12 @@ replaces the file): restart the service then.
   `searchItems`: only in the results of a search, after `items` in a tie. Hidden apps: `config/quickshell/launcher-hidden` plus the user's
   `~/.config/quickshell/launcher-hidden.local` (created by `install-local.sh`).
 
+- **Calculator:** `Calc.js` decides whether what's typed in the launcher is a calculation, then `qalc`
+  runs on every change. qalc can run programs and write files (`command()`, `export()`), so only words
+  on the list in `Calc.js` get through. A new unit or function goes there, with qalc's
+  own spelling: it misreads a wrong one without an error ("3 lbs" is pound-seconds). Never add one that touches
+  files or programs, and keep quotes out.
+
 - **Settings backup:** `misc/bin/settings-backup` keeps its list of files (`files`, `dirs`) at
   the top, as `state/...` / `config/...` paths mapped to `$XDG_STATE_HOME` / `$XDG_CONFIG_HOME`.
   **A new piece of state the user chooses (or a new per-machine file) goes on that list**;

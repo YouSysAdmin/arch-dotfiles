@@ -20,6 +20,19 @@ Typing also finds the open windows, by title or app: Enter goes to that window, 
 workspace it is. And what apps offer besides opening them, like Firefox's "New Private Window". Both
 come after an app that matches as well, and neither shows before you type.
 
+## Calculator
+
+Type a calculation and the answer comes first in the list. Enter copies it.
+
+- `2+2*3`, `sqrt(2)`, `15% of 80`, `2^10`, `sin(30 deg)`
+- units: `10 cm to in`, `90 km/h to m/s`, `20 C to F`, `1 GiB to MB`. Upper or lower case doesn't
+  matter, except for data: `Mb` is megabits, `MB` and `mb` megabytes
+- number bases: `0xff`, `255 to hex`, `255 to bin`
+
+The right side of the line shows how it was read: `1,5` is one and a half, `1,500` is fifteen hundred.
+Currencies aren't converted, since the rates would have to come from the network. It needs
+`libqalculate`, which the installer brings.
+
 ## Links and music
 
 - **Play link** plays the URL in the clipboard with mpv (YouTube and anything else yt-dlp knows).

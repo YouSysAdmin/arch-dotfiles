@@ -67,6 +67,9 @@ gpu-screen-recorder # screen recording on the GPU (misc/bin/screenrecord)
 wl-clipboard
 cliphist
 
+# Launcher
+libqalculate  # qalc: the calculator
+
 # Audio, brightness, media
 pipewire
 pipewire-pulse
