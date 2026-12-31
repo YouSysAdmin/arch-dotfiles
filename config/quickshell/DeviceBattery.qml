@@ -18,11 +18,11 @@ Scope {
     return isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 20;
   }
 
-  // Names already warned about.
+  // Names already warned about, as JSON: an array doesn't survive a reload.
   PersistentProperties {
     id: state
     reloadableId: "device-battery"
-    property var warned: []
+    property string warned: "[]"
   }
 
   function check(dev) {
@@ -34,12 +34,13 @@ Scope {
     // By name, not by path: one mouse can be there twice (Bluetooth and HID).
     const name = String(dev.model || "").trim() || UPowerDeviceType.toString(dev.type);
     const charging = dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged;
-    const was = state.warned.includes(name);
+    const warned = JSON.parse(state.warned);
+    const was = warned.includes(name);
     // Well above it, since many report steps of ten and go back and forth.
     if (was && (charging || percent >= warning + 10)) {
-      state.warned = state.warned.filter(n => n !== name);
+      state.warned = JSON.stringify(warned.filter(n => n !== name));
     } else if (!was && !charging && warning > 0 && percent <= warning) {
-      state.warned = state.warned.concat([name]);
+      state.warned = JSON.stringify(warned.concat([name]));
       Quickshell.execDetached(["notify-send", "-a", "Battery", "-i", "battery-low", "--",
         `${name}: battery low`, `${percent}% left.`]);
     }
