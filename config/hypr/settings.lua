@@ -295,7 +295,7 @@ local defaults = {
     -- isn't loaded at all (e.g. when its app has a tray icon of its own).
     bar = {
       left = { "workspaces", "minimized", "plugin:media" },
-      center = { "clock", "plugin:timer", "updates" },
+      center = { "clock", "plugin:privacy", "plugin:timer", "updates" },
       right = { "plugin:capture", "plugin:notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications" },
       hidden = {},
       disabled = {},
@@ -333,7 +333,7 @@ local defaults = {
   -- { tunnels = true }. Settings, Plugins writes it. A plugin's own settings go
   -- under its name, like ["plugin:timer"] = { presets = { 5, 15 } }. A value here
   -- in settings-local.lua locks the switch.
-  plugins = { asus = true, calendar = true, capture = true, media = true, notes = true, snapshots = true, timer = true },
+  plugins = { asus = true, calendar = true, capture = true, media = true, notes = true, privacy = true, snapshots = true, timer = true },
   -- Plugins of a group share one bar icon, with tabs in their panels to switch
   -- between them. A plugin names its group itself (tailscale, proton and tunnels:
   -- "vpn"). Another one here, "" for an icon of its own: { tunnels = "" }.

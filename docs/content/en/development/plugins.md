@@ -149,6 +149,13 @@ avif, local (`file://`, absolute, relative to the note's folder), `https://` onl
 `remote_images`. Ctrl+V with an image (and no text) on the clipboard runs `wl-paste` into
 `<note folder>/img/<date>-<time>.<ext>`, paths as `$1`.. of `sh -c`.
 
+**privacy** (on by default): `PrivacyService.qml` reads PipeWire's link groups. A link counts while its
+state is active (known only for tracked groups, hence the `PwObjectTracker`), sorted by the
+`media.class` of both ends: an `Audio/Source` into a stream is the microphone, a video stream is the
+camera when the source has the role `Camera`, else the screen. Programs that open `/dev/video*`
+themselves come from `camera-users` (Python): inotify on the capture devices, then a look through
+`/proc/*/fd`, reported after 2 seconds. It leaves PipeWire's own processes out and ends with its stdin.
+
 **timer** (on by default through `plugins` in settings.lua): `TimerService.qml` holds the countdown or
 stopwatch as timestamps (`TimerModel.js`, from github.com/ACooperDev/Timer, MIT) in
 `~/.local/state/quickshell-timer.json`. It ticks only while running, every 100 ms while the panel is

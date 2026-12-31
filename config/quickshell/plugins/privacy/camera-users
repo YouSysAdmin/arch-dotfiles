@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+# Privacy plugin: which programs have a camera open (/dev/video*), directly, not
+# through PipeWire. Runs as the user, as long as the shell does (until stdin closes).
+#
+# Prints a JSON list of process names, [] for none, at the start and whenever it
+# changes. inotify tells when a camera is opened, closed or plugged in, so an
+# unused camera costs nothing. A program counts once it has had the camera for
+# HOLD seconds: many only look which cameras there are.
+#
+# PipeWire's own processes are left out: Quickshell sees who gets the camera from
+# them (PrivacyService.qml). So are other users' processes, which can't be read.
+
+import ctypes
+import json
+import os
+import re
+import select
+import struct
+import sys
+import time
+
+HOLD = 2
+SKIP = {"pipewire", "wireplumber", "pipewire-media-"}
+
+IN_ATTRIB, IN_CLOSE, IN_OPEN = 0x4, 0x8 | 0x10, 0x20
+IN_CREATE, IN_DELETE, IN_IGNORED = 0x100, 0x200, 0x8000
+IN_NONBLOCK, IN_CLOEXEC = os.O_NONBLOCK, os.O_CLOEXEC
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def cameras():
+    """Paths of the capture devices. A webcam's metadata node isn't one."""
+    out = set()
+    try:
+        names = os.listdir("/sys/class/video4linux")
+    except OSError:
+        return out
+    for name in names:
+        if not re.fullmatch(r"video[0-9]+", name):
+            continue
+        path = "/dev/" + name
+        try:
+            rdev = os.stat(path).st_rdev
+        except OSError:
+            continue
+        try:
+            with open(f"/run/udev/data/c{os.major(rdev)}:{os.minor(rdev)}", errors="replace") as f:
+                caps = re.search(r"^E:ID_V4L_CAPABILITIES=(.*)$", f.read(), re.M)
+            if caps and ":capture:" not in caps[1]:
+                continue
+        except OSError:
+            pass
+        out.add(path)
+    return out
+
+
+def holders(devices):
+    """{ pid: name } of the processes with one of the devices open."""
+    out = {}
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            for fd in os.scandir(f"/proc/{pid}/fd"):
+                try:
+                    if os.readlink(fd.path) not in devices:
+                        continue
+                except OSError:
+                    continue
+                with open(f"/proc/{pid}/comm", errors="replace") as f:
+                    name = f.read().strip()
+                if name and name not in SKIP:
+                    out[pid] = name
+                break
+        except OSError:
+            continue  # gone meanwhile, or not ours
+    return out
+
+
+def main():
+    ino = libc.inotify_init1(IN_NONBLOCK | IN_CLOEXEC)
+    if ino < 0:
+        sys.exit("camera-users: inotify: " + os.strerror(ctypes.get_errno()))
+    # New cameras, and udev giving us access to one.
+    libc.inotify_add_watch(ino, b"/dev", IN_CREATE | IN_DELETE | IN_ATTRIB)
+
+    poll = select.poll()
+    poll.register(ino, select.POLLIN)
+    poll.register(0, select.POLLIN)
+
+    since, shown = {}, None
+    devices, rescan = set(), True
+    while True:
+        if rescan:
+            devices = cameras()
+            for path in devices:  # again for a known one is harmless
+                libc.inotify_add_watch(ino, path.encode(), IN_OPEN | IN_CLOSE)
+            rescan = False
+
+        now = time.monotonic()
+        current = holders(devices) if devices else {}
+        since = {pid: since.get(pid, now) for pid in current}
+        names = sorted({current[pid] for pid, t in since.items() if now - t >= HOLD})
+        if names != shown:
+            print(json.dumps(names), flush=True)
+            shown = names
+
+        waiting = [HOLD - (now - t) for t in since.values() if now - t < HOLD]
+        ready = poll.poll(max(50, int(min(waiting) * 1000) + 20) if waiting else None)
+        for fd, _ in ready:
+            if fd == 0 and not os.read(0, 4096):
+                return
+            if fd == ino:
+                time.sleep(0.05)  # opens come in bursts
+                data = os.read(ino, 65536)
+                at = 0
+                while at < len(data):
+                    _, mask, _, size = struct.unpack_from("iIII", data, at)
+                    name = data[at + 16:at + 16 + size].rstrip(b"\0")
+                    at += 16 + size
+                    if name.startswith(b"video") or mask & IN_IGNORED:
+                        rescan = True
+
+
+try:
+    main()
+except (KeyboardInterrupt, BrokenPipeError):
+    pass

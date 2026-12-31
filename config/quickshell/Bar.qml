@@ -24,7 +24,7 @@ PanelWindow {
 
   readonly property var layout: Settings.get("bar", {
     left: ["workspaces", "minimized"],
-    center: ["plugin:media", "clock", "plugin:timer", "updates"],
+    center: ["plugin:media", "clock", "plugin:privacy", "plugin:timer", "updates"],
     right: ["plugin:capture", "plugin:notes", "plugins", "tray", "keyboard", "network", "bluetooth", "volume", "display", "battery", "notifications"],
   })
 
@@ -99,6 +99,8 @@ PanelWindow {
     id: section
     property var names: []
     spacing: 0
+    // The first widget that shows: no gap before it, also when hidden ones come first.
+    readonly property real firstShown: Array.from(children).reduce((n, c) => c.shown === true ? Math.min(n, c.index) : n, Infinity)
 
     Repeater {
       model: bar.entries(section.names)
@@ -120,7 +122,7 @@ PanelWindow {
         Layout.minimumWidth: slotWidth
         Layout.maximumWidth: slotWidth
         Layout.preferredHeight: shown ? item.implicitHeight : 0
-        Layout.leftMargin: shown && index > 0 ? Theme.spacing : 0
+        Layout.leftMargin: shown && index > section.firstShown ? Theme.spacing : 0
         sourceComponent: modelData.widget ? bar.widgets[modelData.widget] : modelData.group ? pluginGroup : undefined
         // Set once, not bound: an empty `source` next to sourceComponent would unload it.
         Component.onCompleted: if (modelData.plugin) source = Util.fileUrl(modelData.plugin.dir + "/BarWidget.qml")
