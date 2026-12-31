@@ -45,5 +45,7 @@ characters, and `#` in paths is escaped as `##`). When one changes, it
 reloads the running tool. Luciole watches only its own folder, so `theme.lua` writes its
 `colors.toml` (its palette roles from the theme's colors) and `config.toml` (`corner_radius_scale`
 from `appearance.rounding`) straight into `~/.config/luciole/`. Luciole reloads both itself, and
-what you change in its Settings goes to `settings.toml`, which wins. Never write hex colors into
+what you change in its Settings goes to `settings.toml`, which wins. `~/.config/hypr/hyprtoolkit.conf`
+(the screen share picker and the polkit prompt) is a real file for the same reason: hyprtoolkit
+doesn't notice a link's target changing. One without our header is left alone. Never write hex colors into
 other configs.

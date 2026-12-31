@@ -20,7 +20,8 @@ picker any other way brings the old one back.
 ## GTK apps and icons
 
 GTK apps (file dialogs, ...) follow the theme's colors (GTK4 apps after a restart), and so does
-Luciole, the file manager, right away. Folder
+Luciole, the file manager, and Hyprland's own dialogs (what to share, the password prompt) right
+away. Folder
 icons (Papirus) follow the accent. Another folder color: `appearance.folder_color` (settings panel,
 Appearance), e.g. `"teal"`. `folder-icons --colors` lists them, and `"blue"` is plain Papirus.
 
