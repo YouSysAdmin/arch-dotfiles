@@ -33,6 +33,9 @@ ones still land in the center.
 ## Screenshots
 
 Screenshots open in satty: Enter copies, Ctrl+S saves to `Screenshots` in your Pictures folder.
+For a region the screen stands still while you choose, so an open menu or a tooltip can be taken
+too. Drag a box, or click a window to take all of it. Esc cancels.
+
 In a terminal: `screenshot [region|output|window]`.
 
 ## Capture panel

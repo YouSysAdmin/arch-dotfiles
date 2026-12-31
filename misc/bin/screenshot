@@ -1,8 +1,10 @@
 #!/bin/bash
 # Screenshot: region (PRINT), output (SHIFT+PRINT) or the active window (from
-# the capture panel). Opens in satty for annotation. Enter copies, Ctrl+S saves
-# to Screenshots in the Pictures directory (user-dirs.dirs, see
-# misc/bin/user-dir). `screenshot folder` opens that folder.
+# the capture panel). For a region the screen stands still, so a menu or a
+# tooltip stays there to be taken, and a click takes the window under it. Opens
+# in satty for annotation. Enter copies, Ctrl+S saves to Screenshots in the
+# Pictures directory (user-dirs.dirs, see misc/bin/user-dir).
+# `screenshot folder` opens that folder.
 
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../lib/runtime.sh"
 
@@ -11,11 +13,48 @@ dir="$(user_dir PICTURES)/Screenshots"
 mkdir -p "$dir"
 [[ $mode == folder ]] && exec uwsm-app -- xdg-open "$dir"
 
-# What to capture, decided before the pipe to satty: an exit inside the pipe
-# (Esc in slurp) would only end that side, and satty would still open on
-# nothing.
+# The windows on screen, as slurp's "x,y wxh" boxes. A fullscreen one hides the
+# others on its workspace.
+window_boxes() {
+  jq -rn --argjson monitors "$(hyprctl -j monitors)" --argjson clients "$(hyprctl -j clients)" '
+    [$monitors[] | .activeWorkspace.name, .specialWorkspace.name | strings | select(. != "")] as $shown
+    | [$clients[] | select(.mapped and (.hidden | not))
+        | select(.workspace.name as $name | any($shown[]; . == $name))]
+    | group_by(.workspace.name)[]
+    | (map(select(.fullscreen > 0)) | select(length > 0)) // .
+    | .[] | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' 2>/dev/null
+}
+
+# hyprpicker holds a still image over every monitor until it's killed. Without
+# it (not installed, or it doesn't come up) the screen just stays live.
+picker=""
+freeze() {
+  hyprpicker --render-inactive --no-zoom --disable-preview --quiet >/dev/null 2>&1 9>&- &
+  picker=$!
+  trap unfreeze EXIT
+  local i
+  for ((i = 0; i < 40; i++)); do
+    hyprctl -j layers | jq -e --argjson pid "$picker" \
+      'any(.. | objects | select(has("namespace")); .pid == $pid)' >/dev/null 2>&1 && break
+    kill -0 "$picker" 2>/dev/null || break
+    sleep 0.025
+  done
+}
+unfreeze() {
+  [[ -n $picker ]] && kill "$picker" 2>/dev/null
+  picker=""
+}
+
+# What to capture. Esc in slurp ends it here, before satty.
 case "$mode" in
-  region) geometry=$(slurp -d) || exit 0; target=(-g "$geometry") ;;
+  region)
+    # PRINT again while choosing: the first one goes on.
+    exec 9>"$(runtime_dir)/screenshot.lock"
+    flock -n 9 || exit 0
+    boxes=$(window_boxes)
+    freeze
+    geometry=$(slurp -d < <([[ -n $boxes ]] && printf '%s\n' "$boxes")) || exit 0
+    target=(-g "$geometry") ;;
   output) target=(-o "$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')") ;;
   window)
     geometry=$(hyprctl -j activewindow | jq -r 'select(.at) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')
@@ -24,6 +63,13 @@ case "$mode" in
   *) echo "usage: screenshot [region|output|window|folder]" >&2; exit 1 ;;
 esac
 
-grim "${target[@]}" - | satty --filename - \
+# Taken into a file first: the still image can go before satty opens under it.
+shot=$(mktemp --tmpdir="$(runtime_dir)" screenshot-XXXXXX.png) || exit 1
+trap 'unfreeze; rm -f "$shot"' EXIT
+grim "${target[@]}" "$shot" || exit 1
+unfreeze
+exec 9>&-
+
+satty --filename - \
   --output-filename "$dir/screenshot-$(date +%Y%m%d-%H%M%S).png" \
-  --early-exit --actions-on-enter save-to-clipboard --copy-command wl-copy
+  --early-exit --actions-on-enter save-to-clipboard --copy-command wl-copy <"$shot"
