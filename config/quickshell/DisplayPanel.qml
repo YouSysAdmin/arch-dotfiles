@@ -205,7 +205,7 @@ Scope {
             : "Not scheduled") + `  ·  ${Nightlight.temperature} K  ·  SUPER+CTRL+M`
       }
       SectionHeader {
-        icon: "󰅶"
+        icon: "󰒳"
         title: "Keep awake"
         checked: KeepAwake.active
         onToggled: KeepAwake.toggle()

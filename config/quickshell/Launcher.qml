@@ -82,7 +82,7 @@ Scope {
     { text: "Power menu", detail: "Lock, suspend, hibernate, log out, reboot, shut down", icon: "󰐥", panel: "power", bind: "Power menu", keywords: "power session" },
     { text: "Do not disturb", detail: Notifications.dnd ? "On: turn off" : "Off: turn on", icon: Notifications.dnd ? "󰂛" : "󰂚", action: "dnd", bind: "Toggle do not disturb", keywords: "dnd notifications silence quiet focus" },
     { text: "Night light", detail: Nightlight.active ? "On: turn off" : "Off: turn on", icon: "󰖔", action: "nightlight", bind: "Night light on/off", keywords: "night light warm sunset blue" },
-    { text: "Keep awake", detail: (KeepAwake.active ? "On: turn off" : "Off: turn on") + " (no lock or suspend when idle)", icon: "󰅶", action: "awake", keywords: "caffeine coffee idle inhibit sleep lock screen presentation" },
+    { text: "Keep awake", detail: (KeepAwake.active ? "On: turn off" : "Off: turn on") + " (no lock or suspend when idle)", icon: "󰒳", action: "awake", keywords: "caffeine coffee idle inhibit sleep lock screen presentation" },
     { text: "Toggle Killswitch", detail: (root.killswitch ? "On: turn off" : "Off: turn on") + " (no internet outside a VPN)", icon: "󱨑", action: "killswitch", keywords: "kill switch vpn firewall leak internet" },
     { text: "Notifications", detail: "Notification center", icon: "󰂚", panel: "notifications", bind: "Notification center", keywords: "notification center history" },
     { text: "Screenshot", detail: "Select a region", icon: "󰹑", shot: "region", bind: "Screenshot region", keywords: "screenshot region capture print" },

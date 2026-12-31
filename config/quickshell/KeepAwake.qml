@@ -3,7 +3,8 @@ pragma Singleton
 // Keep awake: while it's on, nothing happens by itself when idle (hypridle's dim,
 // lock, screen off, suspend: `idle` in hypr/settings.lua). Locking or suspending
 // by hand still works. Switched from the launcher, the display panel or
-// `qs ipc call awake toggle`. A cup next to the bar's monitor icon shows it's on.
+// `qs ipc call awake toggle`. A crossed-out sleep sign next to the bar's
+// monitor icon shows it's on.
 //
 // It's a systemd idle inhibitor, which hypridle respects. Not Quickshell's
 // IdleInhibitor: that needs a window on screen, and the bar can be hidden. `cat`

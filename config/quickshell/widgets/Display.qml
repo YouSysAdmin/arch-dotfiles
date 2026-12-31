@@ -1,5 +1,5 @@
-// Monitor icon, with a moon while the night light is on and a cup while the
-// screen is kept awake (KeepAwake.qml). Click: display panel (both of them,
+// Monitor icon, with a moon while the night light is on and a crossed-out
+// sleep sign while the screen is kept awake (KeepAwake.qml). Click: display panel (both of them,
 // refresh rate and scale per monitor).
 
 import QtQuick
@@ -32,7 +32,7 @@ BarText {
       visible: KeepAwake.active
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
-      text: "󰅶"
+      text: "󰒳"
       color: root.color
       font: root.font
     }
