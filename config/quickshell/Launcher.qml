@@ -4,13 +4,15 @@
 // (update, lock, power, do not disturb, ...). Items with a keybinding show it,
 // from `hyprctl binds` by the binding's description. System actions aren't
 // counted, so Shutdown never climbs to the top; Log out, Reboot and Shutdown
-// ask for a second Enter. Entries matching launcher-hidden
+// ask for a second Enter. Open windows and the apps' own actions ("New Private
+// Window") show up only when typing. Entries matching launcher-hidden
 // (next to this file, from the repo) or launcher-hidden.local (yours, created
 // by bin/install-local.sh) are left out. Apps start through uwsm-app and
 // gtk-launch, so each gets its own systemd scope. Terminal apps open in ghostty.
 
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import QtQuick
 import "ui"
 
@@ -80,6 +82,7 @@ Scope {
     { text: "Power menu", detail: "Lock, suspend, hibernate, log out, reboot, shut down", icon: "󰐥", panel: "power", bind: "Power menu", keywords: "power session" },
     { text: "Do not disturb", detail: Notifications.dnd ? "On: turn off" : "Off: turn on", icon: Notifications.dnd ? "󰂛" : "󰂚", action: "dnd", bind: "Toggle do not disturb", keywords: "dnd notifications silence quiet focus" },
     { text: "Night light", detail: Nightlight.active ? "On: turn off" : "Off: turn on", icon: "󰖔", action: "nightlight", bind: "Night light on/off", keywords: "night light warm sunset blue" },
+    { text: "Keep awake", detail: (KeepAwake.active ? "On: turn off" : "Off: turn on") + " (no lock or suspend when idle)", icon: "󰅶", action: "awake", keywords: "caffeine coffee idle inhibit sleep lock screen presentation" },
     { text: "Toggle Killswitch", detail: (root.killswitch ? "On: turn off" : "Off: turn on") + " (no internet outside a VPN)", icon: "󱨑", action: "killswitch", keywords: "kill switch vpn firewall leak internet" },
     { text: "Notifications", detail: "Notification center", icon: "󰂚", panel: "notifications", bind: "Notification center", keywords: "notification center history" },
     { text: "Screenshot", detail: "Select a region", icon: "󰹑", shot: "region", bind: "Screenshot region", keywords: "screenshot region capture print" },
@@ -111,7 +114,10 @@ Scope {
     target: Panels
     function onLauncherChanged() {
       root.confirming = "";
-      if (Panels.launcher) Binds.refresh();
+      if (Panels.launcher) {
+        Binds.refresh();
+        Hyprland.refreshToplevels();
+      }
     }
   }
 
@@ -174,6 +180,42 @@ Scope {
       entry: e,
     }))
 
+  // Actions from the desktop entries ("New Private Window"), found by typing.
+  readonly property var actionItems: [].concat(...root.desktopItems.map(d => Array.from(d.entry.actions || [])
+    .filter(a => a.name && (a.command || []).length > 0)
+    .map(a => ({
+      text: a.name,
+      detail: d.text,
+      image: Util.iconUrl(a.icon) || d.image,
+      icon: "󰣆",
+      keywords: d.text + " " + a.name,
+      key: "action:" + d.entry.id + ":" + a.id,
+      entry: d.entry,
+      desktopAction: a,
+    }))))
+
+  // Open windows, to go to one by its title or app. Minimized ones are in `apps`.
+  readonly property var windowItems: {
+    if (!Panels.launcher) return [];
+    return Hyprland.toplevels.values
+      .filter(t => t.workspace && t.workspace.name !== Minimized.workspace && Minimized.hex(t.address) !== "")
+      .map(t => {
+        const cls = String(t.lastIpcObject?.class || t.wayland?.appId || "");
+        const entry = cls ? DesktopEntries.heuristicLookup(cls) : null;
+        const name = entry?.name || cls;
+        return {
+          text: String(t.title || name || "Window"),
+          detail: ["Window", name, t.workspace.name.replace(/^special:/, "")].filter(x => x).join(" · "),
+          image: Util.iconUrl(entry?.icon || ""),
+          icon: "󰖯",
+          keywords: name + " " + cls + " window",
+          key: "window:" + t.address,
+          action: "focus",
+          address: t.address,
+        };
+      });
+  }
+
   // Only while it's open: titles of minimized windows can change all the time.
   readonly property var apps: {
     if (!Panels.launcher) return [];
@@ -235,6 +277,11 @@ Scope {
       Minimized.restore(app.address);
       return;
     }
+    if (app.action === "focus") {
+      const a = Minimized.hex(app.address);
+      if (a !== "") Hyprland.dispatch(`hl.dsp.focus({ window = "address:${a}" })`);
+      return;
+    }
     const e = app.entry;
     if (!app.system) {
       const next = Object.assign({}, root.counts);
@@ -261,6 +308,10 @@ Scope {
     }
     if (app.action === "nightlight") {
       Nightlight.toggle();
+      return;
+    }
+    if (app.action === "awake") {
+      KeepAwake.toggle();
       return;
     }
     if (app.action === "killswitch") {
@@ -301,10 +352,11 @@ Scope {
       clipboard.run();
     } else if (app.panel) {
       Panels[app.panel] = true;
-    } else if (e.runInTerminal) {
+    } else if (e.runInTerminal || app.desktopAction) {
       // Drop the %f/%u field codes a launcher would otherwise fill in.
-      const cmd = (e.command || []).filter(w => !/^%[a-zA-Z]$/.test(w));
-      Quickshell.execDetached(["uwsm-app", "--", Settings.get("terminal", "ghostty"), "-e"].concat(cmd));
+      const cmd = Array.from((app.desktopAction || e).command || []).filter(w => !/^%[a-zA-Z]$/.test(w));
+      const terminal = e.runInTerminal ? [Settings.get("terminal", "ghostty"), "-e"] : [];
+      Quickshell.execDetached(["uwsm-app", "--"].concat(terminal, cmd));
     } else {
       Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", "--", e.id + ".desktop"]);
     }
@@ -315,6 +367,7 @@ Scope {
     namespace: "launcher"
     placeholder: "Search apps"
     items: root.apps
+    searchItems: root.windowItems.concat(root.actionItems)
     onCloseRequested: Panels.launcher = false
     onActivated: item => {
       if (item.confirm && root.confirming !== item.entry.id) {

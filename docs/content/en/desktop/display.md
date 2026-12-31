@@ -64,3 +64,11 @@ A warmer screen from 21:00 to 07:00 (`nightlight` in the settings panel or setti
 `schedule`, `start`, `stop`, `temperature`). SUPER+Ctrl+M or the display panel switches it by hand
 until the next start or stop, and "Back to schedule" undoes that. A moon next to the monitor icon
 shows it's on. From a script: `qs ipc call nightlight toggle|on|off|auto`.
+
+## Keep awake
+
+For a presentation, a long read or a download: while it's on, the screen doesn't dim, lock or turn
+off and the computer doesn't suspend when idle. Locking or suspending by hand still works. Switch it
+in the launcher ("Keep awake") or the display panel. A cup next to the monitor icon shows it's on. It
+stays on until you switch it off, log out or restart the shell. From a script:
+`qs ipc call awake toggle|on|off`.

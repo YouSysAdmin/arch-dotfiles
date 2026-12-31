@@ -12,7 +12,13 @@ key show it on the right.
 ## System actions
 
 Update system, Lock, Suspend, Log out, Reboot, Shutdown (these three ask for a second Enter), do
-not disturb, night light, the [kill switch](/security/firewall/#kill-switch), screenshots, clipboard history, keybindings and the panels.
+not disturb, night light, [keep awake](/desktop/display/#keep-awake), the [kill switch](/security/firewall/#kill-switch), screenshots, clipboard history, keybindings and the panels.
+
+## Windows and app actions
+
+Typing also finds the open windows, by title or app: Enter goes to that window, on whatever
+workspace it is. And what apps offer besides opening them, like Firefox's "New Private Window". Both
+come after an app that matches as well, and neither shows before you type.
 
 ## Links and music
 

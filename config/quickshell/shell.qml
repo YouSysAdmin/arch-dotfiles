@@ -65,6 +65,13 @@ ShellRoot {
     function off(): void { Nightlight.set(false) }
     function auto(): void { Nightlight.clear() }
   }
+  // `qs ipc call awake toggle`, `... on`, `... off`: no dimming, lock or suspend when idle.
+  IpcHandler {
+    target: "awake"
+    function toggle(): void { KeepAwake.toggle() }
+    function on(): void { KeepAwake.set(true) }
+    function off(): void { KeepAwake.set(false) }
+  }
   // `qs ipc call minimized restoreLast` (SUPER+ALT+M), `... restoreAll`, `... toggle`.
   IpcHandler {
     target: "minimized"

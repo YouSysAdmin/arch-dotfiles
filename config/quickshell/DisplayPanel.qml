@@ -1,6 +1,6 @@
 // Display panel under the bar's monitor icon (click it, SUPER+CTRL+D, or
 // `qs ipc call display toggle`). Esc or a click outside closes it.
-// Night light on/off (Nightlight.qml). With more than one monitor connected:
+// Night light (Nightlight.qml) and keep awake (KeepAwake.qml) on/off. With more than one monitor connected:
 // the arrangement (extend, mirror, only one side on; in extend, where each other
 // monitor sits), remembered per set of monitors by hypr/monitors.lua
 // (set_layout, state in $XDG_RUNTIME_DIR/hypr-layout.json). Then one monitor at
@@ -203,6 +203,16 @@ Scope {
         text: (Nightlight.schedule
             ? `${root.hhmm(Nightlight.startMin)}–${root.hhmm(Nightlight.stopMin)}`
             : "Not scheduled") + `  ·  ${Nightlight.temperature} K  ·  SUPER+CTRL+M`
+      }
+      SectionHeader {
+        icon: "󰅶"
+        title: "Keep awake"
+        checked: KeepAwake.active
+        onToggled: KeepAwake.toggle()
+      }
+      Caption {
+        Layout.topMargin: -4
+        text: "No dimming, lock or suspend when idle"
       }
       Divider {}
 

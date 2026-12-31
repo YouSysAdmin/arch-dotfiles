@@ -106,7 +106,8 @@ replaces the file): restart the service then.
   `ui/ListRow` has it built in, `ui/CardStrip` is the strip of the theme and wallpaper pickers.
 
 - **Launcher:** desktop entries, most launched first (`~/.local/state/launcher-history.json`),
-  plus the shell's own panels and "Play link". Hidden apps: `config/quickshell/launcher-hidden` plus the user's
+  plus the shell's own panels and "Play link". Open windows and desktop actions are the Picker's
+  `searchItems`: only in the results of a search, after `items` in a tie. Hidden apps: `config/quickshell/launcher-hidden` plus the user's
   `~/.config/quickshell/launcher-hidden.local` (created by `install-local.sh`).
 
 - **Settings backup:** `misc/bin/settings-backup` keeps its list of files (`files`, `dirs`) at
@@ -177,6 +178,11 @@ replaces the file): restart the service then.
   change and once a minute: hyprsunset can't report identity, and after a restart it starts neutral
   (`--identity`, set by `config/systemd/user/hyprsunset.service.d/identity.conf`). There's no
   hyprsunset.conf on purpose: hyprsunset applies a profile with a time by itself, every day.
+
+- **Keep awake:** `KeepAwake.qml` (singleton) holds a systemd idle inhibitor (`systemd-inhibit
+  --what=idle`), which hypridle respects. Quickshell's own `IdleInhibitor` needs a visible window, and
+  the bar can be hidden. The process ends with its stdin, so it can't outlive the shell. IPC target
+  `awake`: `toggle`, `on`, `off`.
 
 - **Media:** the bar's title and the panel are the media plugin. "Play link"
   in the launcher hands the clipboard's URL to mpv (`config/mpv/mpv.conf`: VA-API on the iGPU,

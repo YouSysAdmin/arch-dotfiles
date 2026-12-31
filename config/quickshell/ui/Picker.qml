@@ -4,6 +4,7 @@
 //
 // Items: { text, detail, icon (glyph), image (url, preferred over icon), keywords,
 // key (keeps the selection on it when items change, default: entry.id, then text) }.
+// `searchItems` are more of them, found only by typing: after `items` in a tie.
 // keyPressed(event, item) comes first for every key in the search field: set
 // event.accepted to take it (e.g. Shift+Del to delete the chosen item). `hint`
 // shows under the list.
@@ -22,6 +23,7 @@ Scope {
   property string placeholder: "Search…"
   property string namespace: "picker"
   property var items: []
+  property var searchItems: []
   property int maxRows: 10
   property int rowHeight: 40
   property int boxWidth: 640
@@ -31,7 +33,7 @@ Scope {
   signal closeRequested()
 
   property string query: ""
-  readonly property var results: filter(items, query)
+  readonly property var results: filter(query.trim() ? items.concat(searchItems) : items, query)
 
   onOpenChanged: if (open) query = ""
 
