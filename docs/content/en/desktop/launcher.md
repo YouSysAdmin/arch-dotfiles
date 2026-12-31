@@ -60,6 +60,13 @@ Settings → Clipboard (`clipboard_*` in settings.lua):
 
 Emptying always takes the clipboard itself too, not only the history.
 
+## Switching windows
+
+Alt+Tab goes through the windows of every workspace, last used first. A quick press brings back the
+previous window. Hold Alt and a list with a picture of each window comes up: Tab, Shift+Tab or the
+arrows move through it, letting go of Alt goes to the chosen window, a click picks one, and Esc
+stays where you were. Minimized windows and the scratchpad aren't in it.
+
 ## Minimized windows
 
 SUPER+M hides the active window, and an icon with their count shows after the workspaces. Click it

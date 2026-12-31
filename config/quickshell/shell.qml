@@ -129,6 +129,8 @@ ShellRoot {
   DisplayPanel {}
   SettingsPanel {}
   MinimizedPanel {}
+  // The ALT+TAB list (config/hypr/switcher.lua).
+  WindowSwitcher {}
   DesksPanel {}
   NotificationsPanel {}
   ThemePicker {}

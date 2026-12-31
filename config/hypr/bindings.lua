@@ -165,15 +165,10 @@ bind("SUPER + SHIFT + code:21", "Grow height", hl.dsp.window.resize({ x = 0, y =
 bind("SUPER + mouse:272", "Move window", hl.dsp.window.drag(), { mouse = true })
 bind("SUPER + mouse:273", "Resize window", hl.dsp.window.resize(), { mouse = true })
 
--- ALT+TAB between windows.
-bind("ALT + TAB", "Next window", function()
-  hl.dispatch(hl.dsp.window.cycle_next())
-  hl.dispatch(hl.dsp.window.bring_to_top())
-end)
-bind("ALT + SHIFT + TAB", "Previous window", function()
-  hl.dispatch(hl.dsp.window.cycle_next({ next = false }))
-  hl.dispatch(hl.dsp.window.bring_to_top())
-end)
+-- ALT+TAB between the windows of every workspace, last used first.
+local switcher = require("hypr.switcher")
+bind("ALT + TAB", "Next window", switcher.next)
+bind("ALT + SHIFT + TAB", "Previous window", switcher.previous)
 
 -- Groups (tabbed windows).
 bind("SUPER + G", "Toggle group", hl.dsp.group.toggle())

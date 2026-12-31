@@ -141,6 +141,12 @@ replaces the file): restart the service then.
   `hl.dsp.window.move({ workspace = <focused id>, follow = true, window = "address:0x..." })`
   (address checked as hex); close is `hl.dsp.window.close`, and a window still there a second later
   (asking to save) is brought back. IPC target `minimized`: `toggle`, `restoreLast`, `restoreAll`.
+- **Window switcher:** ALT+TAB is chosen in `hypr/switcher.lua` (order, modifier held or let go,
+  focus), so it works without the shell. Each step sends `custom>>switcher:<index>:<addresses>`,
+  which `WindowSwitcher.qml` draws after 150 ms or on the second step. A click calls Lua's
+  `pick_window()`. A `ScreencopyView` of a window with no size ends the shell's Wayland
+  connection, so Lua marks those with `!` and they get their icon only.
+
 - **Desks:** the work is in `misc/bin/desk` (Python, one call at a time through a lock in
   `$XDG_RUNTIME_DIR`). `Desks.qml` (singleton) runs `desk list` whenever
   `~/.local/state/desks.json` changes, and reads `$XDG_RUNTIME_DIR/desks-busy` (what an opening

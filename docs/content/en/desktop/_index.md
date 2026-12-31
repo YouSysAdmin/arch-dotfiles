@@ -23,6 +23,7 @@ drop down under their icon.
 | SUPER+Ctrl+M      | [Night light](/desktop/display/#night-light) on / off  |
 | SUPER+Shift+S     | [Quick notes](/desktop/calendar-and-notes/#quick-notes) |
 | SUPER+N           | [Notification center](/desktop/notifications/)         |
+| Alt+Tab           | [Switch windows](/desktop/launcher/#switching-windows), on every workspace |
 | SUPER+M           | [Minimize](/desktop/launcher/#minimized-windows) the window (SUPER+Alt+M brings the last back) |
 | SUPER+Escape      | Power menu                                             |
 | SUPER+Shift+Space | Hide / show the bar                                    |
